@@ -25,6 +25,7 @@ export const NOTES = {
   limit: 'own-token-limit-for-this-ticket-exceeded',
   noMove: 'beendet: ohne Spaltenwechsel',
   vmCrashed: 'pausiert: VM abgestürzt',
+  vmInUse: 'pausiert: VM in Benutzung',
 } as const;
 
 /** t107 Q.35: Claude Code did not take the mode the script asked for. */
@@ -44,7 +45,7 @@ export function pausedNote(until: Date | null): string {
   return until ? `pausiert: Nutzungslimit bis ${hhmm(until)}` : 'pausiert: Nutzungslimit';
 }
 
-export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'paused' | 'aborted' | 'limit' | 'error' | 'vmBusy' | 'vmCrashed';
+export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'paused' | 'aborted' | 'limit' | 'error' | 'vmBusy' | 'vmCrashed' | 'vmInUse';
 
 export interface Outcome {
   kind: OutcomeKind;
@@ -78,10 +79,11 @@ export const STATES: Record<OutcomeKind, StateRule> = {
   aborted: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
   vmBusy: { assignee: null, toReady: 'never', again: 'afterVmFree', colour: 'yellow' },
   vmCrashed: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
+  vmInUse: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
 };
 
-/** What the VM block knows about the end of a run (t107 Q.24 D, Q.32 A). */
-export type VmEnd = { kind: 'busy'; holder: string } | { kind: 'crashed' };
+/** What the VM block knows about the end of a run (t107 Q.24 D, Q.32 A, Q.39). */
+export type VmEnd = { kind: 'busy'; holder: string } | { kind: 'crashed' } | { kind: 'inUse' };
 
 export interface RunEnd {
   code: number | null;
@@ -119,6 +121,8 @@ export function endState(
   const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
   // 📖 The AI was told to end the run when the VM is busy; if it moved the ticket anyway, its move counts.
   if (end.vm?.kind === 'busy' && sameColumn) return { kind: 'vmBusy', note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
+  // 📖 t107 Q.39: VM is up but not started by this script → treat as externally used, pause and retry later.
+  if (end.vm?.kind === 'inUse' && sameColumn) return { kind: 'vmInUse', note: NOTES.vmInUse };
   if (failed) return { kind: 'aborted', note: NOTES.aborted };
   if (sameColumn) return { kind: 'noMove', note: NOTES.noMove };
   const role = roleOf(statusAfter);

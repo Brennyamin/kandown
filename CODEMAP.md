@@ -123,7 +123,7 @@ source to edit instead.
 - **`kandown-work-cli.spec.ts`** · 48 lines — Proves fresh projects print the exact shared compiler output on stdout and that an explicit task replaces the general board digest.
 - **`ki-blocks-t107.spec.ts`** · 191 lines — The state table, "only the board block writes into tickets", stopping the current run, and only one script per project.
 - **`ki-runner-t107.spec.ts`** · 530 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
-- **`ki-vm-t107.spec.ts`** · 495 lines — Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins.
+- **`ki-vm-t107.spec.ts`** · 527 lines — Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins.
 - **`mcp.spec.ts`** · 448 lines — Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension.
 - **`model-catalog.spec.ts`** · 116 lines — Locks the parts of listHarnessModels that must hold on every machine: harnesses that do not speak ACP (and unknown ids) answer the curated baseline with source "baseline", ids are normalized entries, and the cache reset clears state.
 - **`move-verdict.spec.ts`** · 136 lines — `moveTaskToColumnDetailed` is the one place a move is decided: it resolves the task, asks the shared dependency gate, writes the file and reports *why* when it refuses.
@@ -177,9 +177,9 @@ source to edit instead.
 - **`selection.ts`** · 62 lines — Columns with the checkbox "AI works in this column" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.
 - **`session-log.ts`** · 180 lines — Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.
 - **`settings.ts`** · 170 lines — Read from `.kandown/ki.json` next to kandown.json.
-- **`states.ts`** · 129 lines — Each end of a run (and each refusal before a start) is one state.
+- **`states.ts`** · 133 lines — Each end of a run (and each refusal before a start) is one state.
 - **`types.ts`** · 81 lines — Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…
-- **`vm.ts`** · 432 lines — The one VM the AI tests in.
+- **`vm.ts`** · 453 lines — The one VM the AI tests in.
 
 ## `src/cli/lib/runner/`
 

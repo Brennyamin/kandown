@@ -25,7 +25,7 @@ describe('state table (Q.27, picture t107-zustaende.png)', () => {
       else expect(rule.assignee, kind).toBeNull();
     }
     const yellow = Object.entries(STATES).filter(([, r]) => r.colour === 'yellow').map(([k]) => k).sort();
-    expect(yellow).toEqual(['aborted', 'paused', 'vmBusy', 'vmCrashed']);
+    expect(yellow).toEqual(['aborted', 'paused', 'vmBusy', 'vmCrashed', 'vmInUse']);
   });
 
   it('the script moves to Todo only at the token limit and, from In Progress, without move (Q.5 A, Q.21, Q.29 A)', () => {
