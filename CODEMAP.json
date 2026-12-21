@@ -444,19 +444,19 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-blocks-t107.spec.ts",
-      "lines": 190,
+      "lines": 191,
       "title": "Building blocks of `kandown ki` (t107 Q.27, Q.30)",
       "summary": "The state table, \"only the board block writes into tickets\", stopping the current run, and only one script per project."
     },
     {
       "path": "src/cli/lib/__tests__/ki-runner-t107.spec.ts",
-      "lines": 473,
+      "lines": 530,
       "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
       "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
     },
     {
       "path": "src/cli/lib/__tests__/ki-vm-t107.spec.ts",
-      "lines": 493,
+      "lines": 495,
       "title": "Several runs at the same time (t107 Q.31) and the VM on demand (building block 4, Q.23 to Q.26, Q.32 A)",
       "summary": "Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins."
     },
@@ -1365,7 +1365,7 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 148,
+      "lines": 161,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in states.ts).",
       "exports": "Board"
@@ -1379,7 +1379,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 324,
+      "lines": 330,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1400,7 +1400,7 @@
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 311,
+      "lines": 345,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
@@ -1435,14 +1435,14 @@
     },
     {
       "path": "src/cli/lib/ki/settings.ts",
-      "lines": 164,
+      "lines": 170,
       "title": "Settings of the script `kandown ki` (t107)",
       "summary": "Read from `.kandown/ki.json` next to kandown.json.",
       "exports": "KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, expandHome, loadKiSettings, reposForElements"
     },
     {
       "path": "src/cli/lib/ki/states.ts",
-      "lines": 121,
+      "lines": 129,
       "title": "Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)",
       "summary": "Each end of a run (and each refusal before a start) is one state.",
       "exports": "NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"

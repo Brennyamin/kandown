@@ -129,6 +129,19 @@ export class Board {
   }
 
   /**
+   * t107 Q.34: appends a line to the ticket's report, with the date as a prefix.
+   * Used when the AI stopped without moving the ticket, so the user sees why.
+   */
+  async appendReport(id: string, line: string): Promise<void> {
+    const stamp = this.deps.now().toISOString().slice(0, 10);
+    await this.changeTask(id, fm => {
+      const previous = typeof fm.report === 'string' ? fm.report : '';
+      const entry = `**${stamp}**\n\n${line}`;
+      fm.report = previous.trim() ? `${previous}\n\n${entry}` : entry;
+    });
+  }
+
+  /**
    * Writes a state of the table (states.ts): the session row with the note,
    * the assignee and, in the script's own cases, the move to Todo.
    * `row` null = no session row (the ticket has none yet): only the assignee.

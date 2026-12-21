@@ -62,6 +62,8 @@ function settings(extra: Partial<KiSettings> = {}): KiSettings {
     pollSeconds: 60,
     claudeProjectsDir: join(root, 'claude-projects'),
     mcpServer: 'kandown',
+    model: 'claude-opus-5-5',
+    effort: 'high',
     ...extra,
   };
 }
@@ -422,6 +424,61 @@ describe('a run of the script', () => {
     expect(calls[0].cwd).toBe(join(root, 'ki', 'beatcut-t1'));
     expect(calls[0].args.slice(-2)).toEqual(['--add-dir', join(root, 'ki', 'kandown-t1')]);
     expect(git(['rev-parse', '--abbrev-ref', 'HEAD'], join(root, 'ki', 'kandown-t1')).stdout.trim()).toBe('t1');
+  });
+
+  it('passes model and effort from the settings (Q.36 A)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const calls: FakeCall[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', settings({ model: 'claude-opus-5-5', effort: 'high' }), fakeDeps((_c, emit) => {
+      moveTaskToColumnDetailed(kandownDir, 't1', 'Review');
+      emit({ type: 'result', is_error: false, result: '' });
+      return 0;
+    }, calls));
+    await runner.step();
+    const at = calls[0].args.indexOf('--model');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(calls[0].args[at + 1]).toBe('claude-opus-5-5');
+    expect(calls[0].env.CLAUDE_CODE_EFFORT).toBe('high');
+  });
+
+  it('Claude Code reports another permission mode: run ends with error, ticket stays in its column (Q.35 A)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const calls: FakeCall[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((call, emit) => {
+      emit({ type: 'system', subtype: 'init', session_id: sessionIdOf(call), permissionMode: 'default' });
+      return 0;
+    }, calls));
+    expect(await runner.step()).toBe('error');
+    expect(parseSessions(readFm('t1').sessions)[0].note).toContain('„auto“ nicht übernommen');
+    expect(readFm('t1').status).toBe('In Progress');
+    expect(readFm('t1').assignee).toBe('Human');
+  });
+
+  it('writes the last assistant text as a report line when the run ends without moving (Q.34)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
+      emit({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Ich kann das Ticket nicht lesen.' }], usage: { output_tokens: 10, input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } });
+      emit({ type: 'result', is_error: false, result: '' });
+      return 0;
+    }, []));
+    await runner.step();
+    const report = String(readFm('t1').report ?? '');
+    expect(report).toContain('Letzte Meldung der KI: Ich kann das Ticket nicht lesen.');
+  });
+
+  it('logs every tool the AI uses (Q.37 part 1)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const logs: string[] = [];
+    const deps = fakeDeps((_c, emit) => {
+      emit({ type: 'assistant', message: { id: 'm1', content: [{ type: 'tool_use', name: 'get_task', input: {} }] } });
+      moveTaskToColumnDetailed(kandownDir, 't1', 'Review');
+      emit({ type: 'result', is_error: false, result: '' });
+      return 0;
+    }, []);
+    deps.log = m => logs.push(m);
+    const runner = new KiRunner(kandownDir, 'auto', settings(), deps);
+    await runner.step();
+    expect(logs.some(l => l.includes('t1 → get_task'))).toBe(true);
   });
 });
 

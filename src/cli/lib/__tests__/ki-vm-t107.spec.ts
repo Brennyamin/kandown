@@ -48,6 +48,8 @@ function settings(extra: Partial<KiSettings> = {}): KiSettings {
     pollSeconds: 60,
     claudeProjectsDir: join(root, 'cp'),
     mcpServer: 'kandown',
+    model: 'claude-opus-5-5',
+    effort: 'high',
     ...extra,
   };
 }

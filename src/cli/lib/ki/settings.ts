@@ -74,6 +74,10 @@ export interface KiSettings {
   /** Unknown sources from ki.json (reported at the start, not run). */
   unknownSources?: string[];
   vm?: KiVm;
+  /** t107 Q.36 A: model the script passes to every run; default "claude-opus-5-5". */
+  model: string;
+  /** t107 Q.36 A: reasoning effort the script passes to every run; default "high". */
+  effort: string;
 }
 
 export function expandHome(path: string, home = homedir()): string {
@@ -142,6 +146,8 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     sources,
     ...(unknownSources.length ? { unknownSources } : {}),
     ...(vm ? { vm } : {}),
+    model: asString(raw.modell) ?? asString(raw.model) ?? 'claude-opus-5-5',
+    effort: asString(raw.aufwand) ?? asString(raw.effort) ?? 'high',
   };
 }
 

@@ -214,6 +214,9 @@ export interface RunRequest {
   /** Output tokens of the ticket before this run, and where the run is ended (Q.22). */
   usedBefore: number;
   stopAt: number;
+  /** t107 Q.36 A: model and effort the script insists on; without them the run ends with "error". */
+  model: string;
+  effort: string;
 }
 
 export interface RunEvents {
@@ -226,6 +229,8 @@ export interface RunEvents {
 export interface RunResult extends RunEnd {
   /** The session id Claude Code really used (it may choose its own). */
   sessionId: string;
+  /** t107 Q.34: last assistant text of the run, for the ticket report when the AI stopped without moving. */
+  lastAssistantText?: string;
 }
 
 export interface StartedRun {
@@ -234,11 +239,13 @@ export interface StartedRun {
 }
 
 export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDeps, 'spawnClaude' | 'now' | 'log'>): StartedRun {
+  const expectedMode = PERMISSION_MODE[request.mode];
   const args = [
     '-p', request.prompt,
     '--output-format', 'stream-json',
     '--verbose',
-    '--permission-mode', PERMISSION_MODE[request.mode],
+    '--permission-mode', expectedMode,
+    '--model', request.model,
     '--mcp-config', request.mcpConfig,
     ...(request.resume ? ['--resume', request.sessionId] : ['--session-id', request.sessionId]),
     ...request.folders.slice(1).flatMap(f => ['--add-dir', f.path]),
@@ -254,15 +261,25 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
   // 📖 t107 Q.22: output of this run, counted once per answer.
   const runOutput = new Map<string, number>();
   let limitStop = false;
+  let modeMismatch: { expected: string; actual: string } | null = null;
   let handle: SpawnedRun | null = null;
+  let lastAssistantText = '';
 
   const onLine = (line: string) => {
     const trimmed = line.trim();
     if (!trimmed.startsWith('{')) return;
     let event: Record<string, unknown>;
     try { event = JSON.parse(trimmed) as Record<string, unknown>; } catch { return; }
-    if (event.type === 'system' && event.subtype === 'init' && typeof event.session_id === 'string') {
-      currentSession = event.session_id;
+    if (event.type === 'system' && event.subtype === 'init') {
+      if (typeof event.session_id === 'string') currentSession = event.session_id;
+      // 📖 t107 Q.35: the run ends at once when Claude Code did not take the mode the script asked for.
+      const actual = typeof event.permissionMode === 'string' ? event.permissionMode
+        : typeof event.permission_mode === 'string' ? event.permission_mode : null;
+      if (actual && actual !== expectedMode && !modeMismatch) {
+        modeMismatch = { expected: expectedMode, actual };
+        deps.log(`${request.ticket}: Modus „${expectedMode}“ nicht übernommen (Claude Code meldet „${actual}“), Lauf wird beendet`);
+        handle?.stop();
+      }
     } else if (event.type === 'system' && event.subtype === 'api_retry') {
       // 📖 With CLAUDE_CODE_RETRY_WATCHDOG, Claude Code waits for the reset itself and reports it here.
       const limit = event.usage_limit as Record<string, unknown> | undefined;
@@ -278,6 +295,19 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
       }
       const message = event.message as Record<string, unknown> | undefined;
       const usage = message?.usage as Record<string, unknown> | undefined;
+      // 📖 t107 Q.37: a line per tool the AI uses; t107 Q.34: last text for the ticket report.
+      if (Array.isArray(message?.content)) {
+        for (const block of message!.content as unknown[]) {
+          if (block && typeof block === 'object') {
+            const b = block as Record<string, unknown>;
+            if (b.type === 'tool_use' && typeof b.name === 'string') {
+              deps.log(`${request.ticket} → ${b.name}`);
+            } else if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
+              lastAssistantText = b.text.trim();
+            }
+          }
+        }
+      }
       if (message && typeof message.id === 'string' && typeof usage?.output_tokens === 'number') {
         runOutput.set(message.id, usage.output_tokens);
         const total = request.usedBefore + [...runOutput.values()].reduce((a, b) => a + b, 0);
@@ -293,7 +323,8 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
     }
   };
 
-  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: '1' };
+  // 📖 t107 Q.36 A: the effort travels as an env var; Claude Code reads it when it starts the session.
+  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: '1', CLAUDE_CODE_EFFORT: request.effort };
   handle = deps.spawnClaude(args, cwd, env, onLine);
   if (limitStop) handle.stop();
   const started = handle;
@@ -304,7 +335,10 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
     const usageLimit = failed && isLimitText(resultText)
       ? { until: parseLimitReset(resultText, deps.now()) }
       : null;
-    return { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    const result: RunResult = { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    if (modeMismatch) result.modeMismatch = modeMismatch;
+    if (lastAssistantText) result.lastAssistantText = lastAssistantText;
+    return result;
   })();
   return { handle: started, end };
 }

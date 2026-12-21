@@ -27,6 +27,11 @@ export const NOTES = {
   vmCrashed: 'pausiert: VM abgestürzt',
 } as const;
 
+/** t107 Q.35: Claude Code did not take the mode the script asked for. */
+export function modeMismatchNote(expected: string, actual: string): string {
+  return `abgebrochen: Modus „${expected}“ nicht übernommen (Claude Code meldet „${actual}“)`;
+}
+
 /** t107 Q.25 D, Q.32 A: the VM belongs to the session of another ticket. */
 export function vmBusyNote(holder: string): string {
   return `pausiert: VM belegt (${holder})`;
@@ -87,6 +92,8 @@ export interface RunEnd {
   limitStop: boolean;
   /** Set by the control block from the VM block: VM busy (go-between refused) or VM not answering (script stopped the run). */
   vm?: VmEnd | null;
+  /** t107 Q.35: Claude Code did not take the mode the script asked for. */
+  modeMismatch?: { expected: string; actual: string };
 }
 
 /**
@@ -100,6 +107,7 @@ export function endState(
   roleOf: (column: string) => string | undefined,
   now: Date,
 ): Outcome {
+  if (end.modeMismatch) return { kind: 'error', note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
   if (end.limitStop) return { kind: 'limit', note: NOTES.limit };
   if (end.vm?.kind === 'crashed') return { kind: 'vmCrashed', note: NOTES.vmCrashed };
   const failed = end.resultError || end.code !== 0;

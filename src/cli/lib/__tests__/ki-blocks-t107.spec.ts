@@ -117,6 +117,7 @@ describe('stopping the runs (--ersetzen, Q.30)', () => {
       worktreeRoot: join(root, 'ki'), stateDir: join(root, 'ki', '.laeufe'),
       repos: [{ key: 'beatcut', path: board, mainBranch: 'main', elements: '*' }],
       defaultOutputLimit: 50000, pollSeconds: 60, claudeProjectsDir: join(root, 'cp'), mcpServer: 'kandown',
+      model: 'claude-opus-5-5', effort: 'high',
     }, deps);
     const statuses: string[] = [];
     runner.onStatus = s => statuses.push(`${s.activity}${s.runs?.length ? ` ${s.runs.map(r => r.ticket).join(',')}` : ''}`);
