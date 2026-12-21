@@ -136,7 +136,7 @@
     },
     {
       "path": "src/App.tsx",
-      "lines": 334,
+      "lines": 340,
       "title": "Web application shell",
       "summary": "Composes the Kandown web UI, hydrates recent projects from the URL, and owns global keyboard shortcuts for board navigation, creation, reload, search focus, and command palette access.",
       "functions": [
@@ -170,7 +170,7 @@
     },
     {
       "path": "src/cli/cli.ts",
-      "lines": 234,
+      "lines": 239,
       "title": "Main Kandown CLI Entrypoint",
       "summary": "Entrypoint for the kandown command line tool."
     },
@@ -193,6 +193,13 @@
       "title": "CLI command — daemon subcommands",
       "summary": "Handles `kandown daemon <run|start|stop|restart|status|refresh-all>`.",
       "exports": "cmdDaemon"
+    },
+    {
+      "path": "src/cli/commands/ki.ts",
+      "lines": 273,
+      "title": "kandown ki — the script of t107",
+      "summary": "`kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.",
+      "exports": "cmdKi, realKiDeps, realVmDeps, spawnMcpClient"
     },
     {
       "path": "src/cli/commands/project.ts",
@@ -436,8 +443,26 @@
       "summary": "Proves fresh projects print the exact shared compiler output on stdout and that an explicit task replaces the general board digest."
     },
     {
+      "path": "src/cli/lib/__tests__/ki-blocks-t107.spec.ts",
+      "lines": 190,
+      "title": "Building blocks of `kandown ki` (t107 Q.27, Q.30)",
+      "summary": "The state table, \"only the board block writes into tickets\", stopping the current run, and only one script per project."
+    },
+    {
+      "path": "src/cli/lib/__tests__/ki-runner-t107.spec.ts",
+      "lines": 473,
+      "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
+      "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
+    },
+    {
+      "path": "src/cli/lib/__tests__/ki-vm-t107.spec.ts",
+      "lines": 493,
+      "title": "Several runs at the same time (t107 Q.31) and the VM on demand (building block 4, Q.23 to Q.26, Q.32 A)",
+      "summary": "Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins."
+    },
+    {
       "path": "src/cli/lib/__tests__/mcp.spec.ts",
-      "lines": 214,
+      "lines": 448,
       "title": "MCP server integration tests",
       "summary": "Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension."
     },
@@ -562,7 +587,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/task-filename-cli.spec.ts",
-      "lines": 207,
+      "lines": 236,
       "title": "Integration tests for descriptive task filenames",
       "summary": "Spawns `bin/kandown.js` (the published CLI bundle) against a throwaway project whose `tasks/` folder deliberately mixes both naming forms: the legacy bare `t1.md` and the descriptive `t2_add_dark_mode.md`."
     },
@@ -1046,7 +1071,7 @@
     },
     {
       "path": "src/cli/lib/board-reader.ts",
-      "lines": 776,
+      "lines": 781,
       "title": "Node.js task reader and mutator",
       "summary": "Provides filesystem-based reading and writing of Kandown task files for the CLI.",
       "functions": [
@@ -1122,7 +1147,7 @@
     },
     {
       "path": "src/cli/lib/cli-shared.ts",
-      "lines": 378,
+      "lines": 381,
       "title": "CLI shared utilities",
       "summary": "Argument parsing, deterministic nearest-ancestor project resolution, colored console output, and task-file path helpers shared across every `cmdX` command handler and the TUI launcher in src/cli/cli.ts.",
       "functions": [
@@ -1339,6 +1364,104 @@
       "exports": "compileProjectKandownWork"
     },
     {
+      "path": "src/cli/lib/ki/board.ts",
+      "lines": 148,
+      "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
+      "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in states.ts).",
+      "exports": "Board"
+    },
+    {
+      "path": "src/cli/lib/ki/checks.ts",
+      "lines": 37,
+      "title": "Prüfungen vor dem Start (building block 3 of `kandown ki`, t107)",
+      "summary": "Decides, without writing anything, whether a ticket may start now.",
+      "exports": "outputLimit, usedOutput, StartCheck, checkStart"
+    },
+    {
+      "path": "src/cli/lib/ki/control.ts",
+      "lines": 324,
+      "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
+      "summary": "The only block that knows the others (picture t107-bausteine.png).",
+      "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
+    },
+    {
+      "path": "src/cli/lib/ki/folders.ts",
+      "lines": 147,
+      "title": "Arbeitsordner (building block 5 of `kandown ki`, t107)",
+      "summary": "- In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.",
+      "exports": "Folders"
+    },
+    {
+      "path": "src/cli/lib/ki/instance.ts",
+      "lines": 134,
+      "title": "Only one script per project (part of building block 1 of `kandown ki`, t107 Q.30)",
+      "summary": "One script reads the board and gives the tickets to the AI.",
+      "exports": "InstanceRecord, InstanceDeps, Instance, describeInstance"
+    },
+    {
+      "path": "src/cli/lib/ki/run.ts",
+      "lines": 311,
+      "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
+      "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
+      "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
+    },
+    {
+      "path": "src/cli/lib/ki/selection.ts",
+      "lines": 62,
+      "title": "Auswahl (building block 2 of `kandown ki`, t107): which ticket next",
+      "summary": "Columns with the checkbox \"AI works in this column\" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.",
+      "exports": "PickResult, pickNext, isHuman"
+    },
+    {
+      "path": "src/cli/lib/ki/session-log.ts",
+      "lines": 180,
+      "title": "Reads one Claude Code session log into a session record (t102 Q.2)",
+      "summary": "Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.",
+      "functions": [
+        {
+          "name": "summarizeSessionLog",
+          "summary": "totals, model, effort, last time and $ from log texts"
+        },
+        {
+          "name": "findSessionLogFiles",
+          "summary": "main log and subagent logs of a session id"
+        },
+        {
+          "name": "readSessionRecord",
+          "summary": "reads the files and builds the SessionRecord (€ with the given rate)"
+        }
+      ],
+      "exports": "SessionLogSummary, summarizeSessionLog, findSessionLogFiles, readSessionRecord"
+    },
+    {
+      "path": "src/cli/lib/ki/settings.ts",
+      "lines": 164,
+      "title": "Settings of the script `kandown ki` (t107)",
+      "summary": "Read from `.kandown/ki.json` next to kandown.json.",
+      "exports": "KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, expandHome, loadKiSettings, reposForElements"
+    },
+    {
+      "path": "src/cli/lib/ki/states.ts",
+      "lines": 121,
+      "title": "Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)",
+      "summary": "Each end of a run (and each refusal before a start) is one state.",
+      "exports": "NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
+    },
+    {
+      "path": "src/cli/lib/ki/types.ts",
+      "lines": 81,
+      "title": "Shared types of the script `kandown ki` (t107)",
+      "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
+      "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
+    },
+    {
+      "path": "src/cli/lib/ki/vm.ts",
+      "lines": 432,
+      "title": "Betriebsmittel VM (building block 4 of `kandown ki`, t107 Q.23 to Q.26, Q.32)",
+      "summary": "The one VM the AI tests in.",
+      "exports": "McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, VM_SHARE_ROOT, BOOTSTRAP_TOOL"
+    },
+    {
       "path": "src/cli/lib/launcher.ts",
       "lines": 309,
       "title": "CLI agent launcher",
@@ -1377,13 +1500,17 @@
     },
     {
       "path": "src/cli/lib/mcp.ts",
-      "lines": 295,
+      "lines": 672,
       "title": "Stdio MCP server for Kandown",
       "summary": "Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.",
       "functions": [
         {
           "name": "startMcpServer",
           "summary": "starts stdio JSON-RPC loop"
+        },
+        {
+          "name": "handleJsonRpc: answers one request (exported for the tests)",
+          "summary": null
         }
       ],
       "exports": "startMcpServer, handleJsonRpc"
@@ -2070,7 +2197,7 @@
     },
     {
       "path": "src/components/Card.tsx",
-      "lines": 573,
+      "lines": 606,
       "title": "Task card",
       "summary": "Displays one board task as a clean, rounded card inside a column.",
       "functions": [
@@ -2084,6 +2211,19 @@
         }
       ],
       "exports": "Card"
+    },
+    {
+      "path": "src/components/CardContextMenu.tsx",
+      "lines": 120,
+      "title": "Card context menu (right click on a board card)",
+      "summary": "Small floating menu at the pointer with five actions (t91): rank top, rank bottom, clone, (un)select and open in a new browser tab.",
+      "functions": [
+        {
+          "name": "CardContextMenu: the menu itself",
+          "summary": null
+        }
+      ],
+      "exports": "CardContextMenu"
     },
     {
       "path": "src/components/CardStack.tsx",
@@ -2107,7 +2247,7 @@
     },
     {
       "path": "src/components/CategoryFilterRow.tsx",
-      "lines": 273,
+      "lines": 278,
       "title": "Filter row above the board, list and open task",
       "summary": "Two chip groups: → Category: every category on the board, plus None.",
       "functions": [
@@ -2133,12 +2273,12 @@
     },
     {
       "path": "src/components/Column.tsx",
-      "lines": 405,
+      "lines": 412,
       "title": "Board column component",
       "summary": "Renders a single kanban column, accepts dropped cards, shows the filtered task count, and creates new tasks directly in the column.",
       "functions": [
         {
-          "name": "Column: animated kanban column with task cards and empty state",
+          "name": "Column: animated kanban column with task cards and empty state (the card",
           "summary": null
         },
         {
@@ -2165,6 +2305,19 @@
       "title": "Column header actions toolbar",
       "summary": "Standardized action buttons (Add Task, Color Picker, Rename, Delete, bulk terminal-task actions, Add to Settings) shared across Board and List view column headers.",
       "exports": "ColumnHeaderActions"
+    },
+    {
+      "path": "src/components/ColumnPicker.tsx",
+      "lines": 89,
+      "title": "Column of the open task, as a list to move it (t98)",
+      "summary": "In the line under the title the open task shows its column (\"· Backlog\").",
+      "functions": [
+        {
+          "name": "ColumnPicker",
+          "summary": "the column name and its dropdown list"
+        }
+      ],
+      "exports": "ColumnPicker"
     },
     {
       "path": "src/components/CommandPalette.tsx",
@@ -2240,7 +2393,7 @@
     },
     {
       "path": "src/components/Drawer.tsx",
-      "lines": 586,
+      "lines": 603,
       "title": "Task drawer editor",
       "summary": "Full-height task detail editor for title, description, subtasks, report, save/close, autosave, and deletion.",
       "functions": [
@@ -2257,6 +2410,19 @@
       "title": "Element chip",
       "summary": "An Element value as a colored chip without a symbol (the symbol marks Categories).",
       "exports": "ElementChip"
+    },
+    {
+      "path": "src/components/ElementsPicker.tsx",
+      "lines": 222,
+      "title": "Element picker for several Elements (t96)",
+      "summary": "In the task header every Element of the task is a chip, and a dashed \"+ Element\" sits right of them.",
+      "functions": [
+        {
+          "name": "ElementsPicker",
+          "summary": "chips, \"+ Element\" and the dropdown list"
+        }
+      ],
+      "exports": "ElementsPicker"
     },
     {
       "path": "src/components/EmptyState.tsx",
@@ -2345,7 +2511,7 @@
     },
     {
       "path": "src/components/Icons.tsx",
-      "lines": 220,
+      "lines": 243,
       "title": "Inline SVG icon set",
       "summary": "Centralizes small stroke icons used by the Kandown web UI.",
       "functions": [
@@ -2364,7 +2530,7 @@
     },
     {
       "path": "src/components/ListRow.tsx",
-      "lines": 594,
+      "lines": 596,
       "title": "List row component",
       "summary": "Renders a single task as a compact, Linear-style list item for the list view, with priority indicators, title, status, metadata badges, inline subtask progress slider, and hover quick actions.",
       "functions": [
@@ -2410,6 +2576,19 @@
       "exports": "LogoSvg"
     },
     {
+      "path": "src/components/MinimizedTaskBar.tsx",
+      "lines": 203,
+      "title": "Bar of minimized tasks (t91)",
+      "summary": "One-line bar at the bottom of the board frame with the tasks that were minimized from the open-task view.",
+      "functions": [
+        {
+          "name": "MinimizedTaskBar: the bar (renders nothing while it is empty)",
+          "summary": null
+        }
+      ],
+      "exports": "MinimizedTaskBar"
+    },
+    {
       "path": "src/components/OnboardingTour.tsx",
       "lines": 293,
       "title": "3-step first-visit onboarding modal",
@@ -2418,7 +2597,7 @@
     },
     {
       "path": "src/components/PropertyPicker.tsx",
-      "lines": 168,
+      "lines": 176,
       "title": "Category / Element picker in the task header",
       "summary": "Closed: the current value (or a dashed \"+ Category\" / \"+ Element\").",
       "functions": [
@@ -2428,6 +2607,19 @@
         }
       ],
       "exports": "PropertyPicker"
+    },
+    {
+      "path": "src/components/SessionsSection.tsx",
+      "lines": 153,
+      "title": "Sessions of the open task (t102, t107)",
+      "summary": "The section between attachments and report: one row per KI session (oldest first), all twelve columns side by side (t102 Q.11 B), and a sum row.",
+      "functions": [
+        {
+          "name": "SessionsSection",
+          "summary": "table with sum row"
+        }
+      ],
+      "exports": "SessionsSection"
     },
     {
       "path": "src/components/SettingsPage.tsx",
@@ -2481,7 +2673,7 @@
     },
     {
       "path": "src/components/SubtaskEditor.tsx",
-      "lines": 170,
+      "lines": 207,
       "title": "Subtask editor section",
       "summary": "Reusable checklist editor rendered below a task description in both the mobile drawer and desktop workspace.",
       "functions": [
@@ -2494,7 +2686,7 @@
     },
     {
       "path": "src/components/SubtaskItem.tsx",
-      "lines": 300,
+      "lines": 390,
       "title": "Subtask row editor",
       "summary": "Editable row for one markdown checklist item inside the task drawer, with toggle, text edit, enter-to-add, empty-backspace removal, and an expandable panel for per-subtask description and report notes.",
       "functions": [
@@ -2541,14 +2733,14 @@
     },
     {
       "path": "src/components/TaskTitleEditor.tsx",
-      "lines": 146,
+      "lines": 148,
       "title": "Task title with a rename button",
       "summary": "The task title is plain text until the pencil button left of it is clicked, the same pattern as the subtask names (SubtaskItem.tsx).",
       "exports": "TaskTitleEditor"
     },
     {
       "path": "src/components/TaskWorkspace.tsx",
-      "lines": 967,
+      "lines": 1127,
       "title": "Desktop opened-task workspace",
       "summary": "Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…",
       "functions": [
@@ -3418,7 +3610,7 @@
     },
     {
       "path": "src/components/settings/WorkOutputConfigurator.tsx",
-      "lines": 525,
+      "lines": 550,
       "title": "Kandown Work settings workspace",
       "summary": "Provides the Workflow, Skills, and Kandown Work tabs backed by the same validated workflow packages and exact compiler output as the CLI.",
       "functions": [
@@ -3431,7 +3623,7 @@
     },
     {
       "path": "src/components/settings/schema.ts",
-      "lines": 579,
+      "lines": 630,
       "title": "Settings page — schema & config helpers",
       "summary": "Declarative metadata describing every setting (section, type, description, keywords) plus pure functions for reading/writing dotted config paths and building the sidebar search index.",
       "functions": [
@@ -3573,6 +3765,32 @@
       "exports": "Tooltip"
     },
     {
+      "path": "src/components/useDragAutoScroll.ts",
+      "lines": 76,
+      "title": "useDragAutoScroll hook (t91)",
+      "summary": "Scrolls a column's card list while a task is dragged near the list's top or bottom edge (speeds and filter: src/lib/drag-autoscroll.ts).",
+      "functions": [
+        {
+          "name": "useDragAutoScroll: attach to the scrolling element of a column",
+          "summary": null
+        }
+      ],
+      "exports": "useDragAutoScroll"
+    },
+    {
+      "path": "src/components/useRubberBand.ts",
+      "lines": 114,
+      "title": "useRubberBand hook (t91)",
+      "summary": "Rubber band at the ends of a horizontal scroll container and a reliable settle on a whole column (math: src/lib/rubber-band.ts).",
+      "functions": [
+        {
+          "name": "useRubberBand: attach to a horizontal scroll container and its inner row",
+          "summary": null
+        }
+      ],
+      "exports": "useRubberBand"
+    },
+    {
       "path": "src/components/useTaskAttachments.ts",
       "lines": 158,
       "title": "Attachments of the open task: drop handling and list changes",
@@ -3673,6 +3891,18 @@
       "summary": "`buildColumnsFromTasks` is the single function that turns a flat list of parsed task files into the column layout every surface renders (web board, TUI board, demo backend)."
     },
     {
+      "path": "src/lib/__tests__/card-context-menu.spec.ts",
+      "lines": 179,
+      "title": "Card context menu (t91)",
+      "summary": "Right click on a board card: the menu opens with rank top, rank bottom, clone, (un)select and open in new tab."
+    },
+    {
+      "path": "src/lib/__tests__/card-selection.spec.ts",
+      "lines": 112,
+      "title": "Cmd+click deselects a selected card, visibly",
+      "summary": "t91: Cmd/Ctrl+click toggles a card in the multi-selection."
+    },
+    {
       "path": "src/lib/__tests__/category-color.spec.ts",
       "lines": 73,
       "title": "Unit tests for hash-based category colors and icons",
@@ -3683,6 +3913,12 @@
       "lines": 102,
       "title": "Chat mention + slash token helper tests",
       "summary": "Locks the pure prompt-token contract the PromptBar codes against: the @task mention scanner (active query at the caret), the /skill scanner, the mentioned-id extraction for the transport, and the explicit identity of stripMentionMarkers…"
+    },
+    {
+      "path": "src/lib/__tests__/checklist-editing.spec.ts",
+      "lines": 138,
+      "title": "Checklist editing: unnamed rows, double-click, Enter setting, DOD wording",
+      "summary": "Pins the t91 rules for the checklist in the task window: an unnamed row keeps its text field so a click goes straight into it; a named row opens for renaming on a double-click (the task title too); Enter in a new row starts the next row…"
     },
     {
       "path": "src/lib/__tests__/chip-styles.spec.ts",
@@ -3697,6 +3933,12 @@
       "summary": "Locks the four invariants that keep markdown code blocks readable on every theme: 1."
     },
     {
+      "path": "src/lib/__tests__/column-ai-works-t107.spec.ts",
+      "lines": 141,
+      "title": "Checkbox \"AI works in this column (script)\" in Settings (t107 Q.13 A)",
+      "summary": "Under each column's instruction field; on and off write `aiWorks` into the column's settings, nothing else changes."
+    },
+    {
       "path": "src/lib/__tests__/column-colors.spec.ts",
       "lines": 26,
       "title": "Column title and bar colors",
@@ -3704,7 +3946,7 @@
     },
     {
       "path": "src/lib/__tests__/config.spec.ts",
-      "lines": 153,
+      "lines": 161,
       "title": "Shared Kandown config normalization tests",
       "summary": "Locks canonical defaults, legacy instruction density migration, malformed input handling, semantic column lookup, and optional agent config preservation into one suite shared by browser and CLI adapters."
     },
@@ -3725,6 +3967,12 @@
       "lines": 75,
       "title": "Tests for the dependency chip formatter",
       "summary": "Pins the two rendering rules: single dep → `↪ t234: <20 chars>`, multiple deps → `↪N id1, id2, …`."
+    },
+    {
+      "path": "src/lib/__tests__/drag-autoscroll.spec.ts",
+      "lines": 159,
+      "title": "Column auto-scroll while dragging (t91)",
+      "summary": "Speed zones (top / bottom 15 %, 1 to 10 task heights per second, linear), the 1/3 s low-pass filter, and the hook that scrolls a real list element frame by frame while a drag is active."
     },
     {
       "path": "src/lib/__tests__/drawer-history.spec.ts",
@@ -3757,6 +4005,12 @@
       "summary": "Pins the rule that the description editor is unlocked whether or not it has to load content."
     },
     {
+      "path": "src/lib/__tests__/elements-t96.spec.ts",
+      "lines": 246,
+      "title": "Several Elements on one task (t96)",
+      "summary": "→ file: one Element stays `element: X`, several are `element: [X, Y]` → filter: a chip shows tasks that carry the Element among others; two chips show only tasks carrying both; counts count every Element → card: all Element chips side…"
+    },
+    {
       "path": "src/lib/__tests__/extension-agent-guidance.spec.ts",
       "lines": 23,
       "title": "Extension agent guidance manifest tests",
@@ -3770,7 +4024,7 @@
     },
     {
       "path": "src/lib/__tests__/filter-row.spec.ts",
-      "lines": 83,
+      "lines": 102,
       "title": "Filter row: reset \"×\" per property, separators",
       "summary": "An \"×\" appears right of a property (Category, Element, Priority) only while it has an active filter; it resets only that property."
     },
@@ -3787,10 +4041,22 @@
       "summary": "Locks the two pure helpers that keep a streaming assistant message presentable: `closeDanglingCodeFence` (an odd number of ``` markers means the stream cut a fenced block open, so a closing fence is appended before the parser sees the…"
     },
     {
+      "path": "src/lib/__tests__/minimized-bar-selection-t98.spec.ts",
+      "lines": 172,
+      "title": "Selection and context menu in the bar of minimized tasks (t98)",
+      "summary": "→ Cmd/Ctrl+click on an entry toggles it in the board's multi-selection (as on a card) and opens nothing; a plain click clears the selection and opens (as on a card)."
+    },
+    {
       "path": "src/lib/__tests__/multi-select.spec.ts",
       "lines": 250,
       "title": "Multi-select, multi-drag, drag image and category filter row tests",
       "summary": "Checkboxes are gone: Cmd/Ctrl+click toggles, Shift+click adds the range from the last clicked task inside one column, a plain click clears the selection."
+    },
+    {
+      "path": "src/lib/__tests__/open-task-move-t98.spec.ts",
+      "lines": 219,
+      "title": "Moving the open task from the line under its title (t98, DOD 3)",
+      "summary": "→ click on \"· Backlog\" lists all columns, current one with ✓ (R1 A) → click on another column moves the task there and closes the list; Esc closes the list only, not the task window → the task keeps its rank: it lands where its rank…"
     },
     {
       "path": "src/lib/__tests__/parser-serializer.spec.ts",
@@ -3800,9 +4066,15 @@
     },
     {
       "path": "src/lib/__tests__/plain-text-editor.spec.ts",
-      "lines": 256,
+      "lines": 275,
       "title": "\"Pure text\" setting tests",
       "summary": "Setting \"Text fields in a task\" (config.ui.textEditor): 'plain' replaces the BlockNote editor (menus at the line start, toolbar on selection) with a plain text field that shows and saves the markdown as stored."
+    },
+    {
+      "path": "src/lib/__tests__/questions-t101.spec.ts",
+      "lines": 215,
+      "title": "Questions in a task (t101)",
+      "summary": "→ own section \"Questions\" above the DOD (R2 A), rows \"Q.1: …\" (R1 B) → in the file `## Questions` with `- [ ] Q.1: …` and `[DESC]` lines, before `## Subtasks` → check / uncheck, new ones unchecked; description only, no report (R3 A) →…"
     },
     {
       "path": "src/lib/__tests__/quick-add-parser.spec.ts",
@@ -3815,6 +4087,18 @@
       "lines": 83,
       "title": "Global task rank tests",
       "summary": "Jira-style \"Rank\" by position: ranks are unique, ordered as strings, and there is always room between two of them, so a move changes only the moved task."
+    },
+    {
+      "path": "src/lib/__tests__/sessions-t102.spec.ts",
+      "lines": 249,
+      "title": "KI sessions of a task: file format, log reading, € amount, table (t102)",
+      "summary": "→ `sessions: |` in the task file, one JSON line per session, survives read and write → the Claude Code log is read once per answer, subagent logs count, model and effort of the last answer → prices per model (5-minute / 1-hour cache…"
+    },
+    {
+      "path": "src/lib/__tests__/sessions-workspace-t102.spec.ts",
+      "lines": 88,
+      "title": "The Sessions section in the open task (t102, t107)",
+      "summary": "→ between \"Attachments and links\" and \"Report\", only when the task has sessions"
     },
     {
       "path": "src/lib/__tests__/single-file-repair.spec.ts",
@@ -3835,6 +4119,12 @@
       "summary": "Hovering a subtask opens it, leaving it closes it at once (no delay)."
     },
     {
+      "path": "src/lib/__tests__/subtask-wrap-answer-t111.spec.ts",
+      "lines": 308,
+      "title": "Subtasks, DODs and questions: wrapping names, answer field, no scrolling (t111)",
+      "summary": "→ the name of a subtask / DOD / question wraps instead of being cut off → a question has an \"Answer\" field below its description (file: `[ANSWER]` lines) → a subtask or DOD has no answer field → opening or closing a row keeps the task…"
+    },
+    {
       "path": "src/lib/__tests__/task-content-hash.spec.ts",
       "lines": 45,
       "title": "Tests for the shared task-content hash",
@@ -3842,7 +4132,7 @@
     },
     {
       "path": "src/lib/__tests__/task-filename.spec.ts",
-      "lines": 320,
+      "lines": 331,
       "title": "Tests for task filename slugs and id resolution",
       "summary": "Guards the module that decides which file on disk holds a task."
     },
@@ -3851,6 +4141,18 @@
       "lines": 88,
       "title": "Tests for the agent chat task link parser",
       "summary": "Locks the pure contract of src/lib/task-links.ts: the `[show: tXXX]` directive (last one wins, known anchors kept, unknown anchors and malformed forms rejected), the stripping of directives from displayed text without leaving ragged…"
+    },
+    {
+      "path": "src/lib/__tests__/task-maximize-t110.spec.ts",
+      "lines": 206,
+      "title": "Maximize, Restore and Open in new tab in the open task (t110)",
+      "summary": "→ Top row: Back, Minimize, Maximize, Open in new tab; about 25 % smaller buttons (33 px instead of 44 px high, less padding, 16 px icons)."
+    },
+    {
+      "path": "src/lib/__tests__/task-workspace-t91.spec.ts",
+      "lines": 527,
+      "title": "Open-task view changes of t91",
+      "summary": "→ Title and meta line (T91, category, ...) sit in the fixed header under Back; only the content below them scrolls (review t91)."
     },
     {
       "path": "src/lib/__tests__/token-refresh.spec.ts",
@@ -4024,6 +4326,35 @@
       "exports": "LinkEntry, ATTACHMENTS_DIR, decodeList, encodeList, decodeLinks, encodeLinks, attachmentPath, attachmentName, sanitizeAttachmentName, numberedName, isAttachmentPath, dragHasFiles, dragHasLink, linkFromDrop, withEntry, withoutEntry, linkAddress"
     },
     {
+      "path": "src/lib/card-context-actions.ts",
+      "lines": 88,
+      "title": "Card context menu actions (pure planning)",
+      "summary": "Decides what the right-click menu on a board card works on and plans its moves, without touching the store or the disk (t91): → The menu acts on the whole selection when the right-clicked card is part of it, otherwise on that card alone…",
+      "functions": [
+        {
+          "name": "contextTargets: ids the menu acts on (selection or the one card)",
+          "summary": null
+        },
+        {
+          "name": "groupByColumn: target ids per column, in board order",
+          "summary": null
+        },
+        {
+          "name": "rankTopBeforeId: first task of a column that is not moved (top drop spot)",
+          "summary": null
+        },
+        {
+          "name": "cloneTitle: \"clone - <title>\"",
+          "summary": null
+        },
+        {
+          "name": "planClones: new id and rank per cloned task",
+          "summary": null
+        }
+      ],
+      "exports": "ClonePlan, contextTargets, groupByColumn, rankTopBeforeId, cloneTitle, planClones"
+    },
+    {
       "path": "src/lib/category-color.ts",
       "lines": 187,
       "title": "Deterministic category colors and icons",
@@ -4046,7 +4377,7 @@
     },
     {
       "path": "src/lib/category-filter.ts",
-      "lines": 173,
+      "lines": 191,
       "title": "Category filter row: categories, counts, remembered choice",
       "summary": "Categories no longer form stacks on the board (they moved tasks out of rank order).",
       "functions": [
@@ -4202,7 +4533,7 @@
     },
     {
       "path": "src/lib/config.ts",
-      "lines": 463,
+      "lines": 477,
       "title": "Shared Kandown config normalization",
       "summary": "Converts unknown kandown.json input into the canonical config contract used by browser and Node adapters.",
       "functions": [
@@ -4316,6 +4647,23 @@
       "exports": "formatDependencyChip, DEPENDENCY_TITLE_PREVIEW"
     },
     {
+      "path": "src/lib/drag-autoscroll.ts",
+      "lines": 53,
+      "title": "Column auto-scroll while dragging a task (t91)",
+      "summary": "Pure math for scrolling a column list while a task is dragged near its top or bottom edge: → Active zone: the top and the bottom 15 % of the list's visible height.",
+      "functions": [
+        {
+          "name": "autoScrollTarget: target speed in px/s (negative = up) for a pointer y",
+          "summary": null
+        },
+        {
+          "name": "lowPass: one filter step towards the target",
+          "summary": null
+        }
+      ],
+      "exports": "EDGE_ZONE, MIN_TASKS_PER_SECOND, MAX_TASKS_PER_SECOND, FILTER_SECONDS, autoScrollTarget, lowPass"
+    },
+    {
       "path": "src/lib/drag-ghost.ts",
       "lines": 59,
       "title": "Drag image of a dragged task",
@@ -4332,7 +4680,7 @@
       "path": "src/lib/drawer-history.ts",
       "lines": 118,
       "title": "Undo history for the open task window",
-      "summary": "One undo/redo history for everything edited in an open task: title, description, subtasks (add, remove, text, checkbox), category, report.",
+      "summary": "One undo/redo history for everything edited in an open task: title, description, subtasks (add, remove, text, checkbox), category, column (t98), report.",
       "functions": [
         {
           "name": "emptyHistory",
@@ -4412,6 +4760,35 @@
         }
       ],
       "exports": "normalizeEditorMarkdown, editorSeedAction, EditorSeedAction"
+    },
+    {
+      "path": "src/lib/elements.ts",
+      "lines": 75,
+      "title": "Several Elements on one task (t96)",
+      "summary": "A task may carry several Elements.",
+      "functions": [
+        {
+          "name": "taskElements",
+          "summary": "frontmatter value (string or list) → clean list"
+        },
+        {
+          "name": "elementsValue",
+          "summary": "list → frontmatter value (nothing, one string, or a list)"
+        },
+        {
+          "name": "hasElement",
+          "summary": "is the Element on the list (case ignored)"
+        },
+        {
+          "name": "toggleElement",
+          "summary": "add at the end or remove"
+        },
+        {
+          "name": "pickElement",
+          "summary": "plain click rule (remove / replace / add)"
+        }
+      ],
+      "exports": "taskElements, elementsValue, hasElement, toggleElement, pickElement"
     },
     {
       "path": "src/lib/errors.ts",
@@ -4639,7 +5016,7 @@
     },
     {
       "path": "src/lib/filesystem.ts",
-      "lines": 1777,
+      "lines": 1788,
       "title": "Browser file-system adapter",
       "summary": "Wraps the File System Access API, project discovery, task reads and writes, project config persistence, and recent-project IndexedDB storage.",
       "functions": [
@@ -4690,6 +5067,10 @@
         {
           "name": "readConfigFile / writeConfigFile",
           "summary": "load and persist kandown.json"
+        },
+        {
+          "name": "setTaskFilenameMode: mirror of the project setting board.taskFilenames, used when a new task file is named",
+          "summary": null
         },
         {
           "name": "listTaskIds",
@@ -4768,7 +5149,7 @@
           "summary": "edits `.kandown/kandown_work.md`"
         }
       ],
-      "exports": "supportsFileSystemAccess, supportsLocalFileSystemAccess, switchDemoToLocalFileSystem, isServerMode, isDemoMode, registerDemoApi, getServerRoot, pickDirectory, pickProjectDirectory, getKandownHandle, getTasksDirHandle, ensureTasksDir, listTaskIds, readConfigFile, writeConfigFile, readProjectInstructions, writeProjectInstructions, readTaskFile, readTaskFileRaw, writeTaskFile, WriteTaskFileOptions, ServerWriteTaskResult, deleteTaskFile, saveRecentProject, listRecentProjects, removeRecentProject, verifyPermission, serverReadBoard, serverWriteBoard, serverReadConfig, serverWriteConfig, serverListTasks, serverReadTask, serverReadTaskFile, serverMoveTask, fetchDetectedAgents, fetchAgentHarnesses, createAgentSession, sendAgentSessionMessage, listSessionIndex, forgetSessionIndex, serverAuthState, ServerAuthState, serverLoadExtensionRuntime, serverSetExtensionField, serverReadExtensionFile, serverReportExtensionOutcome, serverWriteTask, serverDeleteTask"
+      "exports": "setTaskFilenameMode, supportsFileSystemAccess, supportsLocalFileSystemAccess, switchDemoToLocalFileSystem, isServerMode, isDemoMode, registerDemoApi, getServerRoot, pickDirectory, pickProjectDirectory, getKandownHandle, getTasksDirHandle, ensureTasksDir, listTaskIds, readConfigFile, writeConfigFile, readProjectInstructions, writeProjectInstructions, readTaskFile, readTaskFileRaw, writeTaskFile, WriteTaskFileOptions, ServerWriteTaskResult, deleteTaskFile, saveRecentProject, listRecentProjects, removeRecentProject, verifyPermission, serverReadBoard, serverWriteBoard, serverReadConfig, serverWriteConfig, serverListTasks, serverReadTask, serverReadTaskFile, serverMoveTask, fetchDetectedAgents, fetchAgentHarnesses, createAgentSession, sendAgentSessionMessage, listSessionIndex, forgetSessionIndex, serverAuthState, ServerAuthState, serverLoadExtensionRuntime, serverSetExtensionField, serverReadExtensionFile, serverReportExtensionOutcome, serverWriteTask, serverDeleteTask"
     },
     {
       "path": "src/lib/filter-groups.ts",
@@ -4829,6 +5210,23 @@
       "exports": "TaskGroup, SingleTask, ColumnItem, extractGroupKey, groupTasksByTag"
     },
     {
+      "path": "src/lib/hover-scroll-guard.ts",
+      "lines": 59,
+      "title": "No hover-open while scrolling (t111)",
+      "summary": "Subtasks, DODs and questions open when the pointer hovers them.",
+      "functions": [
+        {
+          "name": "hoverOpenAllowed: false between a wheel event and the next real mouse movement",
+          "summary": null
+        },
+        {
+          "name": "resetHoverScrollGuard: test helper, back to the start state",
+          "summary": null
+        }
+      ],
+      "exports": "hoverOpenAllowed, resetHoverScrollGuard"
+    },
+    {
       "path": "src/lib/i18n/index.ts",
       "lines": 208,
       "title": "i18n configuration",
@@ -4872,7 +5270,7 @@
     },
     {
       "path": "src/lib/keep-scroll.ts",
-      "lines": 45,
+      "lines": 63,
       "title": "Keep the scroll position while a view switches",
       "summary": "Switching a text field from \"Write\" to \"Preview\" mounted the read-only BlockNote view, which scrolled the task window by itself (about 27px).",
       "functions": [
@@ -4885,7 +5283,36 @@
           "summary": "keep its scrollTop for `ms` milliseconds"
         }
       ],
-      "exports": "scrollParent, holdScroll"
+      "exports": "scrollParent, holdScroll, HoldScrollOptions"
+    },
+    {
+      "path": "src/lib/minimized-tasks.ts",
+      "lines": 103,
+      "title": "Minimized tasks (t91)",
+      "summary": "The bar of minimized tasks at the bottom of the board frame.",
+      "functions": [
+        {
+          "name": "storageKey: localStorage key per project",
+          "summary": null
+        },
+        {
+          "name": "pushNewest: adds an id at the left end (no duplicates)",
+          "summary": null
+        },
+        {
+          "name": "withoutId: removes an id",
+          "summary": null
+        },
+        {
+          "name": "loadMinimized: reads the list of a project",
+          "summary": null
+        },
+        {
+          "name": "useMinimizedTasks: small zustand store: ids of the current project, the",
+          "summary": null
+        }
+      ],
+      "exports": "storageKey, pushNewest, withoutId, loadMinimized, useMinimizedTasks"
     },
     {
       "path": "src/lib/motion-presets.ts",
@@ -4948,8 +5375,21 @@
       "exports": "getBrowserNotificationPermission, requestBrowserNotificationPermission, emitKandownNotification, playNotificationSound"
     },
     {
+      "path": "src/lib/open-task-move.ts",
+      "lines": 27,
+      "title": "Moving the open task to another column (t98)",
+      "summary": "In the open task, a click on the column name under the title (\"· Backlog\") lists all columns; a click on one moves the task there.",
+      "functions": [
+        {
+          "name": "rankInsertIndex",
+          "summary": "index in the target column that fits the task's rank"
+        }
+      ],
+      "exports": "rankInsertIndex"
+    },
+    {
       "path": "src/lib/parser.ts",
-      "lines": 479,
+      "lines": 550,
       "title": "Markdown parser utilities",
       "summary": "Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.",
       "functions": [
@@ -4978,6 +5418,10 @@
           "summary": "writes edited subtasks back into the task body"
         },
         {
+          "name": "nextQuestionNumber",
+          "summary": "number for a new question (t101, section `## Questions`)"
+        },
+        {
           "name": "searchTaskContent",
           "summary": "returns contextual matches for cached task content"
         },
@@ -4986,7 +5430,7 @@
           "summary": "true when the task carries the archived frontmatter flag"
         }
       ],
-      "exports": "parseSimpleYaml, parseTaskFile, taskToBoardTask, buildColumnsFromTasks, extractSubtasks, injectSubtasks, searchTaskContent, isArchived"
+      "exports": "parseSimpleYaml, parseTaskFile, taskToBoardTask, buildColumnsFromTasks, extractSubtasks, injectSubtasks, nextQuestionNumber, searchTaskContent, isArchived"
     },
     {
       "path": "src/lib/plain-text-sync.ts",
@@ -5004,6 +5448,23 @@
         }
       ],
       "exports": "normalizePlainText, takeIncomingText"
+    },
+    {
+      "path": "src/lib/pricing.ts",
+      "lines": 82,
+      "title": "API price table for the € amount of a KI session (t102 Q.12 A)",
+      "summary": "Fixed list prices in US dollars per million tokens, as on Anthropic's price list on 2026-12-18.",
+      "functions": [
+        {
+          "name": "priceFor",
+          "summary": "the price row of a model id (null when unknown)"
+        },
+        {
+          "name": "messageCostUsd",
+          "summary": "cost of one answer from its usage numbers"
+        }
+      ],
+      "exports": "ModelPrice, MessageUsage, PRICE_TABLE_DATE, priceFor, messageCostUsd"
     },
     {
       "path": "src/lib/project-hash.ts",
@@ -5106,6 +5567,35 @@
       "exports": "withRetry"
     },
     {
+      "path": "src/lib/rubber-band.ts",
+      "lines": 84,
+      "title": "Rubber band at the end of a horizontal scroll (t91)",
+      "summary": "Pure math for the \"pull, but nothing more comes\" effect at the first and last column of the column strip in the open-task view: → Scrolling further at an edge does not scroll; it pulls the content a little, with growing resistance (the…",
+      "functions": [
+        {
+          "name": "rubberBandOffset: visible offset for a raw pull distance",
+          "summary": null
+        },
+        {
+          "name": "edgePull: the part of a scroll step that pushes past an edge",
+          "summary": null
+        },
+        {
+          "name": "springBack: the pull after `dt` seconds of spring force",
+          "summary": null
+        },
+        {
+          "name": "nearestSnap: scroll position of the nearest whole column",
+          "summary": null
+        },
+        {
+          "name": "followSpring: one exact step of the critically damped follower",
+          "summary": null
+        }
+      ],
+      "exports": "RUBBER_BAND_C, SPRING_SECONDS, FOLLOW_OMEGA, rubberBandOffset, edgePull, springBack, nearestSnap, followSpring"
+    },
+    {
       "path": "src/lib/serializer.ts",
       "lines": 77,
       "title": "Markdown serializer utilities",
@@ -5117,6 +5607,35 @@
         }
       ],
       "exports": "serializeTaskFile"
+    },
+    {
+      "path": "src/lib/sessions.ts",
+      "lines": 154,
+      "title": "KI sessions of a task (t102, t107)",
+      "summary": "One record per Claude session that worked on the task: when it last worked, how big its history is, the four token kinds, model, effort, source, the € amount (fixed when written, t102 Q.12 A) and a note such as \"pausiert: Nutzungslimit…",
+      "functions": [
+        {
+          "name": "parseSessions",
+          "summary": "reads the `sessions` frontmatter value (invalid lines are skipped)"
+        },
+        {
+          "name": "serializeSessions",
+          "summary": "writes records back, one JSON line each"
+        },
+        {
+          "name": "upsertSession",
+          "summary": "replaces the record with the same id or appends it"
+        },
+        {
+          "name": "sumSessions",
+          "summary": "totals for the sum row"
+        },
+        {
+          "name": "formatTokenCount, formatModelName",
+          "summary": "display helpers"
+        }
+      ],
+      "exports": "SessionRecord, SessionTotals, parseSessions, serializeSessions, upsertSession, sumSessions, formatTokenCount, formatModelName"
     },
     {
       "path": "src/lib/single-file-repair.ts",
@@ -5150,7 +5669,7 @@
     },
     {
       "path": "src/lib/store.ts",
-      "lines": 2395,
+      "lines": 2496,
       "title": "Kandown Zustand store",
       "summary": "Central state container for project handles, task-derived board data, config, filters, task drawer editing, content-search cache, recent projects, toast notifications, and watcher-driven browser/audio notifications.",
       "functions": [
@@ -5326,7 +5845,7 @@
     },
     {
       "path": "src/lib/store/boardSlice.ts",
-      "lines": 592,
+      "lines": 593,
       "title": "Zustand store slice — board mutations",
       "summary": "Column CRUD, task move/reorder/create/delete/archive, task selection, and bulk operations."
     },
@@ -5380,6 +5899,23 @@
       "exports": "subtaskClickIsOutside"
     },
     {
+      "path": "src/lib/task-body-edit.ts",
+      "lines": 61,
+      "title": "Task body edits for agents",
+      "summary": "Pure text operations the MCP server applies to a task body: appending a dated entry to the task's report and replacing exact text snippets.",
+      "functions": [
+        {
+          "name": "appendReportField: add a dated entry to the `report:` field",
+          "summary": null
+        },
+        {
+          "name": "applyTextEdits: replace exact snippets, each of which must occur once",
+          "summary": null
+        }
+      ],
+      "exports": "appendReportField, applyTextEdits, TextEdit"
+    },
+    {
       "path": "src/lib/task-content-hash.ts",
       "lines": 38,
       "title": "Shared task-content hash for optimistic concurrency",
@@ -5394,7 +5930,7 @@
     },
     {
       "path": "src/lib/task-filename.ts",
-      "lines": 491,
+      "lines": 495,
       "title": "Task filename slugs and id resolution",
       "summary": "Owns the whole relationship between a task id and the name of the file that holds it, for every surface (CLI, daemon, TUI, web File System Access, desktop).",
       "functions": [
@@ -5465,6 +6001,31 @@
         }
       ],
       "exports": "TaskSectionAnchor, ShowTaskDirective, findShowDirective, stripShowDirectives, linkifyTaskReferences"
+    },
+    {
+      "path": "src/lib/task-maximized.ts",
+      "lines": 67,
+      "title": "Maximized open task (t110)",
+      "summary": "\"Maximize\" in the open task's top row makes the task as large as possible: the board column on the left (TaskWorkspace sidebar) and the filter row on top (CategoryFilterRow) disappear.",
+      "functions": [
+        {
+          "name": "filterRowVisible: whether App shows the filter row (CategoryFilterRow)",
+          "summary": null
+        },
+        {
+          "name": "withMaximizedParam: a task URL that opens maximized (Open in new tab)",
+          "summary": null
+        },
+        {
+          "name": "takeMaximizedFromLocation: reads and removes that parameter at start",
+          "summary": null
+        },
+        {
+          "name": "useTaskMaximized: small zustand store (maximized, setMaximized, toggle)",
+          "summary": null
+        }
+      ],
+      "exports": "MAXIMIZED_PARAM, filterRowVisible, withMaximizedParam, takeMaximizedFromLocation, useTaskMaximized"
     },
     {
       "path": "src/lib/task-meta.ts",
@@ -5628,10 +6189,10 @@
     },
     {
       "path": "src/lib/types.ts",
-      "lines": 662,
+      "lines": 698,
       "title": "Shared domain types",
       "summary": "Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.",
-      "exports": "Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload"
+      "exports": "Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, TaskFilenameMode, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload"
     },
     {
       "path": "src/lib/utils.ts",

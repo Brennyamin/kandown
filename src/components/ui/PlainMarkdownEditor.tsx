@@ -60,7 +60,7 @@ export function PlainMarkdownEditor({
   return (
     <textarea
       ref={fieldRef}
-      className="kd-plain-editor block w-full resize-none overflow-hidden rounded-[6px] border border-border bg-transparent px-3 py-2 text-[14px] leading-relaxed text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+      className="kd-plain-editor kd-text-field block w-full resize-none overflow-hidden rounded-[6px] border border-border bg-transparent px-3 py-2 text-[14px] leading-relaxed text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
       style={{ minHeight }}
       value={text}
       readOnly={!editable}

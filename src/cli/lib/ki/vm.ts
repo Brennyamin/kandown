@@ -1,0 +1,431 @@
+/**
+ * @file Betriebsmittel VM (building block 4 of `kandown ki`, t107 Q.23 to Q.26, Q.32)
+ * @description The one VM the AI tests in. Nobody knows before a run whether
+ * a ticket needs it (Q.28), so it is handed out on demand (Q.32 A):
+ *  - Every run gets, in place of the VM's own MCP server, the script's
+ *    go-between (`kandown ki vermittler`, class VmBroker). Its first VM call
+ *    makes the VM this session's until the end of the run. If the VM belongs
+ *    to another session, it answers "VM belegt durch t98", notes that for the
+ *    script and the AI ends the run; the script pauses the ticket ("pausiert:
+ *    VM belegt (t98)") and resumes it once the VM is free (Q.25 D).
+ *  - Which session the VM belongs to is a file in the AI's folder
+ *    (`<stateDir>/vm-<name>.json`, Q.24 D), so all runs on this Mac see it and
+ *    it survives a restart of the script. The script frees it at the end of
+ *    the run (also after a crash).
+ *  - The go-between starts the VM when it is off, with the project folder
+ *    ("projekt") and the AI's folder ("ki") shared (Q.23 A, Q.26 A). The
+ *    script shuts it down after 10 minutes without an owner (Q.26 A).
+ *  - While a session owns it, the script asks the VM every minute whether it
+ *    answers; if not, it stops that run ("pausiert: VM abgestürzt"), stops
+ *    the VM, and the resumed session starts it again (Q.24 D).
+ * Writes nothing into tickets (the control block hands the states to the board block).
+ *
+ * @exports McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, VM_SHARE_ROOT, BOOTSTRAP_TOOL
+ */
+
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import type { KiVm } from './settings.js';
+import type { VmEnd } from './states.js';
+import { claudeProjectKey } from './types.js';
+
+export interface McpServerEntry {
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+}
+
+/** Who the VM belongs to. */
+export interface VmLock {
+  ticket: string;
+  sessionId: string;
+  /** Project of the ticket (several projects may share the AI's folder). */
+  project: string;
+  /** Process of the go-between that holds it; gone = the session has ended. */
+  pid: number;
+  since: string;
+  /** The go-between reached the VM's server (health checks only from then on). */
+  ready: boolean;
+}
+
+/** A connection to an MCP server (newline-delimited JSON-RPC over stdio). */
+export interface McpClient {
+  request(method: string, params?: unknown, timeoutMs?: number): Promise<unknown>;
+  notify(method: string, params?: unknown): void;
+  close(): void;
+  /** True until the server process has ended. */
+  alive(): boolean;
+}
+
+export interface VmDeps {
+  now(): Date;
+  log(message: string): void;
+  /** `tart run <name> --dir=…` in the background (the VM keeps running when the caller ends). */
+  startVm(name: string, dirs: string[]): void;
+  stopVm(name: string): void;
+  isVmRunning(name: string): boolean;
+  /** Starts the server of the entry; resolves when it answered `initialize`, otherwise null. */
+  connect(entry: McpServerEntry, timeoutMs: number): Promise<McpClient | null>;
+  /** True when this process exists. */
+  isProcessAlive(pid: number): boolean;
+  sleep(ms: number): Promise<void>;
+}
+
+/** Where the VM sees the AI's folder (`tart run --dir=ki:<worktreeRoot>`). */
+export const VM_SHARE_ROOT = '/Volumes/My Shared Files/ki';
+
+export function vmFolder(path: string): string {
+  return `${VM_SHARE_ROOT}/${basename(path)}`;
+}
+
+/** The VM server's entry in the project's .mcp.json. */
+export function readServerEntry(projectRoot: string, name: string): McpServerEntry | null {
+  const file = join(projectRoot, '.mcp.json');
+  if (!existsSync(file)) return null;
+  try {
+    const entry = (JSON.parse(readFileSync(file, 'utf8')).mcpServers ?? {})[name] as McpServerEntry | undefined;
+    return entry && typeof entry.command === 'string' ? entry : null;
+  } catch { return null; }
+}
+
+function writeJson(path: string, value: unknown): void {
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(value));
+  renameSync(tmp, path);
+}
+
+function readJson<T>(path: string): T | null {
+  try { return JSON.parse(readFileSync(path, 'utf8')) as T; } catch { return null; }
+}
+
+/** The files the script and the go-between share. */
+class VmFiles {
+  constructor(readonly stateDir: string, readonly vm: KiVm) {}
+
+  get lockPath(): string { return join(this.stateDir, `vm-${this.vm.name}.json`); }
+  get toolsPath(): string { return join(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`); }
+  reportPath(project: string, ticket: string): string { return join(this.stateDir, `vm-meldung-${project}-${ticket}.json`); }
+
+  lock(): VmLock | null {
+    const lock = readJson<VmLock>(this.lockPath);
+    return lock && typeof lock.ticket === 'string' ? lock : null;
+  }
+
+  /** Takes the VM in one step; fails when the file exists. */
+  tryCreate(lock: VmLock): boolean {
+    mkdirSync(this.stateDir, { recursive: true });
+    try {
+      writeFileSync(this.lockPath, JSON.stringify(lock), { flag: 'wx' });
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false;
+      throw e;
+    }
+  }
+
+  update(lock: VmLock): void { writeJson(this.lockPath, lock); }
+  free(): void { rmSync(this.lockPath, { force: true }); }
+}
+
+/** The part of block 4 the control block uses. */
+export class VmResource {
+  readonly files: VmFiles;
+  readonly project: string;
+  /** Tickets whose run the script stopped because the VM did not answer. */
+  private readonly crashed = new Set<string>();
+  private idleSince: number | null = null;
+  private lastCheck = 0;
+
+  constructor(
+    readonly vm: KiVm,
+    readonly stateDir: string,
+    readonly projectRoot: string,
+    readonly deps: VmDeps,
+  ) {
+    this.files = new VmFiles(stateDir, vm);
+    this.project = claudeProjectKey(projectRoot);
+  }
+
+  owner(): VmLock | null {
+    return this.files.lock();
+  }
+
+  /** Q.25 D: a ticket paused with "VM belegt" waits while the VM belongs to another ticket. */
+  busyFor(ticket: string): boolean {
+    const lock = this.owner();
+    return !!lock && !(lock.ticket === ticket && lock.project === this.project);
+  }
+
+  /** The go-between as the run's VM server (same name, so the AI sees the same tools). */
+  brokerEntry(input: { ticket: string; sessionId: string; kandownDir: string }): McpServerEntry {
+    return {
+      command: process.execPath,
+      args: [process.argv[1] ?? 'kandown', 'ki', 'vermittler', '--ticket', input.ticket, '--session', input.sessionId, '--path', input.kandownDir],
+      env: { KANDOWN_NO_UPDATE: '1' },
+    };
+  }
+
+  /** Lines for the prompt: where the run's folders are in the VM and what to do when the VM is busy. */
+  promptLines(folders: { path: string; readOnly?: boolean }[]): string[] {
+    const working = folders.filter(f => !f.readOnly);
+    const shown = (working.length ? working : folders).map(f => vmFolder(f.path));
+    return [
+      `VM (Werkzeuge des Servers „${this.vm.server}“): ${shown.length ? `deine Ordner in der VM: ${shown.join('; ')}. ` : ''}`
+      + 'Beim ersten Aufruf gehört die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). '
+      + 'Antwortet ein VM-Werkzeug „VM belegt“ oder „VM antwortet nicht“, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn später fort.',
+    ];
+  }
+
+  /** At the end of a run: what the VM block noted for it; frees the VM if the run had it. */
+  endOfRun(ticket: string): VmEnd | null {
+    const reportPath = this.files.reportPath(this.project, ticket);
+    const report = readJson<VmEnd>(reportPath);
+    rmSync(reportPath, { force: true });
+    let end: VmEnd | null = report && (report.kind === 'busy' || report.kind === 'crashed') ? report : null;
+    if (this.crashed.delete(ticket)) end = { kind: 'crashed' };
+    const lock = this.owner();
+    if (lock && lock.ticket === ticket && lock.project === this.project) {
+      this.files.free();
+      this.idleSince = this.deps.now().getTime();
+      this.deps.log(`VM ${this.vm.name} wieder frei (Lauf von ${ticket} beendet)`);
+    }
+    if (end?.kind === 'crashed') {
+      // 📖 Q.24 D: stopped now, started fresh by the resumed session's first VM call.
+      this.deps.stopVm(this.vm.name);
+      this.idleSince = null;
+    }
+    return end;
+  }
+
+  /**
+   * Once per pass of the control block: frees a VM whose session of this
+   * project no longer runs, checks the owner's VM (Q.24 D) and shuts an
+   * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
+   */
+  async tick(liveTickets: Set<string>, stopRun: (ticket: string) => void): Promise<void> {
+    const now = this.deps.now().getTime();
+    let lock = this.owner();
+    if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
+      this.files.free();
+      this.deps.log(`VM ${this.vm.name} freigegeben (Session von ${lock.ticket} läuft nicht mehr)`);
+      lock = null;
+      this.idleSince = now;
+    }
+    if (lock) {
+      this.idleSince = null;
+      const mine = lock.project === this.project && liveTickets.has(lock.ticket);
+      if (mine && lock.ready && !this.crashed.has(lock.ticket) && now - this.lastCheck >= this.vm.checkSeconds * 1000) {
+        this.lastCheck = now;
+        if (!(await this.answers())) {
+          this.deps.log(`${lock.ticket}: VM ${this.vm.name} antwortet nicht, Lauf wird angehalten und später fortgesetzt`);
+          this.crashed.add(lock.ticket);
+          stopRun(lock.ticket);
+        }
+      }
+      return;
+    }
+    if (!this.deps.isVmRunning(this.vm.name)) {
+      this.idleSince = null;
+      return;
+    }
+    if (this.idleSince === null) {
+      this.idleSince = now;
+      return;
+    }
+    if (now - this.idleSince >= this.vm.idleMinutes * 60_000) {
+      this.deps.log(`VM ${this.vm.name} seit ${this.vm.idleMinutes} Minuten ohne Lauf, wird heruntergefahren`);
+      this.deps.stopVm(this.vm.name);
+      this.idleSince = null;
+    }
+  }
+
+  /** One `initialize` to the VM's own server. */
+  async answers(): Promise<boolean> {
+    const entry = readServerEntry(this.projectRoot, this.vm.server);
+    if (!entry) return false;
+    const client = await this.deps.connect(entry, 20_000);
+    if (!client) return false;
+    client.close();
+    return true;
+  }
+}
+
+/** Shown when the go-between has never seen the VM's tools (first use). */
+export const BOOTSTRAP_TOOL = {
+  name: 'vm_belegen',
+  description: 'Belegt die VM für dieses Ticket (startet sie, falls sie aus ist). Danach stehen die Werkzeuge der VM bereit.',
+  inputSchema: { type: 'object', properties: {} },
+};
+
+type JsonRpc = { jsonrpc?: string; id?: number | string | null; method?: string; params?: Record<string, unknown>; result?: unknown; error?: unknown };
+
+function textResult(text: string, isError = true): Record<string, unknown> {
+  return { content: [{ type: 'text', text }], isError };
+}
+
+/**
+ * The go-between of one session (t107 Q.32 A). It answers `initialize` and
+ * `tools/list` itself (from the tools it saw last time), so a session start
+ * never starts the VM. The first tool call takes the VM, starts it if needed,
+ * connects to the VM's own server and forwards the call.
+ */
+export class VmBroker {
+  readonly files: VmFiles;
+  private client: McpClient | null = null;
+  /** One connection attempt at a time (Claude Code may call two VM tools at once). */
+  private connecting: Promise<boolean> | null = null;
+  private clientProtocol = '2025-06-18';
+  private offered: string[] = [];
+
+  constructor(
+    readonly vm: KiVm,
+    readonly stateDir: string,
+    readonly input: { ticket: string; sessionId: string; projectRoot: string; worktreeRoot: string; pid: number; startWaitSeconds?: number },
+    readonly deps: VmDeps,
+    /** Sends a message to Claude Code (a notification). */
+    readonly send: (message: Record<string, unknown>) => void,
+  ) {
+    this.files = new VmFiles(stateDir, vm);
+  }
+
+  private get project(): string { return claudeProjectKey(this.input.projectRoot); }
+
+  private cachedTools(): Record<string, unknown>[] | null {
+    const tools = readJson<Record<string, unknown>[]>(this.files.toolsPath);
+    return Array.isArray(tools) && tools.length ? tools : null;
+  }
+
+  private report(end: VmEnd): void {
+    mkdirSync(this.stateDir, { recursive: true });
+    writeJson(this.files.reportPath(this.project, this.input.ticket), end);
+  }
+
+  /** Takes the VM for this session. Returns the ticket that has it when that is another one. */
+  private take(): string | null {
+    const mine: VmLock = {
+      ticket: this.input.ticket,
+      sessionId: this.input.sessionId,
+      project: this.project,
+      pid: this.input.pid,
+      since: this.deps.now().toISOString(),
+      ready: false,
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (this.files.tryCreate(mine)) return null;
+      const lock = this.files.lock();
+      if (!lock) continue;
+      if (lock.ticket === this.input.ticket && lock.project === this.project) {
+        // 📖 Same ticket (resumed session, or a go-between of this run started again): it stays this ticket's.
+        if (lock.pid !== this.input.pid) this.files.update({ ...lock, pid: this.input.pid, sessionId: this.input.sessionId });
+        return null;
+      }
+      if (this.deps.isProcessAlive(lock.pid)) return lock.ticket;
+      // 📖 The go-between that held it is gone, so its session has ended: take over.
+      this.files.free();
+    }
+    return this.files.lock()?.ticket ?? '?';
+  }
+
+  private ensureClient(): Promise<boolean> {
+    if (this.client?.alive()) return Promise.resolve(true);
+    this.connecting ??= this.connect().finally(() => { this.connecting = null; });
+    return this.connecting;
+  }
+
+  /** Connects to the VM's own server, starting the VM when it does not answer. */
+  private async connect(): Promise<boolean> {
+    this.client = null;
+    const entry = readServerEntry(this.input.projectRoot, this.vm.server);
+    if (!entry) return false;
+    let client = await this.deps.connect(entry, 20_000);
+    if (!client) {
+      if (!this.deps.isVmRunning(this.vm.name)) {
+        const dirs = [`projekt:${this.input.projectRoot}`, `ki:${this.input.worktreeRoot}`, ...this.vm.dirs];
+        this.deps.log(`${this.input.ticket}: VM ${this.vm.name} wird gestartet`);
+        this.deps.startVm(this.vm.name, dirs);
+      }
+      const until = this.deps.now().getTime() + (this.input.startWaitSeconds ?? 180) * 1000;
+      while (!client && this.deps.now().getTime() < until) {
+        await this.deps.sleep(5000);
+        client = await this.deps.connect(entry, 20_000);
+      }
+    }
+    if (!client) return false;
+    this.client = client;
+    const lock = this.files.lock();
+    if (lock && lock.ticket === this.input.ticket) this.files.update({ ...lock, ready: true });
+    try {
+      const listed = await client.request('tools/list', {}, 20_000) as { tools?: Record<string, unknown>[] };
+      const tools = Array.isArray(listed?.tools) ? listed.tools : [];
+      if (tools.length) {
+        writeJson(this.files.toolsPath, tools);
+        const names = tools.map(t => String(t.name)).sort();
+        if (names.join('\n') !== [...this.offered].sort().join('\n')) {
+          this.offered = names;
+          this.send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+        }
+      }
+    } catch { /* the tools stay as offered */ }
+    return true;
+  }
+
+  /** Answers one message from Claude Code; null for notifications. */
+  async handle(message: JsonRpc): Promise<Record<string, unknown> | null> {
+    const id = message.id;
+    if (id === undefined || id === null) return null;
+    const reply = (result: unknown) => ({ jsonrpc: '2.0', id, result });
+    switch (message.method) {
+      case 'initialize': {
+        const asked = message.params?.protocolVersion;
+        if (typeof asked === 'string') this.clientProtocol = asked;
+        return reply({
+          protocolVersion: this.clientProtocol,
+          capabilities: { tools: { listChanged: true } },
+          serverInfo: { name: `kandown-vm-vermittler (${this.vm.server})`, version: '1' },
+        });
+      }
+      case 'ping':
+        return reply({});
+      case 'tools/list': {
+        const tools = this.cachedTools() ?? [BOOTSTRAP_TOOL];
+        this.offered = tools.map(t => String(t.name));
+        return reply({ tools });
+      }
+      case 'resources/list':
+        return reply({ resources: [] });
+      case 'prompts/list':
+        return reply({ prompts: [] });
+      case 'tools/call':
+        return reply(await this.call(message.params ?? {}));
+      default:
+        return { jsonrpc: '2.0', id, error: { code: -32601, message: `Unbekannt: ${message.method}` } };
+    }
+  }
+
+  private async call(params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const holder = this.take();
+    if (holder) {
+      this.report({ kind: 'busy', holder });
+      return textResult(`VM belegt durch ${holder}. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM frei ist.`);
+    }
+    if (!(await this.ensureClient())) {
+      this.report({ kind: 'crashed' });
+      return textResult('VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.');
+    }
+    if (params.name === BOOTSTRAP_TOOL.name) {
+      return textResult(`Die VM gehört jetzt ${this.input.ticket}. Ihre Werkzeuge: ${this.offered.join(', ')}.`, false);
+    }
+    try {
+      return await this.client!.request('tools/call', params, 24 * 3600_000) as Record<string, unknown>;
+    } catch (e) {
+      if (this.client?.alive()) return textResult(`Fehler der VM: ${(e as Error).message}`);
+      this.report({ kind: 'crashed' });
+      return textResult('VM antwortet nicht. Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript startet die VM neu und setzt den Lauf fort.');
+    }
+  }
+
+  close(): void {
+    this.client?.close();
+    this.client = null;
+  }
+}

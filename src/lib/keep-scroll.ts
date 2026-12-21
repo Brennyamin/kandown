@@ -5,10 +5,13 @@
  * 27px). The user wants no scrolling at all: for a short moment after the
  * switch, every scroll of the surrounding scroll container is put back.
  *
+ * 📖 t111: the same happens when a subtask, DOD or question opens or closes
+ * (its panel mounts editors); there the hold ends at the first user scroll.
+ *
  * @functions
  *  → scrollParent — nearest ancestor that scrolls vertically
  *  → holdScroll   — keep its scrollTop for `ms` milliseconds
- * @exports scrollParent, holdScroll
+ * @exports scrollParent, holdScroll, HoldScrollOptions
  */
 
 export function scrollParent(element: HTMLElement | null): HTMLElement | null {
@@ -21,8 +24,17 @@ export function scrollParent(element: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+/** 📖 t111: `releaseOnUserInput` stops holding as soon as the user scrolls
+ *  (wheel, trackpad, touch, keys, scrollbar), so only scrolling the page does
+ *  by itself is undone, never the user's own. */
+export interface HoldScrollOptions {
+  releaseOnUserInput?: boolean;
+}
+
+const USER_SCROLL_EVENTS = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+
 /** 📖 Returns a function that stops holding early (used on unmount). */
-export function holdScroll(container: HTMLElement, ms = 600): () => void {
+export function holdScroll(container: HTMLElement, ms = 600, options: HoldScrollOptions = {}): () => void {
   const top = container.scrollTop;
   const restore = () => {
     if (container.scrollTop !== top) container.scrollTop = top;
@@ -33,12 +45,18 @@ export function holdScroll(container: HTMLElement, ms = 600): () => void {
     frame = requestAnimationFrame(tick);
   };
   container.addEventListener('scroll', restore);
+  if (options.releaseOnUserInput) {
+    for (const type of USER_SCROLL_EVENTS) window.addEventListener(type, stop, { capture: true, passive: true });
+  }
   frame = requestAnimationFrame(tick);
   const timer = setTimeout(() => stop(), ms);
   function stop() {
     clearTimeout(timer);
     cancelAnimationFrame(frame);
     container.removeEventListener('scroll', restore);
+    if (options.releaseOnUserInput) {
+      for (const type of USER_SCROLL_EVENTS) window.removeEventListener(type, stop, { capture: true });
+    }
   }
   return stop;
 }

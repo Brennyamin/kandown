@@ -7,6 +7,12 @@
  *  2. Gate events carry their source ('mcp' | 'browser' | 'cli').
  *  3. MCP resolves slugged task files (t2_FEATURE_login.md): create_task with
  *     a body does not write a duplicate `t2.md`, add_report finds the task.
+ *  4. Editing tools change only their own part of a task: a second report
+ *     keeps the first one and any section after it, update_task edits by
+ *     exact snippet, subtasks and dependencies round-trip through the file.
+ *  5. add_attachment (t98) stores a file like a drop in the browser: copied
+ *     into tasks/attachments/, listed under attachments:, never overwriting a
+ *     stored file of the same name; description and subtasks stay unchanged.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -185,7 +191,153 @@ describe('MCP server: slugged task files', () => {
     expect(answer.result?.content[0].text).toBe(`Appended report to ${id}`);
     const files = taskFiles();
     expect(files).toHaveLength(1);
-    expect(readTaskFile(files[0]).body).toContain('## Report\n\nReport from MCP');
+    const task = readTaskFile(files[0]);
+    expect(String(task.frontmatter.report)).toMatch(/^\*\*\d{4}-\d{2}-\d{2}\*\*\n\nReport from MCP$/);
+    expect(task.body).not.toContain('Report from MCP');
+  });
+});
+
+describe('MCP editing tools', () => {
+  function body(id: string): string {
+    return readTaskFile(`${id}.md`).body;
+  }
+
+  it('add_report writes into the Report field, keeps earlier reports and leaves the description alone', async () => {
+    const description = 'History\n\n## Report\n\nOld report in the description\n\n## Subtasks\n\n- [x] done item\n- [ ] open item';
+    writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile(
+      { id: 't1', title: 't1', status: 'Backlog', report: 'First report\n\nwith two lines' },
+      description,
+    ));
+    const answer = await callTool('add_report', { id: 't1', report: 'Second report\n\n- point' });
+    expect(answer.result?.content[0].text).toBe('Appended report to t1');
+    const task = readTaskFile('t1.md');
+    expect(task.body.trim()).toBe(description);
+    expect(String(task.frontmatter.report)).toMatch(/^First report\n\nwith two lines\n\n\*\*\d{4}-\d{2}-\d{2}\*\*\n\nSecond report\n\n- point$/);
+    const again = await callTool('add_report', { id: 't1', report: 'Third' });
+    expect(again.result?.content[0].text).toBe('Appended report to t1');
+    const report = String(readTaskFile('t1.md').frontmatter.report);
+    expect(report.indexOf('Second report')).toBeLessThan(report.indexOf('Third'));
+    expect(readTaskFile('t1.md').body.trim()).toBe(description);
+  });
+
+  it('update_task edits by exact snippet and refuses ambiguous ones without writing', async () => {
+    writeTask('t1', {});
+    writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile({ id: 't1', title: 'Old', status: 'Backlog' }, 'Alpha\nBeta\nBeta\n'));
+    const ok = await callTool('update_task', { id: 't1', title: 'New title', edits: [{ old_text: 'Alpha', new_text: 'Criteria first\n\nAlpha' }] });
+    expect(ok.result?.content[0].text).toBe('Updated t1: title, body (1 edit)');
+    const task = readTaskFile('t1.md');
+    expect(task.frontmatter.title).toBe('New title');
+    expect(task.body.startsWith('Criteria first\n\nAlpha')).toBe(true);
+    const before = readFileSync(join(projectDir, 'tasks', 't1.md'), 'utf8');
+    const refused = await callTool('update_task', { id: 't1', edits: [{ old_text: 'Beta', new_text: 'Gamma' }] });
+    expect(refused.error?.message).toContain('more than once');
+    expect(readFileSync(join(projectDir, 'tasks', 't1.md'), 'utf8')).toBe(before);
+  });
+
+  it('add_subtask and check_subtask round-trip; get_task lists items with their index', async () => {
+    writeTask('t1', {});
+    await callTool('add_subtask', { id: 't1', text: 'First criterion', description: 'How to test it' });
+    await callTool('add_subtask', { id: 't1', text: 'Second criterion' });
+    const checked = await callTool('check_subtask', { id: 't1', index: 2 });
+    expect(checked.result?.content[0].text).toBe('Checked subtask 2 of t1');
+    expect(body('t1')).toContain('- [ ] First criterion\n  [DESC] How to test it\n- [x] Second criterion');
+    const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
+    expect(shown.subtasks.map((s: any) => [s.index, s.done, s.text])).toEqual([[1, false, 'First criterion'], [2, true, 'Second criterion']]);
+    const outOfRange = await callTool('check_subtask', { id: 't1', index: 3 });
+    expect(outOfRange.error?.message).toContain('between 1 and 2');
+  });
+
+  it('add_dependencies writes depends_on and refuses unknown ids, self links and cycles', async () => {
+    writeTask('t1', {});
+    writeTask('t2', {});
+    writeTask('t3', {});
+    const ok = await callTool('add_dependencies', { id: 't1', depends_on: ['t2', 't3', 't2'] });
+    expect(ok.result?.content[0].text).toBe('t1 now depends on t2, t3');
+    expect(readTaskFile('t1.md').frontmatter.depends_on).toEqual(['t2', 't3']);
+    expect(JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text).depends_on).toEqual(['t2', 't3']);
+    expect((await callTool('add_dependencies', { id: 't1', depends_on: ['t9'] })).error?.message).toContain('t9 not found');
+    expect((await callTool('add_dependencies', { id: 't1', depends_on: ['t1'] })).error?.message).toContain('itself');
+    expect((await callTool('add_dependencies', { id: 't3', depends_on: ['t1'] })).error?.message).toContain('cycle');
+    expect(readTaskFile('t3.md').frontmatter.depends_on).toBeUndefined();
+  });
+
+  it('tools/list offers the editing tools', async () => {
+    const written: string[] = [];
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: any) => { written.push(String(chunk)); return true; });
+    try {
+      await handleJsonRpc(kandownDir, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    } finally {
+      spy.mockRestore();
+    }
+    const names = JSON.parse(written[0]).result.tools.map((t: any) => t.name);
+    expect(names).toEqual(expect.arrayContaining(['update_task', 'add_subtask', 'check_subtask', 'add_dependencies', 'add_report', 'add_attachment']));
+  });
+});
+
+describe('MCP add_attachment (t98)', () => {
+  const attachmentsDir = () => join(projectDir, 'tasks', 'attachments');
+  const source = (name: string, content: string, dir = 'outside') => {
+    const folder = join(projectDir, dir);
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, name);
+    writeFileSync(file, content);
+    return file;
+  };
+  const listed = (id: string) => String(readTaskFile(`${id}.md`).frontmatter.attachments ?? '').split('\n').filter(Boolean);
+  const description = 'Text of the task\n\n## Subtasks\n\n- [x] done item\n  [DESC] how it was tested\n- [ ] open item';
+
+  beforeEach(() => {
+    writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile(
+      { id: 't1', title: 't1', status: 'Backlog', attachments: 'attachments/old.pdf\n' },
+      description,
+    ));
+  });
+
+  it('copies the file into tasks/attachments and lists it; description and subtasks unchanged', async () => {
+    const file = source('Bild 1.png', 'PNG-1');
+    const answer = await callTool('add_attachment', { id: 't1', path: file });
+    expect(answer.result?.content[0].text).toBe('Attached attachments/Bild 1.png to t1');
+    expect(readFileSync(join(attachmentsDir(), 'Bild 1.png'), 'utf8')).toBe('PNG-1');
+    expect(listed('t1')).toEqual(['attachments/old.pdf', 'attachments/Bild 1.png']);
+    expect(readTaskFile('t1.md').body.trim()).toBe(description);
+    // 📖 The source stays where it was (copied, not moved).
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it('never overwrites: same name and other content becomes name-2; same content is reused once', async () => {
+    await callTool('add_attachment', { id: 't1', path: source('shot.png', 'FIRST', 'a') });
+    const other = await callTool('add_attachment', { id: 't1', path: source('shot.png', 'SECOND', 'b') });
+    expect(other.result?.content[0].text).toBe('Attached attachments/shot-2.png to t1');
+    expect(readFileSync(join(attachmentsDir(), 'shot.png'), 'utf8')).toBe('FIRST');
+    expect(readFileSync(join(attachmentsDir(), 'shot-2.png'), 'utf8')).toBe('SECOND');
+    const same = await callTool('add_attachment', { id: 't1', path: source('shot.png', 'FIRST', 'c') });
+    expect(same.result?.content[0].text).toBe('t1 already lists attachments/shot.png');
+    expect(readdirSync(attachmentsDir()).filter(name => name.startsWith('shot')).sort()).toEqual(['shot-2.png', 'shot.png']);
+    expect(listed('t1')).toEqual(['attachments/old.pdf', 'attachments/shot.png', 'attachments/shot-2.png']);
+  });
+
+  it('a file already stored for another task is listed without a copy', async () => {
+    writeTask('t2', {});
+    await callTool('add_attachment', { id: 't1', path: source('plan.pdf', 'PDF') });
+    const answer = await callTool('add_attachment', { id: 't2', path: join(attachmentsDir(), 'plan.pdf') });
+    expect(answer.result?.content[0].text).toBe('Attached attachments/plan.pdf to t2');
+    expect(readdirSync(attachmentsDir()).filter(name => name.startsWith('plan'))).toEqual(['plan.pdf']);
+  });
+
+  it('resolves a relative path against the project folder', async () => {
+    source('note.txt', 'hello', '.vm-austausch');
+    const answer = await callTool('add_attachment', { id: 't1', path: '.vm-austausch/note.txt' });
+    expect(answer.result?.content[0].text).toBe('Attached attachments/note.txt to t1');
+  });
+
+  it('refuses a missing file or task and writes nothing', async () => {
+    const before = readFileSync(join(projectDir, 'tasks', 't1.md'), 'utf8');
+    expect((await callTool('add_attachment', { id: 't1', path: join(projectDir, 'nope.png') })).error?.message).toContain('File not found');
+    expect((await callTool('add_attachment', { id: 't1', path: '' })).error?.message).toContain('path is empty');
+    expect((await callTool('add_attachment', { id: 't9', path: source('x.png', 'X') })).error?.message).toContain('t9 not found');
+    expect((await callTool('add_attachment', { id: 't1', path: join(projectDir, 'outside') })).error?.message).toContain('File not found');
+    expect(readFileSync(join(projectDir, 'tasks', 't1.md'), 'utf8')).toBe(before);
+    expect(existsSync(join(attachmentsDir(), 'x.png'))).toBe(false);
   });
 });
 
@@ -203,6 +355,17 @@ describe('MCP create_task: rank, category, element', () => {
     expect(task.body).toContain('- Punkt');
   });
 
+  it('t96: takes a list of Elements, writes it as a list, one stays a plain value', async () => {
+    const many = await callTool('create_task', { title: 'Zwei', element: ['Kandown', 'Player', 'kandown'] });
+    const manyId = many.result?.content[0].text.replace('Created task ', '');
+    const manyFile = taskFiles().find(name => name.startsWith(`${manyId}`))!;
+    expect(readFileSync(join(projectDir, 'tasks', manyFile), 'utf8')).toContain('element: [Kandown, Player]');
+    expect(readTaskFile(manyFile).frontmatter.element).toEqual(['Kandown', 'Player']);
+    const one = await callTool('create_task', { title: 'Eins', element: ['Player'] });
+    const oneId = one.result?.content[0].text.replace('Created task ', '');
+    expect(readTaskFile(taskFiles().find(name => name.startsWith(`${oneId}`))!).frontmatter.element).toBe('Player');
+  });
+
   it('gives a rank also without any optional field', async () => {
     const answer = await callTool('create_task', { title: 'Nur Titel' });
     const id = answer.result?.content[0].text.replace('Created task ', '');
@@ -211,3 +374,74 @@ describe('MCP create_task: rank, category, element', () => {
   });
 });
 
+describe('MCP update_task: several Elements (t96)', () => {
+  it('sets a list, a single value, and removes all with an empty list', async () => {
+    writeTask('t1', { element: 'Kandown' });
+    expect((await callTool('update_task', { id: 't1', element: ['Kandown', 'Player'] })).error).toBeUndefined();
+    expect(readTaskFile('t1.md').frontmatter.element).toEqual(['Kandown', 'Player']);
+    await callTool('update_task', { id: 't1', element: 'Export' });
+    expect(readTaskFile('t1.md').frontmatter.element).toBe('Export');
+    await callTool('update_task', { id: 't1', element: [] });
+    expect(readTaskFile('t1.md').frontmatter.element).toBeUndefined();
+    expect(readFileSync(join(projectDir, 'tasks', 't1.md'), 'utf8')).not.toContain('element:');
+  });
+});
+
+describe('MCP questions (t101)', () => {
+  const body = (file = 't1.md') => readFileSync(join(projectDir, 'tasks', file), 'utf8');
+
+  it('add_question: next number, unchecked, options A, B, C and the attachment, above the subtasks', async () => {
+    writeTask('t1', { attachments: 'attachments/bild.png\n' });
+    await callTool('add_subtask', { id: 't1', text: 'DOD eins' });
+    const answer = await callTool('add_question', { id: 't1', text: 'Wo steht der Abschnitt?', description: 'Erklärung', options: ['Oben', 'Unten', 'Daneben'], attachments: ['bild.png'] });
+    expect(answer.result?.content[0].text).toBe('Added Q.1 to t1');
+    const text = body();
+    expect(text).toContain('## Questions\n\n- [ ] Q.1: Wo steht der Abschnitt?\n  [DESC] Erklärung\n  [DESC] A: Oben\n  [DESC] B: Unten\n  [DESC] C: Daneben\n  [DESC] Attachment: bild.png');
+    expect(text.indexOf('## Questions')).toBeLessThan(text.indexOf('## Subtasks'));
+    expect((await callTool('add_question', { id: 't1', text: 'Zweite' })).result?.content[0].text).toBe('Added Q.2 to t1');
+  });
+
+  it('add_question refuses more than 26 options and attachments the task does not have', async () => {
+    writeTask('t1', {});
+    const before = body();
+    const many = Array.from({ length: 27 }, (_, i) => `Option ${i}`);
+    expect((await callTool('add_question', { id: 't1', text: 'Zu viele', options: many })).error?.message).toContain('at most 26 options');
+    expect((await callTool('add_question', { id: 't1', text: 'Bild fehlt', attachments: ['fehlt.png'] })).error?.message).toContain('fehlt.png not attached to t1');
+    expect(body()).toBe(before);
+  });
+
+  it('check_question checks and unchecks; add_question_note appends "KI:" to the description', async () => {
+    writeTask('t1', {});
+    await callTool('add_question', { id: 't1', text: 'Frage', options: ['Ja', 'Nein'] });
+    expect((await callTool('check_question', { id: 't1', number: 1 })).result?.content[0].text).toBe('Checked Q.1 of t1');
+    expect(body()).toContain('- [x] Q.1: Frage');
+    await callTool('check_question', { id: 't1', number: 1, done: false });
+    expect(body()).toContain('- [ ] Q.1: Frage');
+    await callTool('add_question_note', { id: 't1', number: 1, text: 'Dann B.' });
+    expect(body()).toContain('  [DESC] B: Nein\n  [DESC] KI: Dann B.');
+    expect((await callTool('check_question', { id: 't1', number: 7 })).error?.message).toContain('t1 has no Q.7 (questions: Q.1)');
+  });
+
+  it('get_task lists questions apart; subtask indexes count subtasks only', async () => {
+    writeTask('t1', {});
+    await callTool('add_question', { id: 't1', text: 'Frage' });
+    await callTool('add_subtask', { id: 't1', text: 'DOD eins' });
+    const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
+    expect(shown.subtasks).toEqual([{ index: 1, done: false, text: 'DOD eins' }]);
+    expect(shown.questions).toEqual([{ number: 1, done: false, text: 'Frage' }]);
+    await callTool('check_subtask', { id: 't1', index: 1 });
+    expect(body()).toContain('- [x] DOD eins');
+    expect(body()).toContain('- [ ] Q.1: Frage');
+  });
+
+  it('t111: get_task lists the answer of a question; a KI note keeps the answer', async () => {
+    writeFileSync(join(projectDir, 'tasks', 't1.md'), serializeTaskFile(
+      { id: 't1', title: 't1', status: 'Backlog' },
+      'Text\n\n## Questions\n\n- [ ] Q.1: Frage\n  [DESC] A: Ja\n  [ANSWER] A, aber kleiner\n  [ANSWER] zweite Zeile',
+    ));
+    const shown = JSON.parse((await callTool('get_task', { id: 't1' })).result?.content[0].text);
+    expect(shown.questions).toEqual([{ number: 1, done: false, text: 'Frage', description: 'A: Ja', answer: 'A, aber kleiner\nzweite Zeile' }]);
+    await callTool('add_question_note', { id: 't1', number: 1, text: 'Verstanden.' });
+    expect(body()).toContain('  [DESC] A: Ja\n  [DESC] KI: Verstanden.\n  [ANSWER] A, aber kleiner\n  [ANSWER] zweite Zeile');
+  });
+});

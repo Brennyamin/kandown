@@ -228,6 +228,8 @@ export function ListRow({
   const selectedTaskIds = useStore(s => s.selectedTaskIds);
   const clickTaskSelection = useStore(s => s.clickTaskSelection);
   const resetTaskSelection = useStore(s => s.resetTaskSelection);
+  // 📖 Name of the checklist (Settings, t91): "Subtasks" or "DOD".
+  const checklistName = useStore(s => s.config.ui.checklistLabel === 'dod') ? 'DOD' : 'Subtasks';
 
   const [isRestoring, setIsRestoring] = useState(false);
   const isMountedRef = useRef(true);
@@ -428,7 +430,7 @@ export function ListRow({
               {task.progress && task.progress.total > 0 && (
                 <div
                   className="inline-flex items-center justify-center gap-1.5 px-2 py-0.5 rounded bg-black/[0.04] dark:bg-white/[0.06] border border-border/50 text-[10.5px] font-mono text-fg-muted w-[64px] flex-none"
-                  title={`Subtasks: ${task.progress.done}/${task.progress.total}`}
+                  title={`${checklistName}: ${task.progress.done}/${task.progress.total}`}
                 >
                   <div className="w-8 h-1 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
                     <div
@@ -489,7 +491,7 @@ export function ListRow({
           {inline && task.progress && task.progress.total > 0 && (
             <span
               className="inline-flex items-center h-[16px] px-1.5 rounded bg-black/[0.04] dark:bg-white/[0.06] border border-border/50 text-[10.5px] font-mono text-fg-muted font-semibold tabular-nums"
-              title={`Subtasks: ${task.progress.done}/${task.progress.total}`}
+              title={`${checklistName}: ${task.progress.done}/${task.progress.total}`}
             >
               {task.progress.done}/{task.progress.total}
             </span>

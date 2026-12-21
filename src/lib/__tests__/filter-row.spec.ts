@@ -4,7 +4,8 @@
  * Priority) only while it has an active filter; it resets only that property.
  * The row starts with "Filter"; each property is a gray pill; no counts. The
  * gear at the right switches properties on/off (this browser), resetting a
- * hidden property's filter.
+ * hidden property's filter. While a property has a choice, its other chips
+ * are faded and the chosen one has a 2 px frame (t97 B).
  *
  * @vitest-environment jsdom
  */
@@ -64,6 +65,24 @@ describe('filter row', () => {
     expect(filters().category).toEqual([]);
     expect(filters().priorities).toEqual(['P1']);
     expect([...host.querySelectorAll('[data-clear-filter]')].map(b => (b as HTMLElement).dataset.clearFilter)).toEqual(['priority']);
+  });
+
+  it('t97 B: chosen chip has a 2 px frame, others fade only in a group with a choice', () => {
+    act(() => root.render(h(CategoryFilterRow)));
+    const cls = (sel: string) => (host.querySelector(sel) as HTMLElement).className;
+    // 📖 Nothing chosen: nothing faded.
+    expect(host.querySelectorAll('[class*="opacity-"]')).toHaveLength(0);
+    act(() => (host.querySelector('[data-category-key="bug"]') as HTMLButtonElement).click());
+    expect(cls('[data-category-key="bug"]')).toContain('ring-2');
+    expect(cls('[data-category-key="bug"]')).not.toContain('opacity-');
+    expect(cls('[data-none-chip="category"]')).toContain('opacity-[0.35]');
+    // 📖 Element and Priority have no choice: they stay as they are.
+    expect(cls('[data-element-key="export"]')).not.toContain('opacity-');
+    expect(cls('[data-none-chip="element"]')).not.toContain('opacity-');
+    expect(cls('[data-priority-key="P1"]')).not.toContain('opacity-');
+    act(() => (host.querySelector('[data-priority-key="P1"]') as HTMLButtonElement).click());
+    expect(cls('[data-priority-key="none"]')).toContain('opacity-[0.35]');
+    expect(cls('[data-priority-key="P1"]')).not.toContain('opacity-');
   });
 
   it('the gear switches properties on/off, resets a hidden filter and is remembered', () => {

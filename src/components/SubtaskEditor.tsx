@@ -5,6 +5,16 @@
  * (toggle, edit, add, remove, expand details, and keyboard insertion) in one
  * place while the parent owns persistence through the Zustand drawer state.
  *
+ * 📖 Two settings shape it (t91): `ui.checklistLabel` names the list
+ * "Subtasks" or "DOD" (display only, the file keeps `## Subtasks`), and
+ * `ui.checklistEnterAddsRow` decides whether Enter in a new row starts the next
+ * one (default on).
+ *
+ * 📖 t101: with `kind="questions"` the same editor shows the task's questions
+ * (section "Questions", rows "Q.1: …", description only). New questions get
+ * the highest number + 1 and start unchecked. t111: each question also has
+ * an "Answer" field below its description.
+ *
  * 📖 Subtasks are deliberately edited as a plain `Subtask[]`; the parent marks
  * the drawer dirty and schedules the existing markdown autosave after each
  * change. This keeps the UI responsive without creating a second persistence
@@ -24,18 +34,32 @@ import { useTranslation } from 'react-i18next';
 import { KbdButton } from './KbdButton';
 import { SubtaskItem } from './SubtaskItem';
 import { MOTION } from '../lib/motion-presets';
+import { useStore } from '../lib/store';
+import { nextQuestionNumber } from '../lib/parser';
 import type { Subtask } from '../lib/types';
 
 interface SubtaskEditorProps {
+  /** The task's whole checklist (subtasks and questions, t101). */
   subtasks: Subtask[];
   onSubtasksChange: (subtasks: Subtask[]) => void;
+  /** 📖 t101: 'questions' shows only the questions (section "Questions"), the
+   * default only the subtasks. Both edit the same list. */
+  kind?: 'subtasks' | 'questions';
 }
 
-export function SubtaskEditor({ subtasks, onSubtasksChange }: SubtaskEditorProps) {
+export function SubtaskEditor({ subtasks, onSubtasksChange, kind = 'subtasks' }: SubtaskEditorProps) {
   const { t } = useTranslation();
+  const questions = kind === 'questions';
+  const dod = useStore(s => s.config.ui.checklistLabel === 'dod') && !questions;
+  const enterAddsRow = useStore(s => s.config.ui.checklistEnterAddsRow !== false);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
-  const total = subtasks.length;
-  const done = subtasks.filter(subtask => subtask.done).length;
+  // 📖 Positions (in the whole list) of the rows this editor shows.
+  const shown = subtasks
+    .map((subtask, index) => ({ subtask, index }))
+    .filter(entry => (typeof entry.subtask.question === 'number') === questions);
+  const total = shown.length;
+  const done = shown.filter(entry => entry.subtask.done).length;
+  const newRow = (): Subtask => (questions ? { done: false, text: '', question: nextQuestionNumber(subtasks) } : { done: false, text: '' });
   const progress = total > 0 ? Math.round((done / total) * 100) : 0;
 
   // 📖 Clear the one-shot autofocus flag after the new row has mounted. If it
@@ -69,12 +93,21 @@ export function SubtaskEditor({ subtasks, onSubtasksChange }: SubtaskEditorProps
     updateAt(index, subtask => ({ ...subtask, report }));
   }, [updateAt]);
 
+  // 📖 t111: questions have an answer field below the description.
+  const changeAnswer = useCallback((index: number, answer: string) => {
+    updateAt(index, subtask => ({ ...subtask, answer }));
+  }, [updateAt]);
+
   const removeSubtask = useCallback((index: number) => {
     if (index < 0 || index >= subtasks.length) return;
     const next = subtasks.filter((_, currentIndex) => currentIndex !== index);
     onSubtasksChange(next);
-    setFocusedIndex(next.length > 0 ? Math.min(index, next.length - 1) : null);
-  }, [onSubtasksChange, subtasks]);
+    // 📖 Focus the row that took its place in this list (same kind), if any.
+    const sameKind = (item: Subtask) => (typeof item.question === 'number') === questions;
+    const following = next.findIndex((item, currentIndex) => currentIndex >= index && sameKind(item));
+    const previous = next.map((item, currentIndex) => (sameKind(item) ? currentIndex : -1)).filter(i => i >= 0 && i < index).pop();
+    setFocusedIndex(following !== -1 ? following : previous ?? null);
+  }, [onSubtasksChange, subtasks, questions]);
 
   // 📖 `renamedText`: the subtask at `index` was just renamed (Enter in a new
   // subtask). Rename and insert go out as ONE change, otherwise the insert
@@ -87,27 +120,27 @@ export function SubtaskEditor({ subtasks, onSubtasksChange }: SubtaskEditorProps
       : subtasks.map((subtask, currentIndex) => (currentIndex === index ? { ...subtask, text: renamedText } : subtask));
     const next = [
       ...base.slice(0, insertionIndex),
-      { done: false, text: '' },
+      newRow(),
       ...base.slice(insertionIndex),
     ];
     onSubtasksChange(next);
     setFocusedIndex(insertionIndex);
-  }, [onSubtasksChange, subtasks]);
+  }, [onSubtasksChange, subtasks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addSubtask = useCallback(() => {
-    const next = [...subtasks, { done: false, text: '' }];
+    const next = [...subtasks, newRow()];
     onSubtasksChange(next);
     setFocusedIndex(next.length - 1);
-  }, [onSubtasksChange, subtasks]);
+  }, [onSubtasksChange, subtasks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section aria-labelledby="kandown-subtasks-heading">
+    <section aria-labelledby={questions ? 'kandown-questions-heading' : 'kandown-subtasks-heading'}>
       <div className="flex items-center gap-2 mb-2">
         <span
-          id="kandown-subtasks-heading"
+          id={questions ? 'kandown-questions-heading' : 'kandown-subtasks-heading'}
           className="text-[12px] font-semibold uppercase tracking-wider text-fg-muted"
         >
-          {t('drawer.subtasks')}
+          {questions ? t('question.heading', 'Questions') : dod ? t('dod.heading', 'DOD') : t('drawer.subtasks')}
         </span>
         <span className="text-[12px] text-fg-faint tabular-nums" aria-live="polite">
           {done}/{total}
@@ -118,7 +151,7 @@ export function SubtaskEditor({ subtasks, onSubtasksChange }: SubtaskEditorProps
         <div
           className="mb-2 h-[3px] overflow-hidden rounded-full bg-bg-2"
           role="progressbar"
-          aria-label={t('drawer.subtasksProgress', { done, total })}
+          aria-label={questions ? t('question.progress', { done, total, defaultValue: '{{done}} of {{total}} questions settled' }) : dod ? t('dod.progress', { done, total }) : t('drawer.subtasksProgress', { done, total })}
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={done}
@@ -131,26 +164,30 @@ export function SubtaskEditor({ subtasks, onSubtasksChange }: SubtaskEditorProps
         </div>
       )}
 
-      <div className="flex flex-col rounded-lg border border-border bg-bg/30 px-1 py-1">
+      <div className="kd-text-field flex flex-col rounded-lg border border-border bg-bg/30 px-1 py-1">
         <AnimatePresence initial={false}>
-          {subtasks.map((subtask, index) => (
+          {shown.map(({ subtask, index }) => (
             <SubtaskItem
               key={index}
               subtask={subtask}
               index={index}
               autoFocus={focusedIndex === index}
+              dod={dod}
+              question={questions}
+              enterAddsRow={enterAddsRow}
               onToggle={toggleSubtask}
               onChange={changeSubtask}
               onRemove={removeSubtask}
               onEnterAtEnd={insertSubtaskAfter}
               onDescriptionChange={changeDescription}
               onReportChange={changeReport}
+              onAnswerChange={changeAnswer}
             />
           ))}
         </AnimatePresence>
         {total === 0 && (
           <p className="px-2.5 py-2 text-[12.5px] text-fg-muted">
-            {t('subtask.empty')}
+            {questions ? t('question.empty', 'No questions yet.') : dod ? t('dod.empty', 'No DODs yet.') : t('subtask.empty')}
           </p>
         )}
       </div>
@@ -158,7 +195,7 @@ export function SubtaskEditor({ subtasks, onSubtasksChange }: SubtaskEditorProps
       <KbdButton
         variant="ghost"
         icon="Plus"
-        label={t('drawer.addSubtask')}
+        label={questions ? t('question.add', 'Add question') : dod ? t('dod.add', 'Add DOD') : t('drawer.addSubtask')}
         onClick={addSubtask}
         className="mt-1"
       />

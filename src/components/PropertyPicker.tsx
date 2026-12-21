@@ -5,7 +5,8 @@
  * counts below (src/lib/property-picker.ts). Typing filters, a click picks,
  * Enter takes the typed text as a new value, "Remove" clears the property.
  * Arrow up/down move from the text field into the list; Enter then picks the
- * marked entry as if it was clicked.
+ * marked entry as if it was clicked. While the arrow keys are in use, the
+ * mouse highlight is off (only one marked entry), until the mouse moves.
  * Esc and a click outside close the list without a change (Esc does not close
  * the task window).
  *
@@ -38,12 +39,16 @@ export function PropertyPicker({ label, name, value, options, normalize, onChang
   const [query, setQuery] = useState('');
   // 📖 Arrow keys walk the list (-1 = the text field); Enter picks the marked entry like a click.
   const [active, setActive] = useState(-1);
+  // 📖 t96: after an arrow key the mouse highlight goes away (it showed a
+  // second marked entry); it comes back when the mouse moves over the list.
+  const [keyNav, setKeyNav] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   const openList = () => {
     if (disabled) return;
     setQuery('');
     setActive(-1);
+    setKeyNav(false);
     setOpen(true);
   };
   const choose = (next: string) => {
@@ -70,6 +75,7 @@ export function PropertyPicker({ label, name, value, options, normalize, onChang
     ...(isNew ? [() => choose(typed)] : []),
     ...(value ? [() => choose('')] : []),
   ];
+  const hoverClass = keyNav ? '' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.06]';
   const marked = (i: number) => (i === active ? 'bg-black/[0.07] dark:bg-white/[0.1]' : '');
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -102,10 +108,12 @@ export function PropertyPicker({ label, name, value, options, normalize, onChang
             onKeyDown={e => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
+                setKeyNav(true);
                 setActive(i => Math.min(i + 1, entries.length - 1));
               }
               if (e.key === 'ArrowUp') {
                 e.preventDefault();
+                setKeyNav(true);
                 setActive(i => Math.max(i - 1, -1));
               }
               if (e.key === 'Enter') {
@@ -121,7 +129,7 @@ export function PropertyPicker({ label, name, value, options, normalize, onChang
             }}
             className="mb-1 w-full rounded-md border border-border bg-transparent px-2 py-1 text-[12.5px] outline-none focus:border-primary"
           />
-          <div ref={listRef} className="max-h-56 overflow-y-auto">
+          <div ref={listRef} className="max-h-56 overflow-y-auto" onMouseMove={() => { if (keyNav) setKeyNav(false); }}>
             {visible.map((option, i) => (
               <button
                 key={option.label}
@@ -129,7 +137,7 @@ export function PropertyPicker({ label, name, value, options, normalize, onChang
                 data-option={option.label}
                 data-active={i === active}
                 onClick={() => choose(normalize(option.label))}
-                className={`flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[12.5px] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] ${marked(i)} ${
+                className={`flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[12.5px] ${hoverClass} ${marked(i)} ${
                   option.label === value ? 'font-semibold text-fg' : 'text-fg'
                 }`}
               >
@@ -143,7 +151,7 @@ export function PropertyPicker({ label, name, value, options, normalize, onChang
                 data-option-new
                 data-active={visible.length === active}
                 onClick={() => choose(typed)}
-                className={`flex w-full items-center rounded-md px-2 py-1 text-left text-[12.5px] text-primary hover:bg-black/[0.05] dark:hover:bg-white/[0.06] ${marked(visible.length)}`}
+                className={`flex w-full items-center rounded-md px-2 py-1 text-left text-[12.5px] text-primary ${hoverClass} ${marked(visible.length)}`}
               >
                 + {t('picker.new', 'New')}: „{typed}“ (Enter)
               </button>
@@ -154,7 +162,7 @@ export function PropertyPicker({ label, name, value, options, normalize, onChang
                 data-option-remove
                 data-active={entries.length - 1 === active}
                 onClick={() => choose('')}
-                className={`flex w-full items-center rounded-md px-2 py-1 text-left text-[12.5px] text-fg-muted hover:bg-black/[0.05] dark:hover:bg-white/[0.06] ${marked(entries.length - 1)}`}
+                className={`flex w-full items-center rounded-md px-2 py-1 text-left text-[12.5px] text-fg-muted ${hoverClass} ${marked(entries.length - 1)}`}
               >
                 × {t('picker.remove', 'Remove')}
               </button>

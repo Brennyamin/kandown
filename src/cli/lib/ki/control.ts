@@ -1,0 +1,323 @@
+/**
+ * @file Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states
+ * @description The only block that knows the others (picture t107-bausteine.png).
+ * For every source (ki.json "quellen", t107 Q.31: e.g. two Claude runs at the
+ * same time) it fills the free places, each with one ticket:
+ *  1. notice crashed runs (PID file without process → "abgebrochen"),
+ *     tidy up folders of finished tickets (5),
+ *  2. pick a ticket (2) that has no run now,
+ *  3. check before the start (3); a refusal is written as its state (7),
+ *  4. prepare the folders (5); every run of the source has its own place number,
+ *  5. start or resume the run (6) with the VM's go-between (4) and mark the
+ *     ticket "läuft" (7),
+ *  6. turn the end of the run into a state (states.ts) and write it (7).
+ * Between the passes the VM block checks the VM (4). What follows a state
+ * (wait, retry, skip, wait for the VM) comes from the table in states.ts.
+ *
+ * @exports RunInfo, RunnerStatus, StepResult, KiRunner
+ */
+
+import { resolve } from 'node:path';
+import { parseSessions, type SessionRecord } from '../../../lib/sessions.js';
+import { Board } from './board.js';
+import { checkStart } from './checks.js';
+import { Folders } from './folders.js';
+import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
+import { pickNext } from './selection.js';
+import type { KiSettings } from './settings.js';
+import { endState, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
+import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
+import { VmResource, type VmDeps } from './vm.js';
+
+/** One run that is on right now. */
+export interface RunInfo {
+  ticket: string;
+  sessionId: string;
+  since: string;
+  source: string;
+}
+
+/** What the script is doing right now; shown when a second start is refused (t107 Q.30). */
+export interface RunnerStatus {
+  /** "läuft", "wartet: nichts zu tun", "wartet: Nutzungslimit bis 15:00" … */
+  activity: string;
+  runs?: RunInfo[];
+  /** Written by 0.59.56 (one run); still read. */
+  ticket?: string;
+  sessionId?: string;
+  since?: string;
+}
+
+export type StepResult = 'paused' | 'idle' | OutcomeKind;
+
+interface ActiveRun {
+  info: RunInfo;
+  slot: number;
+  handle: SpawnedRun | null;
+  done: Promise<Outcome>;
+}
+
+type Start =
+  | { kind: 'paused' }
+  | { kind: 'idle' }
+  | { kind: 'done'; outcome: Outcome }
+  | { kind: 'started'; ticket: string; done: Promise<Outcome> };
+
+export class KiRunner {
+  readonly projectRoot: string;
+  readonly board: Board;
+  readonly folders: Folders;
+  readonly registry: RunRegistry;
+  readonly vm: VmResource | null;
+  /** Runs at the same time per source (t107 Q.31). */
+  readonly sources: Record<string, number>;
+  /** Tickets not to take again in this run of the script (state "error"). */
+  private readonly skipped = new Set<string>();
+  /** Tickets to take again only after this time (states "aborted", "vmCrashed"). */
+  private readonly retryAfter = new Map<string, number>();
+  /** Tickets paused with "VM belegt": taken again once the VM is free (Q.25 D). */
+  private readonly waitingForVm = new Set<string>();
+  /** Runs of a source wait until this time (state "paused", usage limit; t107 Q.30: per source). */
+  private readonly pausedUntil = new Map<string, number>();
+  private readonly active = new Map<string, ActiveRun>();
+  onStatus: (status: RunnerStatus) => void = () => {};
+
+  constructor(
+    readonly kandownDir: string,
+    readonly mode: KiMode,
+    readonly settings: KiSettings,
+    readonly deps: KiDeps,
+    vmDeps?: VmDeps,
+  ) {
+    this.projectRoot = resolve(kandownDir, '..');
+    this.board = new Board(kandownDir, settings.claudeProjectsDir, deps);
+    this.folders = new Folders(this.projectRoot, settings, deps);
+    this.registry = new RunRegistry(settings.stateDir, claudeProjectKey(this.projectRoot));
+    this.vm = settings.vm && vmDeps ? new VmResource(settings.vm, settings.stateDir, this.projectRoot, vmDeps) : null;
+    this.sources = settings.sources ?? { claude: 1 };
+  }
+
+  /** The runs that are on right now. */
+  runs(): RunInfo[] {
+    return [...this.active.values()].map(a => a.info);
+  }
+
+  /** Ends every run that is on (the sessions stay; state "abgebrochen", resumed later). */
+  stopRuns(): void {
+    for (const run of this.active.values()) run.handle?.stop();
+  }
+
+  private runningOf(source: string): number {
+    return [...this.active.values()].filter(a => a.info.source === source).length;
+  }
+
+  private freeSlot(source: string): number {
+    const used = new Set([...this.active.values()].filter(a => a.info.source === source).map(a => a.slot));
+    let slot = 1;
+    while (used.has(slot)) slot++;
+    return slot;
+  }
+
+  /** PID file without a live process → "abgebrochen"; the ticket is resumed later. Returns tickets with a live run. */
+  async recoverAborted(): Promise<Set<string>> {
+    const live = new Set<string>(this.active.keys());
+    for (const file of this.registry.all()) {
+      if (this.active.has(file.ticket)) continue;
+      if (this.deps.isClaudeAlive(file.pid)) {
+        live.add(file.ticket);
+        continue;
+      }
+      const previous = parseSessions(this.board.readTask(file.ticket)?.sessions).find(r => r.id === file.sessionId);
+      await this.board.writeSession(file.ticket, this.board.sessionRecord(file.sessionId, NOTES.aborted, previous));
+      this.registry.remove(file.ticket);
+      this.vm?.endOfRun(file.ticket);
+      this.deps.log(`${file.ticket}: letzter Lauf wurde abgebrochen (Prozess ${file.pid} läuft nicht mehr), wird fortgesetzt`);
+    }
+    return live;
+  }
+
+  /** What follows a state, from the table: skip, retry later, the source waits, wait for the VM. */
+  private follow(id: string, outcome: Outcome, source: string): void {
+    const again = STATES[outcome.kind].again;
+    this.waitingForVm.delete(id);
+    if (again === 'afterRestart') this.skipped.add(id);
+    if (again === 'afterPoll') this.retryAfter.set(id, this.deps.now().getTime() + this.settings.pollSeconds * 1000);
+    if (again === 'afterWait' && outcome.waitUntil) this.pausedUntil.set(source, outcome.waitUntil.getTime());
+    if (again === 'afterVmFree') this.waitingForVm.add(id);
+  }
+
+  /** Block 4 between the passes: frees a VM left over, checks the owner's VM, shuts an unused VM down. */
+  async vmTick(): Promise<void> {
+    await this.vm?.tick(new Set(this.active.keys()), ticket => this.active.get(ticket)?.handle?.stop());
+  }
+
+  /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
+  private async launch(task: KiTask, column: string, stopAt: number, usedBefore: number, source: string, slot: number): Promise<Start> {
+    const config = this.board.config();
+    const active = this.board.roleOf(column) === 'active';
+    const sessions = parseSessions(task.sessions);
+    const latest = sessions[sessions.length - 1];
+    const resume = !!latest;
+    const sessionId = latest?.id ?? this.deps.newSessionId();
+
+    let folders: KiFolder[];
+    try {
+      folders = this.folders.prepare(task, active, slot);
+    } catch (e) {
+      const outcome: Outcome = { kind: 'error', note: `abgebrochen: ${(e as Error).message}` };
+      await this.board.applyState(task.id, outcome, latest ?? null, active);
+      this.follow(task.id, outcome, source);
+      this.deps.log(`${task.id}: ${outcome.note}`);
+      return { kind: 'done', outcome };
+    }
+
+    const startRow = await this.board.markRunning(task, sessionId);
+    const prompt = buildPrompt({
+      id: task.id,
+      column,
+      instructions: config.board.columnMeta?.[column]?.instructions,
+      resume,
+      folders,
+      extra: this.vm?.promptLines(folders),
+    });
+    const mcpConfig = writeMcpConfig({
+      projectRoot: this.projectRoot,
+      kandownDir: this.kandownDir,
+      stateDir: this.settings.stateDir,
+      serverName: this.settings.mcpServer,
+      fileKey: `${claudeProjectKey(this.projectRoot)}-${task.id}`,
+      replace: this.vm
+        ? { [this.vm.vm.server]: { ...this.vm.brokerEntry({ ticket: task.id, sessionId, kandownDir: this.kandownDir }) } }
+        : undefined,
+    });
+    const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
+    this.deps.log(`${task.id}: ${resume ? 'setze Session fort' : 'starte neue Session'} ${sessionId.slice(0, 8)}… in ${cwdLabel} (Modus ${this.mode})`);
+    const since = this.deps.now().toISOString();
+
+    const started = startRun({
+      ticket: task.id,
+      prompt,
+      mode: this.mode,
+      resume,
+      sessionId,
+      folders,
+      fallbackCwd: this.settings.worktreeRoot,
+      mcpConfig,
+      usedBefore,
+      stopAt,
+    }, {
+      onUsagePause: (current, until) => {
+        this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
+        return this.board.noteSession(task.id, current, pausedNote(until), startRow);
+      },
+      onUsageResume: current => this.board.noteSession(task.id, current, NOTES.running, startRow),
+    }, this.deps);
+    this.registry.write({ pid: started.handle.pid, ticket: task.id, sessionId, kandownDir: this.kandownDir, started: since });
+
+    const entry: ActiveRun = {
+      info: { ticket: task.id, sessionId, since, source },
+      slot,
+      handle: started.handle,
+      done: Promise.resolve(null as unknown as Outcome),
+    };
+    this.active.set(task.id, entry);
+    entry.done = (async (): Promise<Outcome> => {
+      try {
+        const end = await started.end;
+        const vmEnd = this.vm?.endOfRun(task.id) ?? null;
+        const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
+        const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
+        const previous: SessionRecord = parseSessions(this.board.readTask(task.id)?.sessions).find(r => r.id === end.sessionId) ?? startRow;
+        if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
+        await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
+        this.registry.remove(task.id);
+        this.follow(task.id, outcome, source);
+        this.deps.log(`${task.id}: ${outcome.note}`);
+        return outcome;
+      } finally {
+        this.active.delete(task.id);
+        this.emitStatus();
+      }
+    })();
+    this.emitStatus();
+    return { kind: 'started', ticket: task.id, done: entry.done };
+  }
+
+  /** Fills one free place of a source: pick, check, start. */
+  private async startNext(source: string): Promise<Start> {
+    const now = this.deps.now().getTime();
+    const until = this.pausedUntil.get(source);
+    if (until !== undefined && now < until) return { kind: 'paused' };
+    this.pausedUntil.delete(source);
+    const live = await this.recoverAborted();
+    const tasks = this.board.readTasks();
+    this.folders.cleanup(tasks.filter(t => !this.active.has(t.id)), c => this.board.roleOf(c));
+    const pick = pickNext(tasks, this.board.config(), id =>
+      live.has(id)
+      || this.skipped.has(id)
+      || (this.retryAfter.get(id) ?? 0) > now
+      || (this.waitingForVm.has(id) && !!this.vm?.busyFor(id)));
+    if (!pick.task || !pick.column) return { kind: 'idle' };
+    const task = pick.task;
+
+    const check = checkStart(task, this.settings.defaultOutputLimit);
+    if (!check.ok) {
+      const sessions = parseSessions(task.sessions);
+      await this.board.applyState(task.id, check.outcome, sessions[sessions.length - 1] ?? null, true);
+      this.follow(task.id, check.outcome, source);
+      this.deps.log(`${task.id}: Token-Grenze überschritten (${check.used} von ${check.limit} Output-Tokens) → Todo`);
+      return { kind: 'done', outcome: check.outcome };
+    }
+    return this.launch(task, pick.column, check.stopAt, check.used, source, this.freeSlot(source));
+  }
+
+  /** One ticket from start to end (the first source with a free place). Returns what it did, for the tests. */
+  async step(): Promise<StepResult> {
+    await this.vmTick();
+    const source = Object.entries(this.sources).find(([name, count]) => this.runningOf(name) < count)?.[0];
+    if (!source) return 'idle';
+    const start = await this.startNext(source);
+    if (start.kind === 'started') return (await start.done).kind;
+    if (start.kind === 'done') return start.outcome.kind;
+    return start.kind;
+  }
+
+  private emitStatus(waiting?: string): void {
+    const runs = this.runs();
+    this.onStatus(runs.length ? { activity: 'läuft', runs } : { activity: waiting ?? 'wartet: nichts zu tun' });
+  }
+
+  /** Fills the free places of every source until stopped; on stop the runs on are awaited. */
+  async run(shouldStop: () => boolean = () => false): Promise<void> {
+    let loggedPause: number | null = null;
+    while (!shouldStop()) {
+      await this.vmTick();
+      let pausedTill: number | null = null;
+      for (const [source, count] of Object.entries(this.sources)) {
+        while (!shouldStop() && this.runningOf(source) < count) {
+          const start = await this.startNext(source);
+          if (start.kind === 'started' || start.kind === 'done') continue;
+          if (start.kind === 'paused') {
+            const till = this.pausedUntil.get(source) ?? this.deps.now().getTime();
+            pausedTill = pausedTill === null ? till : Math.min(pausedTill, till);
+          }
+          break;
+        }
+      }
+      if (shouldStop()) break;
+      const now = this.deps.now().getTime();
+      let wait = this.settings.pollSeconds * 1000;
+      if (pausedTill !== null) {
+        if (loggedPause !== pausedTill) this.deps.log(`Nutzungslimit: warte bis ${hhmm(new Date(pausedTill))}`);
+        loggedPause = pausedTill;
+        this.emitStatus(`wartet: Nutzungslimit bis ${hhmm(new Date(pausedTill))}`);
+        wait = Math.min(wait, Math.max(1000, pausedTill - now));
+      } else {
+        this.emitStatus();
+      }
+      if (this.vm) wait = Math.min(wait, this.vm.vm.checkSeconds * 1000);
+      await Promise.race([...[...this.active.values()].map(a => a.done.catch(e => this.deps.log(`${a.info.ticket}: Fehler am Ende des Laufs: ${(e as Error).message}`))), this.deps.sleep(wait)]);
+    }
+    await Promise.all([...this.active.values()].map(a => a.done.catch(() => undefined)));
+  }
+}

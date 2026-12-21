@@ -1,7 +1,7 @@
 /**
  * @file Undo history for the open task window
  * @description One undo/redo history for everything edited in an open task:
- * title, description, subtasks (add, remove, text, checkbox), category,
+ * title, description, subtasks (add, remove, text, checkbox), category, column (t98),
  * report. Cmd+Z steps back through all of it, whatever field had the focus.
  *
  * 📖 Why one history for the whole window. Each field used to undo on its own

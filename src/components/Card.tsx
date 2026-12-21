@@ -43,6 +43,7 @@
  * @functions
  *  → HighlightedText — highlights a matched keyword inside preview text
  *  → Card — single dense row used by the board columns
+ *    (right click opens CardContextMenu, t91)
  *
  * @exports Card
  * @see src/components/Column.tsx
@@ -50,7 +51,7 @@
  * @see src/components/agent/CardBeam.tsx
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconMessage } from '@tabler/icons-react';
 import { Icon } from './Icons';
@@ -70,6 +71,8 @@ import { dragGroup } from '../lib/multi-select';
 import { createDragGhost } from '../lib/drag-ghost';
 import { useExtensionRuntime } from './ExtensionRuntimeProvider';
 import { formatDependencyChip } from '../lib/dependency-chip-format';
+import { CardContextMenu } from './CardContextMenu';
+import { useMinimizedTasks } from '../lib/minimized-tasks';
 
 const priorityColors: Record<string, string> = {
   P1: '#e5484d',
@@ -275,6 +278,8 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   const tagMatch = task.title.match(/^\[([^\]]+)\]\s*/);
   const bracketTag = tagMatch ? `[${tagMatch[1]}]` : '';
   const titleWithoutTag = tagMatch ? task.title.slice(tagMatch[0].length) : task.title;
+  // 📖 t96: several Elements; older task objects (tests, plugins) may only carry `element`.
+  const cardElements = task.elements ?? (task.element ? [task.element] : []);
 
   const showPreview = searchMatches.length > 0 && !isCompact;
   const hasMetaBadges = Boolean(
@@ -298,6 +303,10 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   // 📖 Open task, selected task and hover share one frame: Kandown green
   // (the primary color, as the drop line while dragging).
   const isOpenTask = useStore(s => s.drawerTaskId === task.id);
+  // 📖 t91: a green background marks the open task (light, 8 %) and the
+  // minimized ones (stronger, 20 %, as in MinimizedTaskBar; review 3); a
+  // selected card only gets the green frame.
+  const isMinimized = useMinimizedTasks(s => s.ids.includes(task.id));
   const isHovered = useStore(s => s.hoverTaskId === task.id && s.draggingTaskId === null);
   // 📖 Every task that moves along with the drag (the whole selection, when a selected task is dragged).
   const isDragged = useStore(s =>
@@ -349,6 +358,8 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   // titled ones) drew three different card outlines per column and doubled
   // with the stack envelope; the chip carries the category color now.
   const borderClass = 'border border-border';
+  // 📖 t91: right-click menu (rank top/bottom, clone, (un)select, new tab).
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   return (
     // 📖 No `motion.div` here: drag uses native HTML5 events, and Tailwind
@@ -362,6 +373,8 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
     // border + resting shadow define the edge; hover tightens the border and
     // deepens the shadow. Cards are spaced by `cardMargin` (not a separator
     // border) so they float on the column tint.
+    // 📖 t91: the fragment holds the card and its right-click menu (a portal).
+    <>
     <div
       draggable
       {...dragHandlers}
@@ -372,6 +385,10 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
         if (e.metaKey || e.ctrlKey || e.shiftKey) {
           e.stopPropagation();
           clickTaskSelection(task.id, e.shiftKey ? 'range' : 'toggle', rangeIds ?? [task.id]);
+          // 📖 t91: the hover frame looks like the selection frame, so a
+          // Cmd+click that deselects the card under the pointer seemed to do
+          // nothing. Drop the hover frame until the pointer leaves the card.
+          setHoverTaskId(null);
         } else {
           resetTaskSelection(task.id);
           openDrawer(task.id);
@@ -379,6 +396,11 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
       }}
       // 📖 Shift+click would also select page text: keep the browser from doing that.
       onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setContextMenu({ x: e.clientX, y: e.clientY });
+      }}
       onMouseEnter={() => setHoverTaskId(task.id)}
       onMouseLeave={() => { if (useStore.getState().hoverTaskId === task.id) setHoverTaskId(null); }}
       data-task-id={task.id}
@@ -388,11 +410,11 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
         ${
         isDragged
           ? 'border-transparent bg-primary/[0.22]'
-          : isSelected || isOpenTask
-          ? 'border-primary bg-primary/[0.08] ring-2 ring-primary'
-          : isHovered
-          ? 'border-primary ring-2 ring-primary shadow-[0_4px_12px_-6px_rgba(0,0,0,0.18)]'
-          : ''
+          : `${isSelected || isOpenTask
+            ? 'border-primary ring-2 ring-primary'
+            : isHovered
+            ? 'border-primary ring-2 ring-primary shadow-[0_4px_12px_-6px_rgba(0,0,0,0.18)]'
+            : ''} ${isOpenTask ? 'bg-primary/[0.08]' : isMinimized ? 'bg-primary/[0.20]' : ''}`
       } ${task.checked ? 'opacity-70' : ''}`}
     >
       {/* 📖 Live agent edit (t309): animated border beam while a session edits
@@ -458,10 +480,11 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
           </div>
 
           {/* 📖 Category and Element small under the title, 3px below it (user wish). */}
-          {!inStack && (task.category || task.element) && (
+          {/* 📖 t96: every Element of the task side by side. */}
+          {!inStack && (task.category || cardElements.length > 0) && (
             <div data-card-properties className="mt-[3px] flex flex-wrap items-center gap-[5px]">
               {task.category && <CategoryChip category={task.category} size="sm" />}
-              {task.element && <ElementChip element={task.element} size="sm" />}
+              {cardElements.map(element => <ElementChip key={element} element={element} size="sm" />)}
             </div>
           )}
 
@@ -568,5 +591,15 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
           from the board card because it must stay visible across all views. */}
       {isStackHost && <ApprovalCardStack />}
     </div>
+    {contextMenu && (
+      <CardContextMenu
+        taskId={task.id}
+        x={contextMenu.x}
+        y={contextMenu.y}
+        columnIds={rangeIds ?? [task.id]}
+        onClose={() => setContextMenu(null)}
+      />
+    )}
+    </>
   );
 }

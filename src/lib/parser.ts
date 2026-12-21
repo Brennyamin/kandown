@@ -14,13 +14,15 @@
  *  → buildColumnsFromTasks — groups parsed task files by configured columns
  *  → extractSubtasks — separates editable subtasks from task body content
  *  → injectSubtasks — writes edited subtasks back into the task body
+ *  → nextQuestionNumber — number for a new question (t101, section `## Questions`)
  *  → searchTaskContent — returns contextual matches for cached task content
  *  → isArchived — true when the task carries the archived frontmatter flag
  *
- * @exports parseSimpleYaml, parseTaskFile, taskToBoardTask, buildColumnsFromTasks, extractSubtasks, injectSubtasks, searchTaskContent, isArchived
+ * @exports parseSimpleYaml, parseTaskFile, taskToBoardTask, buildColumnsFromTasks, extractSubtasks, injectSubtasks, nextQuestionNumber, searchTaskContent, isArchived
  * @see src/lib/types.ts
  */
 
+import { taskElements } from './elements';
 import type {
   ParsedTask,
   Subtask,
@@ -224,7 +226,9 @@ export function taskToBoardTask(task: ParsedTask, defaultStatus = 'Backlog'): Bo
     title: frontmatter.title || frontmatter.id || 'Untitled task',
     checked: /done|termin|closed|complet/i.test(status),
     category: taskCategory(frontmatter),
-    element: typeof frontmatter.element === 'string' && frontmatter.element.trim() ? frontmatter.element.trim() : null,
+    // 📖 t96: `element:` is one value or a list; `element` keeps the first for older readers.
+    element: taskElements(frontmatter.element)[0] ?? null,
+    elements: taskElements(frontmatter.element),
     tags,
     assignee: typeof frontmatter.assignee === 'string' && frontmatter.assignee ? frontmatter.assignee : null,
     priority: normalizePriority(frontmatter.priority),
@@ -310,21 +314,39 @@ export function extractArchivedTasks(tasks: ParsedTask[]): BoardTask[] {
     .map(task => taskToBoardTask(task));
 }
 
+const SUBTASK_HEADING = /^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i;
+/** 📖 t101: the questions section (`## Questions`), placed above the subtasks. */
+const QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
+
+/** 📖 t101: number for a new question = highest number on the task + 1 (a deleted last number comes back). */
+export function nextQuestionNumber(items: Subtask[]): number {
+  return items.reduce((max, item) => (typeof item.question === 'number' && item.question > max ? item.question : max), 0) + 1;
+}
+
 export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithoutSubtasks: string } {
   const subtasks: Subtask[] = [];
   if (!body || typeof body !== 'string') return { subtasks, bodyWithoutSubtasks: body ?? '' };
   const lines = body.split('\n');
   const kept: string[] = [];
   let inSubtaskSection = false;
+  let inQuestionSection = false;
 
   for (const line of lines) {
-    if (/^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i.test(line)) {
+    if (SUBTASK_HEADING.test(line)) {
       inSubtaskSection = true;
+      inQuestionSection = false;
       kept.push(line);
       continue;
     }
-    if (/^#{1,6}\s+/.test(line) && inSubtaskSection) {
+    if (QUESTION_HEADING.test(line)) {
+      inQuestionSection = true;
       inSubtaskSection = false;
+      kept.push(line);
+      continue;
+    }
+    if (/^#{1,6}\s+/.test(line) && (inSubtaskSection || inQuestionSection)) {
+      inSubtaskSection = false;
+      inQuestionSection = false;
       kept.push(line);
       continue;
     }
@@ -334,6 +356,14 @@ export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithou
       subtasks.push({ done: (m[1]?.toLowerCase() ?? '') === 'x', text });
       continue;
     }
+    if (m && inQuestionSection) {
+      // 📖 `Q.3: text`; a line without a number gets the next free one.
+      const raw = m[2]?.trim() ?? '';
+      const numbered = raw.match(/^Q\.(\d+):?\s*(.*)$/i);
+      const question = numbered ? Number(numbered[1]) : nextQuestionNumber(subtasks);
+      subtasks.push({ done: (m[1]?.toLowerCase() ?? '') === 'x', text: numbered ? (numbered[2] ?? '').trim() : raw, question });
+      continue;
+    }
     const descMatch = line.match(/^\s*\[DESC\]\s?(.*)$/);
     if (descMatch && subtasks.length > 0) {
       const subtask = subtasks[subtasks.length - 1];
@@ -341,6 +371,16 @@ export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithou
       subtask.description = subtask.description === undefined
         ? nextLine
         : `${subtask.description}\n${nextLine}`;
+      continue;
+    }
+    // 📖 t111: `[ANSWER]` lines hold the answer to a question.
+    const answerMatch = line.match(/^\s*\[ANSWER\]\s?(.*)$/);
+    if (answerMatch && subtasks.length > 0) {
+      const subtask = subtasks[subtasks.length - 1];
+      const nextLine = answerMatch[1] ?? '';
+      subtask.answer = subtask.answer === undefined
+        ? nextLine
+        : `${subtask.answer}\n${nextLine}`;
       continue;
     }
     const reportMatch = line.match(/^\s*\[REPORT\]\s?(.*)$/);
@@ -386,32 +426,63 @@ export function extractSubtasks(body: string): { subtasks: Subtask[]; bodyWithou
 export function injectSubtasks(body: string, subtasks: Subtask[]): string {
   const safeBody = typeof body === 'string' ? body : '';
   const safeSubtasks = Array.isArray(subtasks) ? subtasks : [];
-  const lines = safeBody.split('\n');
-  let subtaskHeaderIdx = -1;
-  for (let i = 0; i < lines.length; i++) {
-    if (/^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i.test(lines[i] ?? '')) {
-      subtaskHeaderIdx = i;
-      break;
-    }
-  }
 
-  const detailLines = (marker: 'DESC' | 'REPORT', value: string | undefined): string[] => {
+  const detailLines = (marker: 'DESC' | 'REPORT' | 'ANSWER', value: string | undefined): string[] => {
     if (typeof value !== 'string' || value.length === 0) return [];
     return value
       .replace(/\r\n?/g, '\n')
       .split('\n')
       .map(line => `  [${marker}] ${line}`);
   };
-  const subtaskLines = safeSubtasks.flatMap(subtask => [
+  const isQuestion = (item: Subtask) => typeof item.question === 'number';
+  const subtaskLines = safeSubtasks.filter(item => !isQuestion(item)).flatMap(subtask => [
     `- [${subtask.done ? 'x' : ' '}] ${(subtask.text ?? '').replace(/\r?\n/g, ' ')}`,
     ...detailLines('DESC', subtask.description),
     ...detailLines('REPORT', subtask.report),
   ]);
+  // 📖 t101: questions go to their own section above the subtasks.
+  const questions = safeSubtasks.filter(isQuestion);
+  const questionLines = questions.flatMap(question => [
+    `- [${question.done ? 'x' : ' '}] Q.${question.question}: ${(question.text ?? '').replace(/\r?\n/g, ' ')}`,
+    ...detailLines('DESC', question.description),
+    ...detailLines('ANSWER', question.answer),
+    ...detailLines('REPORT', question.report),
+  ]);
+
+  const hasQuestionSection = safeBody.split('\n').some(line => QUESTION_HEADING.test(line));
+  const withQuestions = questions.length > 0 || hasQuestionSection
+    ? injectSection(safeBody, QUESTION_HEADING, '## Questions', questionLines, SUBTASK_HEADING)
+    : safeBody;
+  return injectSection(withQuestions, SUBTASK_HEADING, '## Subtasks', subtaskLines);
+}
+
+/**
+ * 📖 Rewrites the checklist lines of one section (found by `heading`). A
+ * missing section is added at the end, or before the line matching
+ * `insertBefore` when there is one. An emptied section without other text is
+ * removed with its heading.
+ */
+function injectSection(safeBody: string, heading: RegExp, title: string, itemLines: string[], insertBefore?: RegExp): string {
+  const lines = safeBody.split('\n');
+  let subtaskHeaderIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (heading.test(lines[i] ?? '')) {
+      subtaskHeaderIdx = i;
+      break;
+    }
+  }
+  const subtaskLines = itemLines;
 
   if (subtaskHeaderIdx === -1) {
     if (subtaskLines.length === 0) return safeBody;
+    const beforeIdx = insertBefore ? lines.findIndex(line => insertBefore.test(line)) : -1;
+    if (beforeIdx !== -1) {
+      const head = lines.slice(0, beforeIdx).join('\n').trimEnd();
+      const tail = lines.slice(beforeIdx).join('\n');
+      return `${head ? `${head}\n\n` : ''}${title}\n\n${subtaskLines.join('\n')}\n\n${tail}`;
+    }
     const prefix = safeBody.trimEnd();
-    return `${prefix ? `${prefix}\n\n` : ''}## Subtasks\n\n${subtaskLines.join('\n')}\n`;
+    return `${prefix ? `${prefix}\n\n` : ''}${title}\n\n${subtaskLines.join('\n')}\n`;
   }
 
   let sectionEndIdx = subtaskHeaderIdx + 1;
@@ -426,7 +497,7 @@ export function injectSubtasks(body: string, subtasks: Subtask[]): string {
     .slice(subtaskHeaderIdx + 1, sectionEndIdx)
     .filter(line => (
       !/^\s*-\s+\[([ xX])\]\s*/.test(line) &&
-      !/^\s*\[(DESC|REPORT)\]\s?/i.test(line) &&
+      !/^\s*\[(DESC|REPORT|ANSWER)\]\s?/i.test(line) &&
       !/^\s+(description|report):\s*/i.test(line)
     ));
   while (preservedSectionLines[0]?.trim() === '') preservedSectionLines.shift();

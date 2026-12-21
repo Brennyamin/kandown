@@ -11,6 +11,7 @@
  *  - A task without a title (a new task) opens straight in rename mode.
  *  - One line only: line breaks typed or pasted become a space.
  *  - Cmd+Z inside the field undoes the typing there (data-kd-native-undo).
+ *  - A double-click on the title also opens it for renaming (t91).
  *
  * @exports TaskTitleEditor
  */
@@ -133,6 +134,7 @@ export function TaskTitleEditor({ value, taskKey, readOnly = false, placeholder,
         />
       ) : (
         <div
+          onDoubleClick={start}
           className={`flex-1 min-w-0 px-2 py-1 border border-transparent ${sizeClass} font-semibold tracking-tight leading-tight break-words ${
             value ? 'text-fg' : 'text-fg-faint'
           } ${readOnly ? 'opacity-90' : ''}`}

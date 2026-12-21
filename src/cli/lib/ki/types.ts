@@ -1,0 +1,80 @@
+/**
+ * @file Shared types of the script `kandown ki` (t107)
+ * @description Used by every building block (t107 Q.27, picture t107-bausteine.png):
+ *  1 control.ts    Steuerung: one pass after the other, the only block that knows the others
+ *  2 selection.ts  Auswahl: which ticket next
+ *  3 checks.ts     Prüfungen vor dem Start: token limit (later: resources such as the VM)
+ *  4 (resources)   Betriebsmittel: not built yet (t107 Q.28, Q.31)
+ *  5 folders.ts    Arbeitsordner: worktrees, reading folders, memory link, cleanup
+ *  6 run.ts        Lauf: start or resume Claude Code, count tokens, detect limit and end
+ *  7 board.ts      Board: the only place of the script that writes into a ticket
+ *  states.ts       Zustände: one table, every state with its note and what follows
+ *  instance.ts     part of 1: only one script per project (t107 Q.30)
+ *
+ * Every side effect goes through `KiDeps`, so the blocks are tested without
+ * Claude Code and without real time.
+ *
+ * @exports KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm
+ */
+
+export type KiMode = 'vorsichtig' | 'auto' | 'alles';
+
+/** t107 Q.3: the three modes the user starts the script with. */
+export const PERMISSION_MODE: Record<KiMode, string> = {
+  vorsichtig: 'acceptEdits',
+  auto: 'auto',
+  alles: 'bypassPermissions',
+};
+
+export const ASSIGNEE_KI = 'KI';
+export const ASSIGNEE_HUMAN = 'Human';
+
+export interface SpawnedRun {
+  pid: number;
+  /** Ends the run (the session stays and can be resumed). */
+  stop(): void;
+  /** Resolves with the exit code once the run has ended. */
+  done: Promise<number | null>;
+}
+
+export interface KiDeps {
+  now(): Date;
+  sleep(ms: number): Promise<void>;
+  /** Starts Claude Code with these arguments (without the program itself); `onLine` gets every stdout line. */
+  spawnClaude(args: string[], cwd: string, env: NodeJS.ProcessEnv, onLine: (line: string) => void): SpawnedRun;
+  git(args: string[], cwd: string): { status: number | null; stdout: string; stderr: string };
+  /** True when a Claude Code process with this PID is still running. */
+  isClaudeAlive(pid: number): boolean;
+  newSessionId(): string;
+  log(message: string): void;
+}
+
+export interface KiTask {
+  id: string;
+  status: string;
+  rank?: string;
+  assignee?: string;
+  archived: boolean;
+  elements: string[];
+  sessions?: string;
+  /** Own output-token limit of the ticket (t107 Q.20 A). */
+  tokenLimit?: number;
+}
+
+export interface KiFolder {
+  key: string;
+  path: string;
+  mainBranch: string;
+  conflict: boolean;
+  /** t107 Q.19 A: shared reading folder on the main branch (columns other than In Progress). */
+  readOnly?: boolean;
+}
+
+/** Claude Code's folder name for a working folder: every other character becomes "-". */
+export function claudeProjectKey(path: string): string {
+  return path.replace(/[^a-zA-Z0-9]/g, '-');
+}
+
+export function hhmm(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}

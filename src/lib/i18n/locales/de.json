@@ -58,7 +58,17 @@
   },
   "card": {
     "delete": "Aufgabe löschen",
-    "confirmDelete": "Erneut klicken zum Löschen"
+    "confirmDelete": "Erneut klicken zum Löschen",
+    "contextMenu": {
+      "rankTop": "Ganz nach oben",
+      "rankBottom": "Ganz nach unten",
+      "clone": "Klonen",
+      "select": "Auswählen",
+      "unselect": "Abwählen",
+      "openInNewTab": "In neuem Browser-Tab öffnen",
+      "menuLabel": "Ticket-Aktionen",
+      "countSuffix": "({{count}} Tickets)"
+    }
   },
   "picker": {
     "new": "Neu",
@@ -268,6 +278,18 @@
     "step3Title": "Tastatur und KI",
     "step3Desc": "Drücke jederzeit Cmd/Ctrl + K für die Kommandopalette. Starte KI-Agenten direkt auf Aufgaben."
   },
+  "dod": {
+    "heading": "DOD",
+    "add": "DOD hinzufügen",
+    "placeholder": "DOD...",
+    "rename": "DOD umbenennen",
+    "empty": "Noch keine DODs.",
+    "markDone": "DOD als erledigt markieren",
+    "markOpen": "DOD als offen markieren",
+    "remove": "DOD entfernen",
+    "progress": "{{done}} von {{total}} DODs erledigt",
+    "tooltip": "DOD"
+  },
   "subtask": {
     "placeholder": "Unteraufgabe...",
     "rename": "Punkt umbenennen",
@@ -387,6 +409,16 @@
     "taskSidebarDesc": "Alle Tickets gruppiert (wie bisher) oder nur die Spalte des offenen Tickets als Karten: zum Ändern des Ranks ziehen.",
     "taskSidebarAll": "Alle Tickets",
     "taskSidebarColumn": "Spalte des Tickets",
+    "checklistLabel": "Name der Checkliste",
+    "checklistLabelDesc": "Im Ticket-Fenster. Die Ticket-Datei behält in beiden Fällen die Überschrift „## Subtasks“.",
+    "checklistLabelSubtasks": "Unteraufgaben",
+    "checklistLabelDod": "DOD (Definition of Done)",
+    "checklistEnterAddsRow": "Enter beginnt die nächste Zeile",
+    "checklistEnterAddsRowDesc": "Nach dem Benennen einer neuen Zeile legt Enter die nächste leere Zeile an. Aus: Enter übernimmt nur die Zeile.",
+    "taskFilenames": "Dateinamen der Tickets",
+    "taskFilenamesDesc": "Sprechend: t93_BUG_login_button.md, wird bei Kategorie-Änderung umbenannt. Nur Nummer: t93.md, wird nie umbenannt. Bestehende Dateien behalten ihren Namen.",
+    "taskFilenamesDescriptive": "Sprechend",
+    "taskFilenamesId": "Nur Nummer",
     "textEditor": "Textfelder im Ticket",
     "textEditorDesc": "Erweiterte Schrift- und Formatoptionen (Menüs am Zeilenanfang und beim Markieren) oder reiner Text: ein schlichtes Feld, das den Markdown-Text so zeigt, wie er gespeichert ist.",
     "textEditorExtended": "Erweiterte Schrift- und Formatoptionen",
@@ -579,5 +611,20 @@
     "worktree": "Worktree",
     "header.more": "Weitere Optionen",
     "header.commandPalette": "Befehlspalette"
+  },
+  "taskWorkspace": {
+    "minimize": "Minimieren",
+    "minimizeTitle": "Minimieren: Ticket schließen und unten in der Leiste ablegen",
+    "maximize": "Maximieren",
+    "maximizeTitle": "Maximieren: Ticket so groß wie möglich anzeigen",
+    "restore": "Wiederherstellen",
+    "restoreTitle": "Wiederherstellen: normale Größe, Spalte und Filter wieder sichtbar",
+    "openInNewTab": "In neuem Tab öffnen",
+    "openInNewTabTitle": "Dieses Ticket in einem neuen Browser-Tab öffnen"
+  },
+  "minimizedBar": {
+    "label": "Minimierte Tickets",
+    "open": "{{id}} öffnen",
+    "remove": "Aus der Leiste entfernen"
   }
 }

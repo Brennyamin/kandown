@@ -46,9 +46,12 @@ import { isDemoMode } from './lib/filesystem';
 import { getProjectSlugFromLocation, getTaskIdFromLocation } from './lib/task-url';
 import { changeLanguage, SUPPORTED_LANGUAGES, type SupportedLanguage } from './lib/i18n';
 import i18n from './lib/i18n';
+import { MinimizedTaskBar } from './components/MinimizedTaskBar';
+import { filterRowVisible, useTaskMaximized } from './lib/task-maximized';
 
 export function App() {
   const dirHandle = useStore(s => s.dirHandle);
+  const taskMaximized = useTaskMaximized(s => s.maximized);
   const isOpen = useStore(s => s.isOpen);
   const viewMode = useStore(s => s.viewMode);
   const setViewMode = useStore(s => s.setViewMode);
@@ -294,7 +297,8 @@ export function App() {
                * and the header keep working — only the board view falls back. */}
               {/* 📖 Filter row (category, priority): above the board, the list and an
                * open task, so the filter can be changed while a task is open. */}
-              {!showArchives && <CategoryFilterRow />}
+              {/* 📖 t110: a maximized open task hides the filter row. */}
+              {filterRowVisible(showArchives, Boolean(drawerTaskId && drawerData), taskMaximized) && <CategoryFilterRow />}
               <ErrorBoundary fallback={(error, retry) => <BoardErrorFallback error={error} onRetry={retry} compact />}>
                 {drawerTaskId && drawerData ? (
                   <TaskWorkspace />
@@ -306,6 +310,8 @@ export function App() {
                   <ListView />
                 )}
               </ErrorBoundary>
+              {/* 📖 t91: minimized tasks, one line at the bottom of the frame. */}
+              <MinimizedTaskBar />
             </div>
           </div>
         ) : (

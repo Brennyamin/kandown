@@ -242,6 +242,14 @@
   }
 }
 
+/* ─── Open task tint (t91, variant B) ────────────────────────────────────────
+   The open task (TaskWorkspace <main data-task-tinted>) carries the light green
+   of the open card; its text fields (description, DOD/subtask list, report)
+   keep the card color so they read as white fields on the tinted area. */
+[data-task-tinted] .kd-text-field {
+  background-color: hsl(var(--card));
+}
+
 /* ─── BlockNote editor integration ──────────────────────────────────────────── */
 
 /* Remove BlockNote's outer border/shadow — kandown's wrapper handles the frame */

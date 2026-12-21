@@ -12,7 +12,8 @@
  * fallback icon.
  *
  * @functions
- *  → Column: animated kanban column with task cards and empty state
+ *  → Column: animated kanban column with task cards and empty state (the card
+ *    list scrolls by itself while a task is dragged near its edge, t91)
  *  → getColumnIcon: resolves the Tabler icon for a column title
  *  → ColumnColorMenu: 3-dot dropdown for picking column accent color
  *
@@ -35,6 +36,7 @@ import { dragGroup } from '../lib/multi-select';
 import { terminalStatus } from '../lib/dependencies';
 import type { Column as ColumnType, BoardTask, Density, SearchMatch, ColumnColor } from '../lib/types';
 import { dropPosition } from '../lib/drop-position';
+import { useDragAutoScroll } from './useDragAutoScroll';
 
 interface ColumnProps {
   column: ColumnType;
@@ -128,6 +130,10 @@ export function Column({
   // dropped, also inside its own column, so dragging B above A makes B more
   // important (global rank, src/lib/rank.ts). A thin line shows the spot.
   const cardsRef = useRef<HTMLDivElement>(null);
+  // 📖 t91: dragging a task near the top / bottom edge scrolls the list
+  // (src/lib/drag-autoscroll.ts).
+  const listScrollRef = useRef<HTMLDivElement>(null);
+  useDragAutoScroll(listScrollRef, Boolean(draggedTaskId));
   const [dropLineY, setDropLineY] = useState<number | null>(null);
   const measureDrop = (clientY: number) => {
     const wrap = cardsRef.current;
@@ -346,6 +352,7 @@ export function Column({
       </div>
 
       <div
+        ref={listScrollRef}
         className="flex-1 min-h-0 px-2.5 scrollbar-always"
         style={{ overflowY: 'scroll' }}
       >

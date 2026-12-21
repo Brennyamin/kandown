@@ -85,7 +85,17 @@
     "archiving": "Archiving…",
     "blockedBy": "Blocked by: {{ids}}",
     "move": "Move to list",
-    "moving": "Moving…"
+    "moving": "Moving…",
+    "contextMenu": {
+      "rankTop": "Rank top",
+      "rankBottom": "Rank bottom",
+      "clone": "Clone",
+      "select": "Select",
+      "unselect": "Unselect",
+      "openInNewTab": "Open in new browser tab",
+      "menuLabel": "Task actions",
+      "countSuffix": "({{count}} tasks)"
+    }
   },
   "dependencies": {
     "label": "Dependencies",
@@ -198,10 +208,30 @@
     "groupByStatus": "Status",
     "groupByCategory": "Category",
     "switchHintCategory": "Grouped by [category] tag for related tasks.",
-    "uncategorized": "Uncategorized"
+    "uncategorized": "Uncategorized",
+    "minimize": "Minimize",
+    "minimizeTitle": "Minimize: close the task and keep it in the bar at the bottom",
+    "maximize": "Maximize",
+    "maximizeTitle": "Maximize: show the task as large as possible",
+    "restore": "Restore",
+    "restoreTitle": "Restore: normal size, column and filters visible again",
+    "openInNewTab": "Open in new tab",
+    "openInNewTabTitle": "Open this task in a new browser tab"
   },
   "archive": {
     "empty": "No archived tasks."
+  },
+  "dod": {
+    "heading": "DOD",
+    "add": "Add DOD",
+    "placeholder": "DOD...",
+    "rename": "Rename DOD",
+    "empty": "No DODs yet.",
+    "markDone": "Mark DOD done",
+    "markOpen": "Mark DOD open",
+    "remove": "Remove DOD",
+    "progress": "{{done}} of {{total}} DODs done",
+    "tooltip": "DOD"
   },
   "subtask": {
     "placeholder": "Subtask...",
@@ -457,6 +487,16 @@
     "taskSidebarDesc": "All tasks grouped (as before), or only the column of the open task as cards: drag them to change their rank.",
     "taskSidebarAll": "All tasks",
     "taskSidebarColumn": "The task's column",
+    "checklistLabel": "Name of the checklist",
+    "checklistLabelDesc": "Shown in the task window. The task file keeps the \"## Subtasks\" heading either way.",
+    "checklistLabelSubtasks": "Subtasks",
+    "checklistLabelDod": "DOD (Definition of Done)",
+    "checklistEnterAddsRow": "Enter starts the next row",
+    "checklistEnterAddsRowDesc": "After naming a new checklist row, Enter adds the next empty row. Off: Enter only keeps the row.",
+    "taskFilenames": "Task file names",
+    "taskFilenamesDesc": "Descriptive: t93_BUG_login_button.md, renamed when the category changes. Number only: t93.md, never renamed. Existing files keep their names.",
+    "taskFilenamesDescriptive": "Descriptive",
+    "taskFilenamesId": "Number only",
     "textEditor": "Text fields in a task",
     "textEditorDesc": "Extended type & font options (menus at the line start and when selecting), or pure text: a plain field that shows the markdown as it is stored.",
     "textEditorExtended": "Extended type & font options",
@@ -751,5 +791,10 @@
     "worktree": "Worktree",
     "header.more": "More options",
     "header.commandPalette": "Command palette"
+  },
+  "minimizedBar": {
+    "label": "Minimized tasks",
+    "open": "Open {{id}}",
+    "remove": "Remove from the bar"
   }
 }

@@ -1,0 +1,120 @@
+/**
+ * @file Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)
+ * @description Each end of a run (and each refusal before a start) is one
+ * state. The table says, for every state: the note in the session row, who
+ * the ticket belongs to afterwards, whether the script moves it to Todo, and
+ * when the script takes it again. Green states give the ticket back to the
+ * user ("Human"); yellow states keep "KI" and are taken again later.
+ *
+ * Decisions: Q.5 A and Q.22 (token limit → Todo, Human), Q.21 (ended in In
+ * Progress without moving → Todo), Q.29 A (token limit stays as it is), usage
+ * limit → all runs of the source wait until the time (Q.30), crash → resumed
+ * after one poll, VM busy → paused until the VM is free (Q.25 D, Q.32 A), VM
+ * not answering → run stopped, resumed after one poll (Q.24 D).
+ *
+ * @exports NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES
+ */
+
+import { hhmm } from './types.js';
+
+export const NOTES = {
+  running: 'läuft',
+  aborted: 'abgebrochen',
+  questions: 'beendet: Rückfragen → Todo',
+  review: 'beendet: fertig → Review',
+  limit: 'own-token-limit-for-this-ticket-exceeded',
+  noMove: 'beendet: ohne Spaltenwechsel',
+  vmCrashed: 'pausiert: VM abgestürzt',
+} as const;
+
+/** t107 Q.25 D, Q.32 A: the VM belongs to the session of another ticket. */
+export function vmBusyNote(holder: string): string {
+  return `pausiert: VM belegt (${holder})`;
+}
+
+/** Wait when Claude Code reports the usage limit without a time. */
+export const FALLBACK_PAUSE_MINUTES = 30;
+
+export function pausedNote(until: Date | null): string {
+  return until ? `pausiert: Nutzungslimit bis ${hhmm(until)}` : 'pausiert: Nutzungslimit';
+}
+
+export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'paused' | 'aborted' | 'limit' | 'error' | 'vmBusy' | 'vmCrashed';
+
+export interface Outcome {
+  kind: OutcomeKind;
+  note: string;
+  /** Only for "paused": until when all runs wait. */
+  waitUntil?: Date;
+  /** Only for "vmBusy": the ticket whose session has the VM. */
+  holder?: string;
+}
+
+export interface StateRule {
+  /** Who the ticket belongs to afterwards; null = unchanged (stays "KI"). */
+  assignee: 'KI' | 'Human' | null;
+  /** The script moves the ticket to the ready column (Todo): always, only from the active column, or never. */
+  toReady: 'always' | 'fromActive' | 'never';
+  /** When the script takes the ticket again. */
+  again: 'byChoice' | 'afterPoll' | 'afterWait' | 'afterRestart' | 'afterVmFree';
+  /** Yellow (pause, comes back by itself) or green (back to the user). */
+  colour: 'yellow' | 'green';
+}
+
+/** The one table. `byChoice` = only when the selection picks it again (Human: not outside In Progress). */
+export const STATES: Record<OutcomeKind, StateRule> = {
+  questions: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
+  review: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
+  moved: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
+  noMove: { assignee: 'Human', toReady: 'fromActive', again: 'byChoice', colour: 'green' },
+  limit: { assignee: 'Human', toReady: 'always', again: 'byChoice', colour: 'green' },
+  error: { assignee: 'Human', toReady: 'never', again: 'afterRestart', colour: 'green' },
+  paused: { assignee: null, toReady: 'never', again: 'afterWait', colour: 'yellow' },
+  aborted: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
+  vmBusy: { assignee: null, toReady: 'never', again: 'afterVmFree', colour: 'yellow' },
+  vmCrashed: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
+};
+
+/** What the VM block knows about the end of a run (t107 Q.24 D, Q.32 A). */
+export type VmEnd = { kind: 'busy'; holder: string } | { kind: 'crashed' };
+
+export interface RunEnd {
+  code: number | null;
+  resultError: boolean;
+  /** Set by the run when Claude Code ended because of the usage limit; `until` null = no time given. */
+  usageLimit: { until: Date | null } | null;
+  /** The run was ended at twice the token limit (Q.22). */
+  limitStop: boolean;
+  /** Set by the control block from the VM block: VM busy (go-between refused) or VM not answering (script stopped the run). */
+  vm?: VmEnd | null;
+}
+
+/**
+ * Which state a run ended in. `statusAfter` is the ticket's column after the
+ * run, `roleOf` the role of a column (ready, review, ...).
+ */
+export function endState(
+  end: RunEnd,
+  statusBefore: string,
+  statusAfter: string,
+  roleOf: (column: string) => string | undefined,
+  now: Date,
+): Outcome {
+  if (end.limitStop) return { kind: 'limit', note: NOTES.limit };
+  if (end.vm?.kind === 'crashed') return { kind: 'vmCrashed', note: NOTES.vmCrashed };
+  const failed = end.resultError || end.code !== 0;
+  if (failed && end.usageLimit) {
+    const until = end.usageLimit.until;
+    const waitUntil = until ?? new Date(now.getTime() + FALLBACK_PAUSE_MINUTES * 60_000);
+    return { kind: 'paused', note: pausedNote(until), waitUntil };
+  }
+  const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
+  // 📖 The AI was told to end the run when the VM is busy; if it moved the ticket anyway, its move counts.
+  if (end.vm?.kind === 'busy' && sameColumn) return { kind: 'vmBusy', note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
+  if (failed) return { kind: 'aborted', note: NOTES.aborted };
+  if (sameColumn) return { kind: 'noMove', note: NOTES.noMove };
+  const role = roleOf(statusAfter);
+  if (role === 'ready') return { kind: 'questions', note: NOTES.questions };
+  if (role === 'review') return { kind: 'review', note: NOTES.review };
+  return { kind: 'moved', note: `beendet: → ${statusAfter}` };
+}

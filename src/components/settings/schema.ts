@@ -209,6 +209,30 @@ export const getSETTINGS = (t: ReturnType<typeof useTranslation>['t']): SettingD
     keywords: ['sidebar', 'left', 'column', 'task', 'list', 'drag', 'rank'],
   },
   {
+    key: 'ui.checklistLabel',
+    label: t('settings.checklistLabel', { defaultValue: 'Name of the checklist' }),
+    section: 'appearance',
+    type: 'select',
+    description: t('settings.checklistLabelDesc', {
+      defaultValue: 'Shown in the task window. The task file keeps the "## Subtasks" heading either way.',
+    }),
+    options: [
+      { value: 'subtasks', label: t('settings.checklistLabelSubtasks', { defaultValue: 'Subtasks' }) },
+      { value: 'dod', label: t('settings.checklistLabelDod', { defaultValue: 'DOD (Definition of Done)' }) },
+    ],
+    keywords: ['subtask', 'dod', 'definition of done', 'checklist', 'criteria'],
+  },
+  {
+    key: 'ui.checklistEnterAddsRow',
+    label: t('settings.checklistEnterAddsRow', { defaultValue: 'Enter starts the next row' }),
+    section: 'appearance',
+    type: 'toggle',
+    description: t('settings.checklistEnterAddsRowDesc', {
+      defaultValue: 'After naming a new checklist row, Enter adds the next empty row. Off: Enter only keeps the row.',
+    }),
+    keywords: ['subtask', 'dod', 'enter', 'checklist', 'row'],
+  },
+  {
     key: 'ui.textEditor',
     label: t('settings.textEditor', { defaultValue: 'Text fields in a task' }),
     section: 'appearance',
@@ -357,6 +381,19 @@ export const getSETTINGS = (t: ReturnType<typeof useTranslation>['t']): SettingD
     max: 10_000,
     keywords: ['autopilot', 'cost', 'dollar', 'budget', 'cap', 'run', 'limit'],
   },
+  // 📖 t102 Q.12 A: exchange rate for the € amount the KI script writes into
+  // the Sessions table of a task. Text field so "0,92" can be typed.
+  {
+    key: 'agent.eurPerUsd',
+    label: t('settings.eurPerUsd', { defaultValue: 'Euro per US dollar' }),
+    section: 'agent',
+    type: 'text',
+    description: t('settings.eurPerUsdDesc', {
+      defaultValue: 'Exchange rate for the € amount of a KI session in the Sessions table of a task, e.g. 0.92. Empty: no € amount.',
+    }),
+    placeholder: '0.92',
+    keywords: ['euro', 'dollar', 'cost', 'price', 'sessions', 'tokens', 'usage'],
+  },
 
   {
     key: 'board.columns',
@@ -366,6 +403,20 @@ export const getSETTINGS = (t: ReturnType<typeof useTranslation>['t']): SettingD
     description: t('settings.columnsDesc'),
     placeholder: 'Backlog, Todo, In Progress, Review, Done',
     keywords: ['statuses', 'workflow', 'kanban'],
+  },
+  {
+    key: 'board.taskFilenames',
+    label: t('settings.taskFilenames', { defaultValue: 'Task file names' }),
+    section: 'board',
+    type: 'select',
+    description: t('settings.taskFilenamesDesc', {
+      defaultValue: 'Descriptive: t93_BUG_login_button.md, renamed when the category changes. Number only: t93.md, never renamed. Existing files keep their names.',
+    }),
+    options: [
+      { value: 'descriptive', label: t('settings.taskFilenamesDescriptive', { defaultValue: 'Descriptive' }) },
+      { value: 'id', label: t('settings.taskFilenamesId', { defaultValue: 'Number only' }) },
+    ],
+    keywords: ['file', 'filename', 'name', 'slug', 'rename', 'git'],
   },
   {
     key: 'board.defaultPriority',

@@ -42,7 +42,9 @@ import { DiffOverlay } from './agent/DiffOverlay';
 import { parseTaskTitle } from '../lib/task-title-category';
 import { CategoryChip } from './CategoryChip';
 import { PropertyPicker } from './PropertyPicker';
-import { ElementChip } from './ElementChip';
+import { ElementsPicker } from './ElementsPicker';
+import { ColumnPicker } from './ColumnPicker';
+import { elementsValue, taskElements } from '../lib/elements';
 import { AttachmentsSection } from './AttachmentsSection';
 import { useTaskAttachments } from './useTaskAttachments';
 import { boardCategories, boardElements } from '../lib/category-filter';
@@ -64,6 +66,7 @@ export function Drawer() {
   const closeDrawer = useStore(s => s.closeDrawer);
   const saveDrawer = useStore(s => s.saveDrawer);
   const saveDrawerMetadata = useStore(s => s.saveDrawerMetadata);
+  const moveOpenTask = useStore(s => s.moveOpenTask);
   const deleteTask = useStore(s => s.deleteTask);
   const archiveTask = useStore(s => s.archiveTask);
   const unarchiveTask = useStore(s => s.unarchiveTask);
@@ -382,19 +385,22 @@ export function Drawer() {
                     renderValue={(value, open) => <CategoryChip category={value} onClick={editLocked ? undefined : open} />}
                     disabled={editLocked}
                   />
-                  <PropertyPicker
-                    label="Element"
-                    name="element"
-                    value={typeof drawerData.frontmatter.element === 'string' ? drawerData.frontmatter.element : ''}
+                  {/* 📖 t96: several Elements, chips side by side plus "+ Element". */}
+                  <ElementsPicker
+                    values={taskElements(drawerData.frontmatter.element)}
                     options={boardElements(columns)}
-                    normalize={value => value.trim()}
-                    onChange={value => updateField('element', value || undefined)}
-                    renderValue={(value, open) => <ElementChip element={value} onClick={editLocked ? undefined : open} />}
+                    onChange={next => updateField('element', elementsValue(next))}
                     disabled={editLocked}
                   />
 
+                  {/* 📖 t98: click on the column name lists all columns to move the task. */}
                   {currentCol && (
-                    <span className="text-[12.5px] text-fg-dim">· {currentCol}</span>
+                    <ColumnPicker
+                      current={currentCol}
+                      columns={columns.map(column => column.name)}
+                      disabled={editLocked}
+                      onMove={column => { void flushAutoSave().then(() => moveOpenTask(column)); }}
+                    />
                   )}
                   {drawerData.subtasks.length > 0 && (
                     <span className="text-[12px] text-fg-muted tabular-nums">
@@ -464,6 +470,17 @@ export function Drawer() {
                     }}
                     placeholder={t('drawer.descriptionPlaceholder')}
                     minHeight="280px"
+                  />
+                </div>
+
+                <div className="h-px bg-border -mx-5" />
+
+                {/* 📖 t101: questions between description and DOD, same list as the subtasks. */}
+                <div data-task-section="questions" className="scroll-mt-3">
+                  <SubtaskEditor
+                    kind="questions"
+                    subtasks={drawerData.subtasks}
+                    onSubtasksChange={handleSubtasksChange}
                   />
                 </div>
 

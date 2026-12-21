@@ -1,0 +1,163 @@
+/**
+ * @file Settings of the script `kandown ki` (t107)
+ * @description Read from `.kandown/ki.json` next to kandown.json. Paths may
+ * start with `~/` (the file is in the repo, and the home folder name must not
+ * be written there). A relative repo path is relative to the project folder.
+ *
+ * Example:
+ *   {
+ *     "worktreeRoot": "~/Entwicklung/ki",
+ *     "defaultOutputLimit": 50000,
+ *     "quellen": { "claude": 2 },
+ *     "vm": { "name": "beatcut", "server": "beatcut-vm" },
+ *     "repos": [
+ *       { "key": "beatcut", "path": ".", "mainBranch": "main", "elements": "*" },
+ *       { "key": "kandown", "path": "~/Entwicklung/kandown", "mainBranch": "beatcut", "elements": ["Kandown"] }
+ *     ]
+ *   }
+ *
+ * "quellen" (t107 Q.31): how many runs of each source at the same time;
+ * without it one Claude run. Only "claude" can run today.
+ * "vm" (t107 Q.23 to Q.26, Q.32): the VM the AI gets on demand through the
+ * script's go-between; without it the runs get no VM tools.
+ *
+ * @exports KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, expandHome, loadKiSettings, reposForElements
+ */
+
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
+
+export interface KiRepo {
+  /** Short name, used in folder names: `<worktreeRoot>/<key>-<ticket>`. */
+  key: string;
+  path: string;
+  mainBranch: string;
+  /** Elements of a ticket that belong to this repo; "*" = every other element (t107 Q.16 A). */
+  elements: string[] | '*';
+}
+
+/** t107 Q.31: sources the script can start today. */
+export const SUPPORTED_SOURCES = ['claude'] as const;
+
+export interface KiVm {
+  /** Name of the VM for `tart` (start, stop, list). */
+  name: string;
+  /** Name of the VM's MCP server in the project's .mcp.json; the go-between takes its place in every run. */
+  server: string;
+  /** Folders the VM gets besides the project folder ("projekt") and the AI's folder ("ki"), as for `tart run --dir`. */
+  dirs: string[];
+  /** Q.26 A: shut down after this many minutes without an owner. */
+  idleMinutes: number;
+  /** Q.24 D: ask the VM this often whether it answers while a session owns it. */
+  checkSeconds: number;
+}
+
+export interface KiSettings {
+  worktreeRoot: string;
+  /** PID files and generated MCP configs, outside every repo. */
+  stateDir: string;
+  repos: KiRepo[];
+  /** Output tokens per ticket (sum of its sessions) for tickets without an own limit (t107 Q.7, Q.10, Q.20: 50.000). */
+  defaultOutputLimit: number;
+  /** Seconds between two looks at the board when nothing is to do. */
+  pollSeconds: number;
+  /** Claude Code's own folder with the session logs and memories. */
+  claudeProjectsDir: string;
+  /** Name of the board's server in the project's .mcp.json. */
+  mcpServer: string;
+  /** Name and e-mail for the commits git writes itself while rebasing (t99: never in the repo config). */
+  gitName?: string;
+  gitEmail?: string;
+  /** t107 Q.31: runs at the same time per source, e.g. { claude: 2 }; default one Claude run. */
+  sources?: Record<string, number>;
+  /** Unknown sources from ki.json (reported at the start, not run). */
+  unknownSources?: string[];
+  vm?: KiVm;
+}
+
+export function expandHome(path: string, home = homedir()): string {
+  if (path === '~') return home;
+  if (path.startsWith('~/')) return join(home, path.slice(2));
+  return path;
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings {
+  const projectRoot = resolve(kandownDir, '..');
+  const file = join(kandownDir, 'ki.json');
+  const raw: Record<string, unknown> = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const toPath = (value: string) => {
+    const expanded = expandHome(value, home);
+    return isAbsolute(expanded) ? expanded : resolve(projectRoot, expanded);
+  };
+  const worktreeRoot = toPath(asString(raw.worktreeRoot) ?? '~/Entwicklung/ki');
+  const repos: KiRepo[] = Array.isArray(raw.repos)
+    ? raw.repos.flatMap((entry): KiRepo[] => {
+      if (!entry || typeof entry !== 'object') return [];
+      const r = entry as Record<string, unknown>;
+      const key = asString(r.key);
+      const path = asString(r.path);
+      if (!key || !path) return [];
+      const elements = Array.isArray(r.elements)
+        ? r.elements.filter((e): e is string => typeof e === 'string')
+        : '*';
+      return [{ key, path: toPath(path), mainBranch: asString(r.mainBranch) ?? 'main', elements }];
+    })
+    : [{ key: 'repo', path: projectRoot, mainBranch: 'main', elements: '*' }];
+  const limit = typeof raw.defaultOutputLimit === 'number' && raw.defaultOutputLimit > 0 ? raw.defaultOutputLimit : 50000;
+  const poll = typeof raw.pollSeconds === 'number' && raw.pollSeconds > 0 ? raw.pollSeconds : 60;
+  const sources: Record<string, number> = {};
+  const unknownSources: string[] = [];
+  if (raw.quellen && typeof raw.quellen === 'object') {
+    for (const [name, count] of Object.entries(raw.quellen as Record<string, unknown>)) {
+      if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) continue;
+      if ((SUPPORTED_SOURCES as readonly string[]).includes(name)) sources[name] = count;
+      else unknownSources.push(name);
+    }
+  }
+  if (!Object.keys(sources).length && !unknownSources.length) sources.claude = 1;
+  const rawVm = raw.vm && typeof raw.vm === 'object' ? raw.vm as Record<string, unknown> : null;
+  const vmName = rawVm ? asString(rawVm.name) : undefined;
+  const vm: KiVm | undefined = rawVm && vmName ? {
+    name: vmName,
+    server: asString(rawVm.server) ?? `${vmName}-vm`,
+    dirs: Array.isArray(rawVm.dirs) ? rawVm.dirs.filter((d): d is string => typeof d === 'string') : ['apps:/Applications:ro'],
+    idleMinutes: typeof rawVm.idleMinutes === 'number' && rawVm.idleMinutes > 0 ? rawVm.idleMinutes : 10,
+    checkSeconds: typeof rawVm.checkSeconds === 'number' && rawVm.checkSeconds > 0 ? rawVm.checkSeconds : 60,
+  } : undefined;
+  return {
+    worktreeRoot,
+    stateDir: toPath(asString(raw.stateDir) ?? join(worktreeRoot, '.laeufe')),
+    repos,
+    defaultOutputLimit: limit,
+    pollSeconds: poll,
+    claudeProjectsDir: toPath(asString(raw.claudeProjectsDir) ?? '~/.claude/projects'),
+    mcpServer: asString(raw.mcpServer) ?? 'kandown',
+    ...(asString(raw.gitName) ? { gitName: asString(raw.gitName) } : {}),
+    ...(asString(raw.gitEmail) ? { gitEmail: asString(raw.gitEmail) } : {}),
+    sources,
+    ...(unknownSources.length ? { unknownSources } : {}),
+    ...(vm ? { vm } : {}),
+  };
+}
+
+/**
+ * t107 Q.16 A: "Kandown" → the fork, every other element → the app, several
+ * elements → both. A ticket without element belongs to the "*" repo.
+ */
+export function reposForElements(repos: KiRepo[], elements: string[]): KiRepo[] {
+  const fallback = repos.find(r => r.elements === '*');
+  const picked = new Set<KiRepo>();
+  const list = elements.length ? elements : [''];
+  for (const element of list) {
+    const lower = element.toLowerCase();
+    const match = repos.find(r => r.elements !== '*' && r.elements.some(e => e.toLowerCase() === lower));
+    const repo = match ?? fallback;
+    if (repo) picked.add(repo);
+  }
+  return repos.filter(r => picked.has(r));
+}

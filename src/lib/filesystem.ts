@@ -38,6 +38,7 @@
  *  → getKandownHandle — resolves `.kandown` from a project handle
  *  → getTasksDirHandle — resolves `./tasks/` from a project handle
  *  → readConfigFile / writeConfigFile — load and persist kandown.json
+ *  → setTaskFilenameMode: mirror of the project setting board.taskFilenames, used when a new task file is named
  *  → listTaskIds — scans tasks/*.md and returns task ids
  *  → readTaskFile / writeTaskFile / deleteTaskFile — task file helpers
  *  → saveRecentProject / listRecentProjects / removeRecentProject — IndexedDB recent projects
@@ -58,12 +59,12 @@
  *  → serverReportExtensionOutcome: persistent browser failure health
  *  → readProjectInstructions / writeProjectInstructions — edits `.kandown/kandown_work.md`
  *
- * @exports supportsFileSystemAccess, supportsLocalFileSystemAccess, switchDemoToLocalFileSystem, isServerMode, isDemoMode, registerDemoApi, getServerRoot, pickDirectory, pickProjectDirectory, getKandownHandle, getTasksDirHandle, ensureTasksDir, listTaskIds, readConfigFile, writeConfigFile, readProjectInstructions, writeProjectInstructions, readTaskFile, readTaskFileRaw, writeTaskFile, WriteTaskFileOptions, ServerWriteTaskResult, deleteTaskFile, saveRecentProject, listRecentProjects, removeRecentProject, verifyPermission, serverReadBoard, serverWriteBoard, serverReadConfig, serverWriteConfig, serverListTasks, serverReadTask, serverReadTaskFile, serverMoveTask, fetchDetectedAgents, fetchAgentHarnesses, createAgentSession, sendAgentSessionMessage, listSessionIndex, forgetSessionIndex, serverAuthState, ServerAuthState, serverLoadExtensionRuntime, serverSetExtensionField, serverReadExtensionFile, serverReportExtensionOutcome, serverWriteTask, serverDeleteTask
+ * @exports setTaskFilenameMode, supportsFileSystemAccess, supportsLocalFileSystemAccess, switchDemoToLocalFileSystem, isServerMode, isDemoMode, registerDemoApi, getServerRoot, pickDirectory, pickProjectDirectory, getKandownHandle, getTasksDirHandle, ensureTasksDir, listTaskIds, readConfigFile, writeConfigFile, readProjectInstructions, writeProjectInstructions, readTaskFile, readTaskFileRaw, writeTaskFile, WriteTaskFileOptions, ServerWriteTaskResult, deleteTaskFile, saveRecentProject, listRecentProjects, removeRecentProject, verifyPermission, serverReadBoard, serverWriteBoard, serverReadConfig, serverWriteConfig, serverListTasks, serverReadTask, serverReadTaskFile, serverMoveTask, fetchDetectedAgents, fetchAgentHarnesses, createAgentSession, sendAgentSessionMessage, listSessionIndex, forgetSessionIndex, serverAuthState, ServerAuthState, serverLoadExtensionRuntime, serverSetExtensionField, serverReadExtensionFile, serverReportExtensionOutcome, serverWriteTask, serverDeleteTask
  * @see src/lib/store.ts
  * @see src/lib/parser.ts
  */
 
-import type { KandownConfig, TaskFrontmatter, ParsedTask, DetectedAgent, DetectedHarness, MoveTaskResult, PermissionMode, SessionIndexEntryPayload, AgentSessionPayload } from './types';
+import type { KandownConfig, TaskFilenameMode, TaskFrontmatter, ParsedTask, DetectedAgent, DetectedHarness, MoveTaskResult, PermissionMode, SessionIndexEntryPayload, AgentSessionPayload } from './types';
 import type { ExtensionHealth, ExtensionRuntimePayload, ExtensionRuntimeSummary } from './extensions/types';
 import type { LoadedWorkflowPackage } from './workflows';
 import type { KandownWorkDiagnostic, KandownWorkStats } from './kandown-work';
@@ -1270,10 +1271,20 @@ async function resolveTaskFilenameIn(dir: FileSystemDirectoryHandle | null, id: 
   return match?.filename ?? null;
 }
 
+/** 📖 Project setting `board.taskFilenames`, mirrored here by the store
+ * (src/lib/store.ts) whenever the config changes, because this module has no
+ * access to the store and new task files are named at write time. */
+let taskFilenameMode: TaskFilenameMode = 'descriptive';
+
+/** 📖 Called by the store with the loaded project config's naming mode. */
+export function setTaskFilenameMode(mode: TaskFilenameMode | undefined): void {
+  taskFilenameMode = mode === 'id' ? 'id' : 'descriptive';
+}
+
 /**
  * 📖 The filename to write for a task: the one it already occupies, or a fresh
- * descriptive name built from its title and category when the task is being
- * created.
+ * name for a task being created (descriptive from title and category, or the
+ * bare id when the project setting says so).
  */
 async function writeTargetFilename(
   dir: FileSystemDirectoryHandle | null,
@@ -1283,7 +1294,7 @@ async function writeTargetFilename(
 ): Promise<string> {
   const existing = await resolveTaskFilenameIn(dir, id);
   if (existing) return existing;
-  return buildTaskFilename(id, title, category, await listTaskFilenamesIn(dir));
+  return buildTaskFilename(id, title, category, await listTaskFilenamesIn(dir), taskFilenameMode);
 }
 
 /** Reads a task file from the archive subfolder. Returns null if absent. */

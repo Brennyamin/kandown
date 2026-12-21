@@ -6,7 +6,7 @@
  * 📖 Keep cross-module contracts here so parser, serializer, store, React, and
  * Node entry points agree on the same task-file-backed domain model.
  *
- * @exports Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload
+ * @exports Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, TaskFilenameMode, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload
  * @see src/lib/parser.ts
  * @see src/lib/store.ts
  */
@@ -104,6 +104,14 @@ export interface Subtask {
   text: string;
   description?: string;
   report?: string;
+  /** 📖 t101: set for a question (section `## Questions`, line `- [ ] Q.3: text`):
+   * its number. Questions live in the same list as the subtasks, so saving,
+   * undo and the progress count treat them alike; they are written to their
+   * own section and have no report. */
+  question?: number;
+  /** 📖 t111: the answer to a question (questions only), written below the
+   * description as `[ANSWER]` lines. */
+  answer?: string;
 }
 
 export interface TaskProgress {
@@ -143,8 +151,10 @@ export interface BoardTask {
   category: string | null;
   /** 📖 Second free property next to the category (frontmatter `element:`,
    * stored as typed). Shown in the open task and the filter row only, not on
-   * cards. Null when absent. */
+   * cards. Null when absent. With several Elements (t96) this is the first. */
   element: string | null;
+  /** 📖 t96: every Element of the task, in file order, no doubles (src/lib/elements.ts). */
+  elements: string[];
   tags: string[];
   assignee: string | null;
   priority: Priority | null;
@@ -189,8 +199,9 @@ export interface TaskFrontmatter {
    * `[BRACKET]` in the title instead; readers fall back to that when this
    * field is absent. */
   category?: string;
-  /** 📖 Free property next to the category, as typed (see BoardTask.element). */
-  element?: string;
+  /** 📖 Free property next to the category, as typed (see BoardTask.element);
+   * one value, or a list for several Elements (t96). */
+  element?: string | string[];
   /** 📖 Attached files, one `attachments/<name>` per line (src/lib/attachments.ts). */
   attachments?: string;
   /** 📖 Web links, one `<address> <optional name>` per line. */
@@ -211,6 +222,10 @@ export interface TaskFrontmatter {
   ownerType?: OwnerType;
   tools?: string;
   report?: string;
+  /** 📖 t102/t107: KI sessions of this task, one JSON object per line (src/lib/sessions.ts). */
+  sessions?: string;
+  /** 📖 t107 Q.20 A: own limit of output tokens for the script (sum of all sessions); empty = general limit. */
+  token_limit?: number | string;
   /** 📖 Other task ids this one is blocked by. Moving the task to the
    * terminal board column (last entry of `config.board.columns`, default
    * "Done") is rejected while any dependency is not yet in the terminal
@@ -352,6 +367,9 @@ export type ColumnRole = 'backlog' | 'ready' | 'active' | 'review' | 'terminal' 
 export interface ColumnAgentMeta {
   role: ColumnRole;
   instructions?: string;
+  /** 📖 t107 Q.13 A: the script `kandown ki` works tickets in this column; the
+   *  instructions above are its work order. */
+  aiWorks?: boolean;
 }
 
 export interface WorkflowSelectionConfig {
@@ -455,6 +473,9 @@ export interface AutopilotConfig {
   runCostCapUsd?: number;
 }
 
+/** 📖 Naming of task files, see `KandownConfig.board.taskFilenames`. */
+export type TaskFilenameMode = 'descriptive' | 'id';
+
 export interface KandownConfig {
   ui: {
     language: string;
@@ -482,6 +503,12 @@ export interface KandownConfig {
     /** 📖 Left side of an open task: 'all' = every task grouped (default),
      * 'column' = only the open task's board column as draggable cards. */
     taskSidebar?: 'all' | 'column';
+    /** 📖 Name of the checklist in the task window (t91): 'subtasks' (default)
+     * or 'dod' (Definition of Done). Display only: the file keeps `## Subtasks`. */
+    checklistLabel?: 'subtasks' | 'dod';
+    /** 📖 Enter in a new checklist row starts the next empty row (t91).
+     * Default true (as before); false: Enter only keeps the row. */
+    checklistEnterAddsRow?: boolean;
     /** 📖 Text fields of the task window (description, report, subtask texts):
      * 'extended' = BlockNote with its type and font menus (default),
      * 'plain' = a plain text field showing the markdown as stored. */
@@ -517,6 +544,9 @@ export interface KandownConfig {
      * daemon-side task loop. Always populated by normalization (maxParallel
      * defaults to 2); absent caps mean unlimited. See AutopilotConfig. */
     autopilot?: AutopilotConfig;
+    /** 📖 t102 Q.12 A: exchange rate for the € amount of a KI session
+     * (€ per US dollar, e.g. 0.92). Absent: no € amount is written. */
+    eurPerUsd?: number;
   };
   workflow: WorkflowSelectionConfig;
   board: {
@@ -539,6 +569,11 @@ export interface KandownConfig {
      * individual cards inline. Search forces `'expanded'` regardless of this
      * value so match highlights stay visible. */
     stackDefaultState: 'collapsed' | 'expanded';
+    /** 📖 How new task files are named (src/lib/task-filename.ts). `'descriptive'`
+     * (default): `t232_BUG_remove_dead_code.md`, renamed when the category
+     * changes. `'id'`: only `t232.md`, never renamed, so a category edit shows up
+     * in git as a content change instead of a rename. Existing names are kept. */
+    taskFilenames?: TaskFilenameMode;
   };
   tui: TuiConfig;
   fields: {
@@ -606,7 +641,7 @@ export const DEFAULT_COLUMN_META: Record<string, ColumnAgentMeta> = {
 };
 
 export const DEFAULT_CONFIG: KandownConfig = {
-  ui: { language: 'en', theme: 'auto', skin: 'base', font: 'inter', background: 'solid', onboardingCompleted: false, categoryChips: true, columnAccents: false, taskSidebar: 'all', textEditor: 'extended', textView: 'tabs' },
+  ui: { language: 'en', theme: 'auto', skin: 'base', font: 'inter', background: 'solid', onboardingCompleted: false, categoryChips: true, columnAccents: false, taskSidebar: 'all', checklistLabel: 'subtasks', checklistEnterAddsRow: true, textEditor: 'extended', textView: 'tabs' },
   agent: { useAgents: true, suggestFollowUp: false, maxSuggestions: 3, permissionMode: 'yolo', workOutput: DEFAULT_WORK_OUTPUT, autopilot: { maxParallel: 2 } },
   workflow: { active: 'kandown-standard', skills: [], trackingCadence: 'balanced' },
   board: {
@@ -622,6 +657,7 @@ export const DEFAULT_CONFIG: KandownConfig = {
     },
     columnMeta: DEFAULT_COLUMN_META,
     stackDefaultState: 'collapsed',
+    taskFilenames: 'descriptive',
   },
   tui: {
     defaultView: 'list',

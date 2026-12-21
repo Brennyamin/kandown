@@ -4,6 +4,22 @@
  * drawer, with toggle, text edit, enter-to-add, empty-backspace removal,
  * and an expandable panel for per-subtask description and report notes.
  *
+ * 📖 t91: a row without a name always shows its text field, so a click puts
+ * the cursor there directly; a named row is edited with the pencil or a
+ * double-click on the name. `dod` only changes the wording ("DOD" instead of
+ * "subtask"); `enterAddsRow` false makes Enter keep the row without starting
+ * the next one.
+ *
+ * 📖 t101: `question` shows the row as a question (Q.n, no report).
+ *
+ * 📖 t111: the name wraps onto further lines instead of being cut off; a
+ * question has an "Answer" field below its description; opening or closing
+ * the panel keeps the task window's scroll position (the panel's editors
+ * scrolled it by themselves), until the user scrolls. While the user scrolls
+ * with wheel or trackpad, hovering opens nothing until the mouse itself moves
+ * (hover-scroll-guard.ts). The rename field has several lines and grows with
+ * the text; Enter still keeps the name.
+ *
  * 📖 Subtasks remain plain markdown checklist lines. Description and report
  * are stored as `[DESC]` and `[REPORT]` markers in the markdown body.
  *
@@ -16,7 +32,7 @@
  */
 
 import { motion, AnimatePresence } from 'motion/react';
-import { useRef, useEffect, useState, useCallback } from 'react';
+import { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from './Icons';
 import { singleLine } from '../lib/single-line';
@@ -24,32 +40,46 @@ import { BlockNoteMarkdownEditor } from './ui/BlockNoteMarkdownEditor';
 import { MOTION } from '../lib/motion-presets';
 import type { Subtask } from '../lib/types';
 import { subtaskClickIsOutside } from '../lib/subtask-open';
+import { holdScroll, scrollParent } from '../lib/keep-scroll';
+import { hoverOpenAllowed } from '../lib/hover-scroll-guard';
 
 interface SubtaskItemProps {
   subtask: Subtask;
   index: number;
   autoFocus?: boolean;
+  /** Wording "DOD" instead of "subtask" (Settings, display only). */
+  dod?: boolean;
+  /** Enter in a new row starts the next empty row (Settings, default true). */
+  enterAddsRow?: boolean;
+  /** 📖 t101: a question row: "Q.3:" before the text, description only (no report). */
+  question?: boolean;
   onToggle: (index: number) => void;
   onChange: (index: number, text: string) => void;
   onRemove: (index: number) => void;
   onEnterAtEnd: (index: number, renamedText?: string) => void;
   onDescriptionChange: (index: number, description: string) => void;
   onReportChange: (index: number, report: string) => void;
+  /** 📖 t111: questions only, the "Answer" field. */
+  onAnswerChange?: (index: number, answer: string) => void;
 }
 
 export function SubtaskItem({
   subtask,
   index,
   autoFocus,
+  dod = false,
+  enterAddsRow = true,
+  question = false,
   onToggle,
   onChange,
   onRemove,
   onEnterAtEnd,
   onDescriptionChange,
   onReportChange,
+  onAnswerChange,
 }: SubtaskItemProps) {
   const { t } = useTranslation();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   // 📖 Open/close (user wish): hovering opens a subtask and leaving it closes
   // it at once; a click pins it open until a click outside the Subtasks area.
@@ -61,6 +91,21 @@ export function SubtaskItem({
   // until the pointer has left once.
   const [hoverSuppressed, setHoverSuppressed] = useState(false);
   const expanded = pinned || (hovered && !hoverSuppressed);
+
+  // 📖 t111: opening or closing mounts / unmounts the panel's editors, which
+  // scrolled the task window by themselves. Keep its scroll position for a
+  // moment; the user's own scrolling ends the hold at once.
+  const expandedBeforeRef = useRef(expanded);
+  const stopHoldRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (expandedBeforeRef.current === expanded) return;
+    expandedBeforeRef.current = expanded;
+    const container = scrollParent(containerRef.current);
+    if (!container) return;
+    stopHoldRef.current?.();
+    stopHoldRef.current = holdScroll(container, 600, { releaseOnUserInput: true });
+  }, [expanded]);
+  useEffect(() => () => stopHoldRef.current?.(), []);
   // 📖 Rename mode (Jira-style): the name is plain text until the pencil
   // button is clicked. Enter or a click elsewhere keeps the new name, Esc
   // drops it. A new (empty) subtask opens straight in rename mode, and Enter
@@ -112,6 +157,14 @@ export function SubtaskItem({
     mountedRef.current = true;
   }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 📖 t111 Q.3 A: the rename field is exactly as tall as its text.
+  useLayoutEffect(() => {
+    const field = inputRef.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    field.style.height = `${field.scrollHeight + (field.offsetHeight - field.clientHeight)}px`;
+  }, [draft, editing]);
+
   // 📖 A click outside the Subtasks area (the section around all subtasks)
   // closes pinned subtasks. Clicks into the description editor's menus, which
   // render outside (BlockNote portals), do not count as outside.
@@ -119,14 +172,21 @@ export function SubtaskItem({
     if (!pinned) return;
     const onDown = (e: PointerEvent) => {
       const item = containerRef.current;
-      const area = item?.closest('[data-task-section="subtasks"]') ?? item;
+      const area = item?.closest(question ? '[data-task-section="questions"]' : '[data-task-section="subtasks"]') ?? item;
       if (subtaskClickIsOutside(e.target, area ?? null)) setPinned(false);
     };
     document.addEventListener('pointerdown', onDown, true);
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [pinned]);
 
-  const handleMouseEnter = () => setHovered(true);
+  // 📖 t111 Q.2 B: while the user scrolls with wheel or trackpad, hovering
+  // opens nothing; the first real mouse movement over the row opens it.
+  const handleMouseEnter = () => {
+    if (hoverOpenAllowed()) setHovered(true);
+  };
+  const handleMouseMove = () => {
+    if (!hovered && hoverOpenAllowed()) setHovered(true);
+  };
 
   const handleMouseLeave = (e: React.MouseEvent<HTMLDivElement>) => {
     const container = containerRef.current;
@@ -135,14 +195,15 @@ export function SubtaskItem({
     setHoverSuppressed(false);
   };
 
-  const hasDetail = !!(subtask.description || subtask.report);
-  const showReport = subtask.done || (subtask.report && subtask.report.trim() !== '');
+  const hasDetail = !!(subtask.description || subtask.report || (question && subtask.answer));
+  const showReport = !question && (subtask.done || (subtask.report && subtask.report.trim() !== ''));
 
   return (
     <div
       ref={containerRef}
       className="flex flex-col rounded-[6px] hover:bg-bg-3/90 dark:hover:bg-bg-1/80 transition-colors duration-150"
       onMouseEnter={handleMouseEnter}
+      onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       // 📖 A click anywhere in the subtask pins it open (the chevron handles itself).
       onPointerDownCapture={e => {
@@ -154,13 +215,17 @@ export function SubtaskItem({
       <motion.div
         layout
         {...MOTION.panel}
-        className="group flex items-center gap-2 px-1.5 py-1"
+        // 📖 t111: items-start, so a wrapped name grows downward and the
+        // buttons stay on its first line (mt-* centers them on that line).
+        className="group flex items-start gap-2 px-1.5 py-1"
       >
         <button
           type="button"
           onClick={() => onToggle(index)}
-          aria-label={subtask.done ? t('subtask.markOpen') : t('subtask.markDone')}
-          className={`flex items-center justify-center w-[14px] h-[14px] rounded-[3px] border flex-shrink-0 transition-all ${
+          aria-label={dod
+            ? (subtask.done ? t('dod.markOpen') : t('dod.markDone'))
+            : (subtask.done ? t('subtask.markOpen') : t('subtask.markDone'))}
+          className={`mt-[6px] flex items-center justify-center w-[14px] h-[14px] rounded-[3px] border flex-shrink-0 transition-all ${
             subtask.done
               ? 'bg-success border-success'
               : 'border-border-strong hover:border-fg-dim'
@@ -171,24 +236,34 @@ export function SubtaskItem({
         <button
           type="button"
           onClick={startEditing}
-          title={t('subtask.rename', 'Rename subtask')}
-          aria-label={t('subtask.rename', 'Rename subtask')}
-          className="flex items-center justify-center w-[18px] h-[18px] rounded-[3px] flex-shrink-0 text-fg-muted hover:text-fg hover:bg-bg-3 transition-colors"
+          title={dod ? t('dod.rename', 'Rename DOD') : t('subtask.rename', 'Rename subtask')}
+          aria-label={dod ? t('dod.rename', 'Rename DOD') : t('subtask.rename', 'Rename subtask')}
+          className="mt-[4px] flex items-center justify-center w-[18px] h-[18px] rounded-[3px] flex-shrink-0 text-fg-muted hover:text-fg hover:bg-bg-3 transition-colors"
         >
           <Icon.Pencil size={12} />
         </button>
-        {editing ? (
-          <input
+        {question && (
+          <span data-question-number className="flex-shrink-0 py-[3px] font-mono text-[12.5px] leading-[20px] tabular-nums text-fg-muted">
+            Q.{subtask.question}:
+          </span>
+        )}
+        {editing || subtask.text === '' ? (
+          // 📖 t111 Q.3 A: several lines, grows with the text; Enter still
+          // keeps the name (singleLine: the name never holds a line break).
+          <textarea
             ref={inputRef}
-            type="text"
+            rows={1}
+            data-subtask-rename
             data-kd-native-undo=""
             value={draft}
             onChange={e => setDraft(singleLine(e.target.value))}
+            // 📖 An unnamed row keeps its field: a click into it starts renaming.
+            onFocus={() => { if (!editingRef.current) startEditing(); }}
             onBlur={() => finishEditing(true, false)}
             onKeyDown={e => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                finishEditing(true, startedEmptyRef.current);
+                finishEditing(true, startedEmptyRef.current && enterAddsRow);
               } else if (e.key === 'Escape') {
                 // 📖 preventDefault: Esc only cancels the rename, it must not
                 // also close the task window (that handler skips prevented Esc).
@@ -204,18 +279,20 @@ export function SubtaskItem({
                 finishEditing(true, false);
               }
             }}
-            placeholder={t('subtask.placeholder')}
-            className={`flex-1 min-w-0 bg-card border border-border-strong rounded-[5px] px-2 py-[2px] outline-none text-[13.5px] ${
+            placeholder={question ? t('question.placeholder', 'Question...') : dod ? t('dod.placeholder', 'DOD...') : t('subtask.placeholder')}
+            className={`block flex-1 min-w-0 resize-none overflow-hidden whitespace-pre-wrap break-words [overflow-wrap:anywhere] bg-card border border-border-strong rounded-[5px] px-2 py-[2px] outline-none text-[13.5px] leading-[20px] ${
               subtask.done ? 'text-fg-muted line-through' : 'text-fg'
             }`}
           />
         ) : (
           <span
-            className={`flex-1 min-w-0 truncate px-2 py-[3px] text-[13.5px] ${
+            onDoubleClick={startEditing}
+            data-subtask-name
+            className={`flex-1 min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] px-2 py-[3px] text-[13.5px] leading-[20px] ${
               subtask.text ? (subtask.done ? 'text-fg-muted line-through' : 'text-fg') : 'text-fg-faint'
             }`}
           >
-            {subtask.text || t('subtask.placeholder')}
+            {subtask.text}
           </span>
         )}
         <button
@@ -231,7 +308,7 @@ export function SubtaskItem({
           }}
           title={expanded ? t('subtask.collapse') : t('subtask.expand')}
           aria-label={expanded ? t('subtask.collapse') : t('subtask.expand')}
-          className={`opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 px-1 py-0.5 rounded-[3px] transition-all ${
+          className={`mt-[5px] opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 px-1 py-0.5 rounded-[3px] transition-all ${
             hasDetail ? 'text-accent' : 'text-fg-muted'
           } hover:bg-bg-3`}
         >
@@ -244,8 +321,8 @@ export function SubtaskItem({
         <button
           type="button"
           onClick={() => onRemove(index)}
-          aria-label={t('subtask.remove')}
-          className="opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 text-fg-muted hover:text-danger px-1.5 py-0.5 rounded-[3px] hover:bg-bg-3 transition-all"
+          aria-label={dod ? t('dod.remove') : t('subtask.remove')}
+          className="mt-[5px] opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 text-fg-muted hover:text-danger px-1.5 py-0.5 rounded-[3px] hover:bg-bg-3 transition-all"
         >
           <Icon.X size={12} />
         </button>
@@ -268,6 +345,19 @@ export function SubtaskItem({
                 minHeight="80px"
               />
             </div>
+            {question && (
+              <div data-question-answer className="flex flex-col gap-1">
+                <label className="text-[11px] font-medium text-fg-muted uppercase tracking-wide">
+                  {t('question.answer', 'Answer')}
+                </label>
+                <BlockNoteMarkdownEditor
+                  value={subtask.answer ?? ''}
+                  onChange={val => onAnswerChange?.(index, val)}
+                  placeholder={t('question.answerPlaceholder', 'Answer...')}
+                  minHeight="60px"
+                />
+              </div>
+            )}
             <AnimatePresence initial={false}>
               {showReport && (
                 <motion.div

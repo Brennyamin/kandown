@@ -144,7 +144,8 @@ export function newTaskFilePath(
   category?: string | null,
 ): string {
   const tasksDir = getTasksDir(kandownDir);
-  return join(tasksDir, buildTaskFilename(id, title, category, listTaskFilenames(tasksDir)));
+  const mode = loadConfig(kandownDir).board.taskFilenames;
+  return join(tasksDir, buildTaskFilename(id, title, category, listTaskFilenames(tasksDir), mode));
 }
 
 /**
@@ -179,17 +180,21 @@ export function writeTaskContent(
   const parsed = parseTaskFile(content);
   const fm = parsed.frontmatter;
   const parsedTitle = fm.title;
+  // 📖 Project setting `board.taskFilenames: 'id'`: a new file is `<id>.md` and
+  // an existing file is never renamed, whatever its current name.
+  const mode = loadConfig(kandownDir).board.taskFilenames;
   const expectedName = buildTaskFilename(
     id,
     parsedTitle,
     categorySegmentFromFrontmatter(fm),
     listTaskFilenames(previousDir),
+    mode,
   );
 
   let writeDir = previousDir;
   let writeName = previousName ?? expectedName;
 
-  if (previousName && previousName !== expectedName) {
+  if (mode !== 'id' && previousName && previousName !== expectedName) {
     // 📖 Only rename when the category segment actually changed. A
     // bracket-stripped slug rename is the user's job (`kandown reslug
     // --force`), not this helper's: silently renaming `t232_remove_dead_code.md`

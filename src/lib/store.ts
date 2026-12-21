@@ -69,6 +69,7 @@ import {
 } from './filesystem';
 import { buildColumnsFromTasks, extractSubtasks, injectSubtasks, parseTaskFile, searchTaskContent, extractArchivedTasks } from './parser';
 import { contentHash } from './task-content-hash';
+import { rankInsertIndex } from './open-task-move';
 import { resolveTransition, resolveDependencyStatus } from './dependencies';
 import { applyProjectTheme } from './theme';
 import { fileWatcher } from './watcher';
@@ -76,6 +77,7 @@ import { emitKandownNotification } from './notifications';
 import type { ConflictType } from './watcher';
 import {
   supportsFileSystemAccess,
+  setTaskFilenameMode,
 } from './filesystem';
 import { BrowserNotSupportedError, PermissionDeniedError, DiskFullError } from './errors';
 import { withRetry } from './retry';
@@ -90,6 +92,7 @@ import { createAgentRunsSlice, createInitialAgentRunsState } from './store/agent
 import { emptyHistory, recordChange, redoStep, undoStep, type DrawerHistory } from './drawer-history';
 import { rankAfterAll } from './rank';
 import { blockMoveSteps, orderByRank, rangeInColumn } from './multi-select';
+import { cloneTitle, groupByColumn, planClones, rankTopBeforeId } from './card-context-actions';
 import type { AgentChatState, AgentChatStartInput, AgentEditsState, AutopilotState, AgentRunsState, RunnerId, AgentPanelState, AgentPanelTab } from './store/types';
 import type { AgentChatEvent } from './agent-chat-events';
 import type { AgentEditsBoardEvent, AgentAutopilotEvent } from './watcher';
@@ -309,6 +312,12 @@ interface State {
    *  `beforeId` (null = end of the column). `beforeId` undefined = no drop
    *  position (list view): each task keeps its rank. */
   moveTaskBlock: (ids: string[], toCol: string, beforeId?: string | null) => Promise<void>;
+  /** t91 context menu: moves the tasks to the top / bottom of their own
+   *  column, keeping their order (src/lib/card-context-actions.ts). */
+  rankTasksToEdge: (ids: string[], edge: 'top' | 'bottom') => Promise<void>;
+  /** t91 context menu: exact copy of each task (new id, title "clone - ..."),
+   *  placed directly below its original. */
+  cloneTasks: (ids: string[]) => Promise<void>;
   bulkMoveTasks: (targetColumn: string) => Promise<void>;
   bulkDeleteTasks: (taskIds?: string[]) => Promise<void>;
   bulkArchiveTasks: (taskIds: string[]) => Promise<void>;
@@ -326,6 +335,11 @@ interface State {
   redoDrawer: () => boolean;
   saveDrawer: () => Promise<void>;
   saveDrawerMetadata: () => Promise<void>;
+  /** 📖 t98: moves the open task to another column (board move with its rules,
+   *  the task keeps its rank). The move becomes a step of the open task's undo
+   *  history. True when the task is now in that column. Callers cancel their
+   *  pending autosave first. */
+  moveOpenTask: (toCol: string) => Promise<boolean>;
   /** 📖 Opens the existing conflict flow for a 409 write (round 4): parses the
    *  file text the server returned and fills conflictState (type 'full', so
    *  the modal shows) with the drawer's loaded snapshot as the local side. */
@@ -710,6 +724,45 @@ export const useStore = create<State>((set, get, api) => ({
       const [step] = blockMoveSteps(get().columns, [id], toCol, beforeId);
       if (step) await get().moveTask(step.taskId, step.fromCol, step.toCol, step.toIndex);
     }
+  },
+
+  rankTasksToEdge: async (ids, edge) => {
+    for (const group of groupByColumn(get().columns, ids)) {
+      if (edge === 'bottom') {
+        await get().moveTaskBlock(group.ids, group.column, null);
+        continue;
+      }
+      const column = get().columns.find(c => c.name === group.column);
+      const beforeId = column ? rankTopBeforeId(column, group.ids) : null;
+      if (beforeId) await get().moveTaskBlock(group.ids, group.column, beforeId);
+    }
+  },
+
+  cloneTasks: async (ids) => {
+    const { columns, archivedTasks, tasksDirHandle } = get();
+    if (!tasksDirHandle && !isServerMode()) return;
+    const plans = planClones(columns, archivedTasks ?? [], ids);
+    const created: string[] = [];
+    try {
+      for (const plan of plans) {
+        // 📖 Exact copy: frontmatter and body (subtasks, report, everything)
+        // as on disk; only id, title and rank change (t91 decision).
+        const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle || null, plan.sourceId);
+        const fm: TaskFrontmatter = {
+          ...frontmatter,
+          id: plan.newId,
+          title: cloneTitle(String(frontmatter.title ?? '')),
+          status: plan.column,
+          rank: plan.rank,
+        };
+        await withRetry(() => fsWriteTaskFile(tasksDirHandle || null, plan.newId, fm, body), { maxAttempts: 3 });
+        created.push(plan.newId);
+      }
+      get().toast(created.length === 1 ? `Cloned as ${created[0].replace(/^t/, '')}` : `Cloned ${created.length} tasks`);
+    } catch (e) {
+      get().toast('Failed to clone: ' + (e as Error).message, 'error');
+    }
+    await get().reloadBoard();
   },
 
   bulkMoveTasks: async (targetColumn: string) => {
@@ -1530,6 +1583,7 @@ export const useStore = create<State>((set, get, api) => ({
       checked: false,
       category,
       element: null,
+      elements: [],
       // 📖 Optimistic card for a task being created right now, so its age is
       // "just now" until the write lands and the real `updated:` is parsed back.
       updatedAt: Date.now(),
@@ -1885,6 +1939,43 @@ export const useStore = create<State>((set, get, api) => ({
       // guard can prompt the user (t110).
       set({ lastSaveError: message });
     }
+  },
+
+  moveOpenTask: async (toCol) => {
+    const { drawerTaskId, columns } = get();
+    if (!drawerTaskId) return false;
+    const from = columns.find(column => column.tasks.some(task => task.id === drawerTaskId));
+    const target = columns.find(column => column.name === toCol);
+    if (!from || !target || from.name === target.name) return false;
+    // 📖 Unsaved edits go to disk first, so the move and the next save agree
+    // on the file (the save is guarded by the hash of the loaded content).
+    if (get().hasUnsavedDrawerEdits) await get().saveDrawerMetadata();
+    const own = from.tasks.find(task => task.id === drawerTaskId);
+    await get().moveTask(drawerTaskId, from.name, target.name, rankInsertIndex(target.tasks, own?.rank));
+    if (get().drawerTaskId !== drawerTaskId) return false;
+    const { tasksDirHandle } = get();
+    let raw: string | null;
+    try {
+      raw = await fsReadTaskFileRaw(tasksDirHandle || null, drawerTaskId);
+    } catch {
+      return false;
+    }
+    if (raw === null) return false;
+    const moved = parseTaskFile(raw).frontmatter;
+    // 📖 Refused (dependency or plugin rule, with its own message): nothing changes here.
+    if (moved.status !== target.name) return false;
+    // 📖 One undo step: Cmd/Ctrl+Z restores the old column and rank, and the
+    // autosave that follows writes them back (src/lib/drawer-history.ts).
+    get().updateDrawerData(data => ({
+      ...data,
+      frontmatter: { ...data.frontmatter, status: moved.status, rank: moved.rank, updated: moved.updated },
+    }));
+    const base = get().drawerBaseVersion;
+    set({
+      loadedBaseHash: contentHash(raw),
+      ...(base ? { drawerBaseVersion: { ...base, frontmatter: { ...base.frontmatter, status: moved.status, rank: moved.rank, updated: moved.updated } } } : {}),
+    });
+    return true;
   },
 
   saveDrawerMetadata: async () => {
@@ -2371,6 +2462,16 @@ export const useStore = create<State>((set, get, api) => ({
   agentRuns: createInitialAgentRunsState(),
   ...createAgentRunsSlice(set, get, api),
 }));
+
+// 📖 New task files written directly by the browser (local folder mode) are
+// named by filesystem.ts, which cannot read the store: mirror the project's
+// `board.taskFilenames` setting into it now and on every config change.
+setTaskFilenameMode(useStore.getState().config?.board?.taskFilenames);
+useStore.subscribe((state, previous) => {
+  if (state.config?.board?.taskFilenames !== previous.config?.board?.taskFilenames) {
+    setTaskFilenameMode(state.config?.board?.taskFilenames);
+  }
+});
 
 // Hydrate recent projects on load. IndexedDB may be unavailable (private
 // browsing, browser blocking, quota) — in that case we degrade silently to an

@@ -8,7 +8,9 @@
  *  name in bold; no counts (user choice).
  * A click switches a chip on or off; several can be on (a task passes when it
  * matches any chip of a group, and both groups). Chosen chips are underlaid
- * in Kandown green. The choice is remembered per board in this browser
+ * in Kandown green with a 2 px frame; while a group has a chosen chip, its
+ * other chips are faded (t97, variant B). Groups without a choice stay as
+ * they are. The choice is remembered per board in this browser
  * (src/lib/category-filter.ts). The row stays visible while a task is open,
  * and the left side of the open task follows the filter.
  *
@@ -43,10 +45,11 @@ import {
   writePriorityFilter,
 } from '../lib/category-filter';
 
-const chipClass = (on: boolean) =>
-  `inline-flex items-center gap-1.5 rounded-lg px-1 py-0.5 transition-colors ${
-    on ? 'bg-primary/[0.18] ring-1 ring-primary' : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
-  }`;
+/** 📖 t97 B: chosen = green with 2 px frame; others faded while their group has a choice. */
+const chipClass = (on: boolean, groupActive = false) =>
+  `inline-flex items-center gap-1.5 rounded-lg px-1 py-0.5 transition-[background-color,opacity] ${
+    on ? 'bg-primary/[0.18] ring-2 ring-primary' : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+  }${!on && groupActive ? ' opacity-[0.35]' : ''}`;
 
 /** 📖 "×" right of a property with an active filter: resets only that property. */
 function ClearButton({ name, label, onClick }: { name: string; label: string; onClick: () => void }) {
@@ -64,9 +67,9 @@ function ClearButton({ name, label, onClick }: { name: string; label: string; on
   );
 }
 
-function NoneChip({ name, on, label, onClick }: { name: string; on: boolean; label: string; onClick: () => void }) {
+function NoneChip({ name, on, groupActive, label, onClick }: { name: string; on: boolean; groupActive: boolean; label: string; onClick: () => void }) {
   return (
-    <button type="button" data-none-chip={name} aria-pressed={on} onClick={onClick} className={chipClass(on)}>
+    <button type="button" data-none-chip={name} aria-pressed={on} onClick={onClick} className={chipClass(on, groupActive)}>
       <span
         className="family-chip rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-wide"
         style={{ '--chip-bg': priorityChipFill('none', 'gray') } as React.CSSProperties}
@@ -170,7 +173,7 @@ export function CategoryFilterRow() {
               data-category-key={category.key}
               aria-pressed={on}
               onClick={() => setFilter('category', toggleCategory(selected, category.label))}
-              className={chipClass(on)}
+              className={chipClass(on, selected.length > 0)}
             >
               <CategoryChip category={category.label} />
             </button>
@@ -179,6 +182,7 @@ export function CategoryFilterRow() {
         <NoneChip
           name="category"
           on={selected.includes(NONE_VALUE)}
+          groupActive={selected.length > 0}
           label={t('categoryFilter.none', 'None')}
           onClick={() => setFilter('category', toggleCategory(selected, NONE_VALUE))}
         />
@@ -194,7 +198,7 @@ export function CategoryFilterRow() {
               data-element-key={element.key}
               aria-pressed={on}
               onClick={() => setFilter('elements', toggleCategory(elementFilter, element.label))}
-              className={chipClass(on)}
+              className={chipClass(on, elementFilter.length > 0)}
             >
               <ElementChip element={element.label} />
             </button>
@@ -203,6 +207,7 @@ export function CategoryFilterRow() {
         <NoneChip
           name="element"
           on={elementFilter.includes(NONE_VALUE)}
+          groupActive={elementFilter.length > 0}
           label={t('categoryFilter.none', 'None')}
           onClick={() => setFilter('elements', toggleCategory(elementFilter, NONE_VALUE))}
         />
@@ -218,7 +223,7 @@ export function CategoryFilterRow() {
               data-priority-key={key}
               aria-pressed={on}
               onClick={() => setFilter('priorities', togglePriority(priorities, key))}
-              className={chipClass(on)}
+              className={chipClass(on, priorities.length > 0)}
             >
               <span
                 className="family-chip rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-wide"

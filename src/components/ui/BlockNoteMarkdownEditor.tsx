@@ -221,7 +221,7 @@ function PlainEditorWithPreview(props: MarkdownEditorProps) {
     </button>
   );
   const preview = (
-    <div className="kd-plain-preview rounded-[6px] border border-border">
+    <div className="kd-plain-preview kd-text-field rounded-[6px] border border-border">
       <RichMarkdownEditor value={props.value} readOnly minHeight={props.minHeight} />
     </div>
   );
@@ -268,7 +268,7 @@ function PlainEditorWithPreview(props: MarkdownEditorProps) {
           >
             {props.value?.trim() ? preview : (
               <div
-                className="rounded-[6px] border border-border px-3 py-2 text-[14px] text-fg-faint"
+                className="kd-text-field rounded-[6px] border border-border px-3 py-2 text-[14px] text-fg-faint"
                 style={{ minHeight: props.minHeight }}
               >
                 {props.placeholder}
@@ -387,7 +387,7 @@ function RichMarkdownEditor({
 
   return (
     <div
-      className="blocknote-editor-wrapper rounded-[6px] overflow-hidden"
+      className="blocknote-editor-wrapper kd-text-field rounded-[6px] overflow-hidden"
       style={{ minHeight }}
       data-placeholder={placeholder}
       data-mantine-color-scheme={colorScheme}

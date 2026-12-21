@@ -251,5 +251,24 @@ describe('Category / Element list: arrow keys and Enter', () => {
     key2('Enter');
     expect(picked).toEqual(['FEATURE', '']);
   });
+
+  it('t96: arrow keys turn the mouse highlight off until the mouse moves again', () => {
+    act(() => root.render(h(PropertyPicker, {
+      label: 'Element', name: 'element', value: '',
+      options: [{ label: 'Kandown', count: 2 }, { label: 'Player', count: 1 }],
+      normalize: (v: string) => v.trim(),
+      onChange: () => {},
+      renderValue: (v: string) => h('span', null, v),
+    })));
+    act(() => (host.querySelector('[data-property] button') as HTMLButtonElement).click());
+    const input = host.querySelector('[data-property] input') as HTMLInputElement;
+    const hoverable = () => Array.from(host.querySelectorAll('[data-option]')).every(el => el.className.includes('hover:bg-'));
+    expect(hoverable()).toBe(true);
+    act(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
+    expect(hoverable()).toBe(false);
+    expect(host.querySelectorAll('[data-active="true"]').length).toBe(1);
+    act(() => { host.querySelector('[data-option="Player"]')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })); });
+    expect(hoverable()).toBe(true);
+  });
 });
 

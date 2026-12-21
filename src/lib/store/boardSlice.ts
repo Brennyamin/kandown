@@ -460,6 +460,7 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
       checked: false,
       category,
       element: null,
+      elements: [],
       // 📖 Optimistic card for a task being created right now, so its age is
       // "just now" until the write lands and the real `updated:` is parsed back.
       updatedAt: Date.now(),

@@ -38,21 +38,29 @@ export function boardCategories(columns: Array<{ tasks: Array<{ category?: strin
   return boardValues(columns, task => task.category);
 }
 
-/** 📖 Element values on the board with counts, A→Z (same rules as categories). */
-export function boardElements(columns: Array<{ tasks: Array<{ element?: string | null }> }>): BoardCategory[] {
-  return boardValues(columns, task => task.element);
+/** 📖 Element values on the board with counts, A→Z (same rules as categories).
+ * t96: a task with several Elements counts once for each of them. */
+export function boardElements(columns: Array<{ tasks: Array<{ element?: string | null; elements?: string[] }> }>): BoardCategory[] {
+  return boardValues(columns, task => task.elements ?? task.element);
 }
 
-function boardValues<T>(columns: Array<{ tasks: T[] }>, pick: (task: T) => string | null | undefined): BoardCategory[] {
+function boardValues<T>(columns: Array<{ tasks: T[] }>, pick: (task: T) => string | string[] | null | undefined): BoardCategory[] {
   const byKey = new Map<string, BoardCategory>();
   for (const column of columns) {
     for (const task of column.tasks) {
-      const label = (pick(task) ?? '').trim();
-      if (!label) continue;
-      const key = label.toLowerCase();
-      const entry = byKey.get(key);
-      if (entry) entry.count += 1;
-      else byKey.set(key, { label, key, count: 1 });
+      const picked = pick(task);
+      const labels = Array.isArray(picked) ? picked : [picked];
+      const seen = new Set<string>();
+      for (const raw of labels) {
+        const label = (raw ?? '').trim();
+        if (!label) continue;
+        const key = label.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const entry = byKey.get(key);
+        if (entry) entry.count += 1;
+        else byKey.set(key, { label, key, count: 1 });
+      }
     }
   }
   return [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -153,9 +161,12 @@ export function writePriorityFilter(board: string | null | undefined, selected: 
   }
 }
 
-/** 📖 Empty lists filter nothing; within one list a task passes on ANY entry, both lists must pass. */
+/** 📖 Empty lists filter nothing; all lists must pass. Category and Priority:
+ * a task passes on ANY entry. Element (t96): the task must have ALL chosen
+ * Elements (Kandown + Player shows only tasks carrying both); "None" passes
+ * tasks without any Element. */
 export function passesChipFilters(
-  task: { category?: string | null; priority?: string | null; element?: string | null },
+  task: { category?: string | null; priority?: string | null; element?: string | null; elements?: string[] },
   categories: string[],
   priorities: string[],
   elements: string[] = [],
@@ -166,7 +177,14 @@ export function passesChipFilters(
     return wanted.some(entry => (entry === NONE_VALUE ? key === '' : entry.trim().toLowerCase() === key));
   };
   if (categories.length > 0 && !matches(categories, task.category)) return false;
-  if (elements.length > 0 && !matches(elements, task.element)) return false;
+  if (elements.length > 0) {
+    const own = (task.elements ?? (task.element ? [task.element] : []))
+      .map(value => value.trim().toLowerCase())
+      .filter(Boolean);
+    const hasAll = elements.every(entry =>
+      entry === NONE_VALUE ? own.length === 0 : own.includes(entry.trim().toLowerCase()));
+    if (!hasAll) return false;
+  }
   if (priorities.length > 0 && !priorities.includes(priorityKey(task))) return false;
   return true;
 }

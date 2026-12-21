@@ -1,0 +1,472 @@
+/**
+ * @file The script `kandown ki` (t107) with a stand-in for Claude Code
+ * @description Real board files, real git (worktrees in a temp folder); the
+ * Claude Code run is replaced by a function that moves the ticket, writes a
+ * session log and prints stream-json lines like the real program.
+ */
+
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { normalizeKandownConfig } from '../../../lib/config';
+import { parseSessions } from '../../../lib/sessions';
+import { parseTaskFile } from '../../../lib/parser';
+import { moveTaskToColumnDetailed } from '../board-reader';
+import { KiRunner } from '../ki/control';
+import { NOTES } from '../ki/states';
+import { buildPrompt, parseLimitReset } from '../ki/run';
+import { pickNext } from '../ki/selection';
+import { claudeProjectKey, type KiDeps, type KiTask } from '../ki/types';
+import { loadKiSettings, reposForElements, type KiSettings } from '../ki/settings';
+
+const COLUMNS = ['Backlog', 'Todo', 'In Progress', 'Review', 'Done'];
+
+let root: string;
+let board: string;
+let kandownDir: string;
+
+function git(args: string[], cwd: string) {
+  return spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
+}
+
+function writeConfig(meta: Record<string, unknown>) {
+  writeFileSync(join(kandownDir, 'kandown.json'), JSON.stringify({ board: { columns: COLUMNS, columnMeta: meta } }));
+}
+
+function writeTask(id: string, fields: Record<string, string>) {
+  const head = Object.entries({ id, title: `Ticket ${id}`, ...fields }).map(([k, v]) =>
+    v.includes('\n') ? `${k}: |\n${v.split('\n').map(l => `  ${l}`).join('\n')}` : `${k}: ${v}`).join('\n');
+  writeFileSync(join(board, 'tasks', `${id}.md`), `---\n${head}\n---\n\nText\n`);
+}
+
+function readFm(id: string) {
+  return parseTaskFile(readFileSync(join(board, 'tasks', `${id}.md`), 'utf8')).frontmatter;
+}
+
+const DEFAULT_META = {
+  Backlog: { role: 'backlog' },
+  Todo: { role: 'ready' },
+  'In Progress': { role: 'active', instructions: 'Entwickeln.', aiWorks: true },
+  Review: { role: 'review' },
+  Done: { role: 'terminal' },
+};
+
+function settings(extra: Partial<KiSettings> = {}): KiSettings {
+  return {
+    worktreeRoot: join(root, 'ki'),
+    stateDir: join(root, 'ki', '.laeufe'),
+    repos: [{ key: 'beatcut', path: board, mainBranch: 'main', elements: '*' }],
+    defaultOutputLimit: 2500,
+    pollSeconds: 60,
+    claudeProjectsDir: join(root, 'claude-projects'),
+    mcpServer: 'kandown',
+    ...extra,
+  };
+}
+
+function logLine(output: number, model = 'claude-opus-5-5') {
+  return JSON.stringify({
+    type: 'assistant',
+    timestamp: '2026-12-18T10:00:00.000Z',
+    message: { id: `m${output}`, model, usage: { input_tokens: 10, cache_creation_input_tokens: 20, cache_read_input_tokens: 300, output_tokens: output } },
+  });
+}
+
+interface FakeCall { args: string[]; cwd: string; env: NodeJS.ProcessEnv }
+type Behaviour = (call: FakeCall, emit: (line: Record<string, unknown>) => void) => number;
+
+const stops: number[] = [];
+
+function fakeDeps(behaviour: Behaviour, calls: FakeCall[], alive = new Set<number>()): KiDeps {
+  let pid = 1000;
+  return {
+    now: () => new Date('2026-12-18T10:00:00'),
+    sleep: async () => {},
+    spawnClaude(args, cwd, env, onLine) {
+      const call = { args, cwd, env };
+      calls.push(call);
+      const code = behaviour(call, line => onLine(JSON.stringify(line)));
+      const own = ++pid;
+      return { pid: own, stop: () => { stops.push(own); }, done: Promise.resolve(code) };
+    },
+    git: (args, cwd) => {
+      const r = git(args, cwd);
+      return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+    },
+    isClaudeAlive: p => alive.has(p),
+    newSessionId: () => '11111111-2222-3333-4444-555555555555',
+    log: () => {},
+  };
+}
+
+/** Writes the session log where Claude Code would, under the folder the run worked in. */
+function writeLog(call: FakeCall, sessionId: string, output: number) {
+  const dir = join(root, 'claude-projects', claudeProjectKey(call.cwd));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${sessionId}.jsonl`), logLine(output) + '\n');
+}
+
+function sessionIdOf(call: FakeCall): string {
+  const at = call.args.indexOf('--session-id');
+  return at >= 0 ? call.args[at + 1] : call.args[call.args.indexOf('--resume') + 1];
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'ki-t107-'));
+  board = join(root, 'projekt');
+  kandownDir = join(board, '.kandown');
+  mkdirSync(join(board, 'tasks'), { recursive: true });
+  mkdirSync(kandownDir, { recursive: true });
+  writeConfig(DEFAULT_META);
+  git(['init', '-q', '-b', 'main'], board);
+  git(['commit', '-q', '--allow-empty', '-m', 'start'], board);
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('choice of the next ticket (t107 Ablauf 1, Q.11, Q.12, Q.18)', () => {
+  const config = normalizeKandownConfig({ board: { columns: COLUMNS, columnMeta: DEFAULT_META } });
+  const task = (id: string, status: string, rank?: string, assignee?: string): KiTask =>
+    ({ id, status, rank, assignee, archived: false, elements: [] });
+
+  it('takes the highest rank of In Progress, also with assignee Human', () => {
+    const pick = pickNext([task('t5', 'In Progress', 'b12'), task('t9', 'In Progress', 'b11', 'Human'), task('t1', 'Todo', 'a0')], config, () => false);
+    expect(pick.task?.id).toBe('t9');
+    expect(pick.column).toBe('In Progress');
+  });
+
+  it('takes nothing from a column without the checkbox (Q.18 B)', () => {
+    const off = normalizeKandownConfig({ board: { columns: COLUMNS, columnMeta: { ...DEFAULT_META, 'In Progress': { role: 'active' } } } });
+    expect(pickNext([task('t5', 'In Progress', 'b2')], off, () => false).task).toBeNull();
+  });
+
+  it('other checked columns: after In Progress, Human there is left alone (Q.11 A, Q.12 D)', () => {
+    const both = normalizeKandownConfig({ board: { columns: COLUMNS, columnMeta: { ...DEFAULT_META, Backlog: { role: 'backlog', aiWorks: true } } } });
+    expect(pickNext([task('t2', 'Backlog', 'b11'), task('t7', 'In Progress', 'b12')], both, () => false).task?.id).toBe('t7');
+    expect(pickNext([task('t2', 'Backlog', 'b11')], both, () => false).task?.id).toBe('t2');
+    expect(pickNext([task('t2', 'Backlog', 'b11', 'Human')], both, () => false).task).toBeNull();
+  });
+
+  it('skips tickets the caller excludes (live run, ended without moving)', () => {
+    const pick = pickNext([task('t5', 'In Progress', 'b1'), task('t6', 'In Progress', 'b2')], config, id => id === 't5');
+    expect(pick.task?.id).toBe('t6');
+  });
+});
+
+describe('a run of the script', () => {
+  it('new session: folder and branch, lock KI, ends in Review with note and numbers from the log', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const calls: FakeCall[] = [];
+    let duringRun: Record<string, unknown> = {};
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((call, emit) => {
+      duringRun = readFm('t1') as Record<string, unknown>;
+      emit({ type: 'system', subtype: 'init', session_id: sessionIdOf(call) });
+      writeLog(call, sessionIdOf(call), 400);
+      moveTaskToColumnDetailed(kandownDir, 't1', 'Review');
+      emit({ type: 'result', subtype: 'success', is_error: false, result: 'fertig' });
+      return 0;
+    }, calls));
+
+    expect(await runner.step()).toBe('review');
+
+    const call = calls[0];
+    const wt = join(root, 'ki', 'beatcut-t1');
+    expect(call.cwd).toBe(wt);
+    expect(git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.trim()).toBe('t1');
+    expect(call.args).toContain('--session-id');
+    expect(call.args.join(' ')).toContain('--permission-mode auto');
+    expect(call.env.CLAUDE_CODE_RETRY_WATCHDOG).toBe('1');
+    const mcp = JSON.parse(readFileSync(call.args[call.args.indexOf('--mcp-config') + 1], 'utf8'));
+    expect(mcp.mcpServers.kandown.args.slice(-2)).toEqual(['--path', kandownDir]);
+    expect(call.args[call.args.indexOf('-p') + 1]).toContain('Arbeitsauftrag der Spalte „In Progress“: Entwickeln.');
+
+    expect(duringRun.assignee).toBe('KI');
+    expect(parseSessions(duringRun.sessions)[0].note).toBe(NOTES.running);
+
+    const fm = readFm('t1');
+    expect(fm.assignee).toBe('Human');
+    const rows = parseSessions(fm.sessions);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: '11111111-2222-3333-4444-555555555555', output: 400, model: 'claude-opus-5-5', note: NOTES.review });
+    expect(existsSync(join(root, 'ki', '.laeufe'))).toBe(true);
+    expect(readdirSync(join(root, 'ki', '.laeufe')).filter((f: string) => !f.startsWith('mcp-'))).toEqual([]);
+
+    // Q.17 A: the worktree's memory points to the project's memory.
+    const link = join(root, 'claude-projects', claudeProjectKey(wt), 'memory');
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(link)).toBe(join(root, 'claude-projects', claudeProjectKey(board), 'memory'));
+  });
+
+  it('resumes the newest session; questions → Todo', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', sessions: '{"id":"aaa","last":"2026-12-17T09:00:00Z","input":1,"cacheWrite":1,"cacheRead":1,"output":100,"note":"beendet: Rückfragen → Todo"}' });
+    const calls: FakeCall[] = [];
+    const runner = new KiRunner(kandownDir, 'vorsichtig', settings(), fakeDeps((call, emit) => {
+      writeLog(call, 'aaa', 900);
+      moveTaskToColumnDetailed(kandownDir, 't1', 'Todo');
+      emit({ type: 'result', is_error: false, result: '' });
+      return 0;
+    }, calls));
+    expect(await runner.step()).toBe('questions');
+    expect(calls[0].args.slice(calls[0].args.indexOf('--resume'), calls[0].args.indexOf('--resume') + 2)).toEqual(['--resume', 'aaa']);
+    expect(calls[0].args.join(' ')).toContain('--permission-mode acceptEdits');
+    expect(calls[0].args[1]).toContain('Weiter mit Ticket t1');
+    const rows = parseSessions(readFm('t1').sessions);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: 'aaa', output: 900, note: NOTES.questions });
+    expect(readFm('t1').assignee).toBe('Human');
+  });
+
+  it('ended without moving the ticket: note, Human, script moves it to Todo (Q.21)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const calls: FakeCall[] = [];
+    const runner = new KiRunner(kandownDir, 'alles', settings(), fakeDeps(() => 0, calls));
+    expect(await runner.step()).toBe('noMove');
+    expect(calls[0].args.join(' ')).toContain('--permission-mode bypassPermissions');
+    expect(parseSessions(readFm('t1').sessions)[0].note).toBe(NOTES.noMove);
+    expect(readFm('t1').status).toBe('Todo');
+    expect(readFm('t1').assignee).toBe('Human');
+    expect(await runner.step()).toBe('idle');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('usage limit at the end: note with time, KI stays, the script waits', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const reset = Math.floor(new Date('2026-12-18T15:00:00').getTime() / 1000);
+    const calls: FakeCall[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
+      emit({ type: 'result', is_error: true, result: `Claude AI usage limit reached|${reset}` });
+      return 1;
+    }, calls));
+    expect(await runner.step()).toBe('paused');
+    const fm = readFm('t1');
+    expect(fm.assignee).toBe('KI');
+    expect(parseSessions(fm.sessions)[0].note).toBe('pausiert: Nutzungslimit bis 15:00');
+    expect(await runner.step()).toBe('paused');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('usage limit while Claude Code waits itself (api_retry): note during the run, then running again', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    const reset = Math.floor(new Date('2026-12-18T15:30:00').getTime() / 1000);
+    const notes: string[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
+      emit({ type: 'system', subtype: 'api_retry', usage_limit: { resets_at: reset } });
+      notes.push(...parseSessions(readFm('t1').sessions).map(r => r.note ?? ''));
+      emit({ type: 'assistant', message: { content: [] } });
+      notes.push(...parseSessions(readFm('t1').sessions).map(r => r.note ?? ''));
+      moveTaskToColumnDetailed(kandownDir, 't1', 'Review');
+      emit({ type: 'result', is_error: false, result: '' });
+      return 0;
+    }, []));
+    expect(await runner.step()).toBe('review');
+    expect(notes).toEqual(['pausiert: Nutzungslimit bis 15:30', NOTES.running]);
+  });
+
+  it('crash: PID file without live process → "abgebrochen" and resumed; a live run is not started twice', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', assignee: 'KI', sessions: '{"id":"bbb","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":10,"note":"läuft"}' });
+    const s = settings();
+    mkdirSync(s.stateDir, { recursive: true });
+    const pidFile = join(s.stateDir, `${claudeProjectKey(board)}-t1.json`);
+    writeFileSync(pidFile, JSON.stringify({ pid: 4242, ticket: 't1', sessionId: 'bbb', kandownDir, started: '' }));
+
+    const liveCalls: FakeCall[] = [];
+    const live = new KiRunner(kandownDir, 'auto', s, fakeDeps(() => 0, liveCalls, new Set([4242])));
+    expect(await live.step()).toBe('idle');
+    expect(liveCalls).toHaveLength(0);
+
+    const notesSeen: string[] = [];
+    const calls: FakeCall[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', s, fakeDeps(() => {
+      notesSeen.push(parseSessions(readFm('t1').sessions)[0].note ?? '');
+      return 0;
+    }, calls));
+    await runner.step();
+    expect(calls[0].args).toContain('bbb');
+    expect(existsSync(pidFile)).toBe(false);
+    // "abgebrochen" was written before the resumed run set "läuft" again.
+    expect(notesSeen).toEqual([NOTES.running]);
+  });
+
+  it('crash recovery writes "abgebrochen" into the ticket', async () => {
+    writeTask('t1', { status: 'Review', rank: 'b1', assignee: 'KI', sessions: '{"id":"bbb","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":10,"note":"läuft"}' });
+    const s = settings();
+    mkdirSync(s.stateDir, { recursive: true });
+    writeFileSync(join(s.stateDir, `${claudeProjectKey(board)}-t1.json`), JSON.stringify({ pid: 4242, ticket: 't1', sessionId: 'bbb', kandownDir, started: '' }));
+    const runner = new KiRunner(kandownDir, 'auto', s, fakeDeps(() => 0, []));
+    await runner.recoverAborted();
+    expect(parseSessions(readFm('t1').sessions)[0].note).toBe(NOTES.aborted);
+  });
+
+  it('own limit of the ticket: below it the run starts (Q.20 A, Q.22)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', token_limit: '5000', sessions: '{"id":"ccc","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":4999,"note":"x"}' });
+    const calls: FakeCall[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps(() => 0, calls));
+    expect(await runner.step()).toBe('noMove');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('general limit is 50.000 (Q.20): 49.999 starts, 50.000 does not', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', sessions: '{"id":"ccc","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":50000,"note":"x"}' });
+    const s = loadKiSettings(kandownDir, root);
+    expect(s.defaultOutputLimit).toBe(50000);
+    const calls: FakeCall[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', settings({ defaultOutputLimit: s.defaultOutputLimit }), fakeDeps(() => 0, calls));
+    expect(await runner.step()).toBe('limit');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('during the run: at twice the limit the run is ended, Todo, Human, note (Q.22 B)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', token_limit: '1000', sessions: '{"id":"ddd","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":500,"note":"x"}' });
+    stops.length = 0;
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
+      emit({ type: 'assistant', message: { id: 'a1', usage: { output_tokens: 900 } } });
+      emit({ type: 'assistant', message: { id: 'a1', usage: { output_tokens: 900 } } });
+      expect(stops).toHaveLength(0);
+      emit({ type: 'assistant', message: { id: 'a2', usage: { output_tokens: 600 } } });
+      return 143;
+    }, []));
+    expect(await runner.step()).toBe('limit');
+    expect(stops).toHaveLength(1);
+    const fm = readFm('t1');
+    expect(fm.status).toBe('Todo');
+    expect(fm.assignee).toBe('Human');
+    expect(parseSessions(fm.sessions)[0].note).toBe(NOTES.limit);
+  });
+
+  it('during the run: an answer reported twice counts once', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', token_limit: '1000', sessions: '{"id":"ddd","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":500,"note":"x"}' });
+    stops.length = 0;
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
+      emit({ type: 'assistant', message: { id: 'a1', usage: { output_tokens: 900 } } });
+      emit({ type: 'assistant', message: { id: 'a1', usage: { output_tokens: 900 } } });
+      emit({ type: 'assistant', message: { id: 'a2', usage: { output_tokens: 300 } } });
+      return 0;
+    }, []));
+    expect(await runner.step()).toBe('noMove');
+    expect(stops).toHaveLength(0);
+  });
+
+  it('Backlog with checkbox: reads in the shared folder on the main branch, changes there are dropped (Q.19 A)', async () => {
+    writeConfig({ ...DEFAULT_META, Backlog: { role: 'backlog', instructions: 'Prüfen.', aiWorks: true } });
+    writeTask('t2', { status: 'Backlog', rank: 'b1' });
+    writeTask('t3', { status: 'Backlog', rank: 'b2' });
+    const calls: FakeCall[] = [];
+    const foundBefore: boolean[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((call) => {
+      foundBefore.push(existsSync(join(call.cwd, 'kritzel.txt')));
+      writeFileSync(join(call.cwd, 'kritzel.txt'), 'x');
+      return 0;
+    }, calls));
+    expect(await runner.step()).toBe('noMove');
+    const readDir = join(root, 'ki', 'beatcut-main');
+    expect(calls[0].cwd).toBe(readDir);
+    expect(calls[0].args[1]).toContain('Lese-Ordner');
+    expect(git(['rev-parse', '--abbrev-ref', 'HEAD'], readDir).stdout.trim()).toBe('HEAD');
+    expect(existsSync(join(root, 'ki', 'beatcut-t2'))).toBe(false);
+    // Backlog: Human, stays in Backlog (no move to Todo outside In Progress).
+    expect(readFm('t2').status).toBe('Backlog');
+    expect(readFm('t2').assignee).toBe('Human');
+    expect(await runner.step()).toBe('noMove');
+    expect(calls[1].cwd).toBe(readDir);
+    expect(foundBefore).toEqual([false, false]);
+    // t2 is Human now, t3 was the second; a third look finds nothing.
+    expect(await runner.step()).toBe('idle');
+  });
+
+  it('token limit exceeded before a start → Todo, Human, note; no run (Q.5 A)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', token_limit: '2500', sessions: '{"id":"ccc","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":3000,"note":"beendet: Rückfragen → Todo"}' });
+    const calls: FakeCall[] = [];
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps(() => 0, calls));
+    expect(await runner.step()).toBe('limit');
+    expect(calls).toHaveLength(0);
+    const fm = readFm('t1');
+    expect(fm.status).toBe('Todo');
+    expect(fm.assignee).toBe('Human');
+    expect(parseSessions(fm.sessions)[0].note).toBe(NOTES.limit);
+  });
+
+  it('Done → folder and merged branch removed; Backlog → folder removed, branch kept (Q.9 A)', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    writeTask('t2', { status: 'In Progress', rank: 'b2' });
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps(() => 0, []));
+    await runner.step();
+    await runner.step();
+    expect(existsSync(join(root, 'ki', 'beatcut-t1'))).toBe(true);
+    expect(existsSync(join(root, 'ki', 'beatcut-t2'))).toBe(true);
+    moveTaskToColumnDetailed(kandownDir, 't1', 'Done');
+    moveTaskToColumnDetailed(kandownDir, 't2', 'Backlog');
+    await runner.step();
+    expect(existsSync(join(root, 'ki', 'beatcut-t1'))).toBe(false);
+    expect(existsSync(join(root, 'ki', 'beatcut-t2'))).toBe(false);
+    expect(git(['branch', '--list', 't1'], board).stdout.trim()).toBe('');
+    expect(git(['branch', '--list', 't2'], board).stdout.trim()).toBe('t2');
+  });
+
+  it('ticket of two repos: two folders, the second as --add-dir (Q.16 A)', async () => {
+    const fork = join(root, 'fork');
+    mkdirSync(fork);
+    git(['init', '-q', '-b', 'beatcut'], fork);
+    git(['commit', '-q', '--allow-empty', '-m', 'start'], fork);
+    writeTask('t1', { status: 'In Progress', rank: 'b1', element: '[Kandown, Player]' });
+    const calls: FakeCall[] = [];
+    const s = settings({ repos: [
+      { key: 'beatcut', path: board, mainBranch: 'main', elements: '*' },
+      { key: 'kandown', path: fork, mainBranch: 'beatcut', elements: ['Kandown'] },
+    ] });
+    const runner = new KiRunner(kandownDir, 'auto', s, fakeDeps(() => 0, calls));
+    await runner.step();
+    expect(calls[0].cwd).toBe(join(root, 'ki', 'beatcut-t1'));
+    expect(calls[0].args.slice(-2)).toEqual(['--add-dir', join(root, 'ki', 'kandown-t1')]);
+    expect(git(['rev-parse', '--abbrev-ref', 'HEAD'], join(root, 'ki', 'kandown-t1')).stdout.trim()).toBe('t1');
+  });
+});
+
+describe('pieces', () => {
+  it('repo by element (Q.16 A)', () => {
+    const repos = [
+      { key: 'beatcut', path: '/a', mainBranch: 'main', elements: '*' as const },
+      { key: 'kandown', path: '/b', mainBranch: 'beatcut', elements: ['Kandown'] },
+    ];
+    expect(reposForElements(repos, ['Kandown']).map(r => r.key)).toEqual(['kandown']);
+    expect(reposForElements(repos, ['Player']).map(r => r.key)).toEqual(['beatcut']);
+    expect(reposForElements(repos, ['kandown', 'Player']).map(r => r.key)).toEqual(['beatcut', 'kandown']);
+    expect(reposForElements(repos, []).map(r => r.key)).toEqual(['beatcut']);
+  });
+
+  it('ki.json with ~ paths', () => {
+    writeFileSync(join(kandownDir, 'ki.json'), JSON.stringify({
+      worktreeRoot: '~/Entwicklung/ki',
+      repos: [{ key: 'beatcut', path: '.', mainBranch: 'main', elements: '*' }, { key: 'kandown', path: '~/Entwicklung/kandown', mainBranch: 'beatcut', elements: ['Kandown'] }],
+    }));
+    const s = loadKiSettings(kandownDir, '/home/x');
+    expect(s.worktreeRoot).toBe('/home/x/Entwicklung/ki');
+    expect(s.stateDir).toBe('/home/x/Entwicklung/ki/.laeufe');
+    expect(s.repos[0].path).toBe(board);
+    expect(s.repos[1].path).toBe('/home/x/Entwicklung/kandown');
+    expect(s.defaultOutputLimit).toBe(50000);
+  });
+
+  it('reset time of the usage limit', () => {
+    const now = new Date('2026-12-18T10:00:00');
+    expect(parseLimitReset('Claude AI usage limit reached|1797600000', now)?.getTime()).toBe(1797600000 * 1000);
+    expect(parseLimitReset("5-hour limit reached ∙ resets 3pm", now)?.getHours()).toBe(15);
+    expect(parseLimitReset('limit reached, resets at 9:30', now)?.getDate()).toBe(19);
+    expect(parseLimitReset('nothing', now)).toBeNull();
+  });
+
+  it('checkbox survives the config normalisation (Q.13 A)', () => {
+    const c = normalizeKandownConfig({ board: { columns: COLUMNS, columnMeta: { 'In Progress': { role: 'active', aiWorks: true }, Todo: { role: 'ready', aiWorks: 'yes' } } } });
+    expect(c.board.columnMeta['In Progress'].aiWorks).toBe(true);
+    expect(c.board.columnMeta.Todo.aiWorks).toBeUndefined();
+  });
+
+  it('prompt names the rebase conflict', () => {
+    const p = buildPrompt({ id: 't3', column: 'In Progress', resume: false, folders: [{ key: 'beatcut', path: '/k/beatcut-t3', mainBranch: 'main', conflict: true }] });
+    expect(p).toContain('Konflikte');
+    expect(p).toContain('/k/beatcut-t3 (Zweig t3, Hauptzweig main)');
+  });
+});
