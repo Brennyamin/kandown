@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.59";
+    KANDOWN_VERSION = "0.59.61";
   }
 });
 
@@ -15213,8 +15213,12 @@ var NOTES = {
   review: "beendet: fertig \u2192 Review",
   limit: "own-token-limit-for-this-ticket-exceeded",
   noMove: "beendet: ohne Spaltenwechsel",
-  vmCrashed: "pausiert: VM abgest\xFCrzt"
+  vmCrashed: "pausiert: VM abgest\xFCrzt",
+  vmInUse: "pausiert: VM in Benutzung"
 };
+function modeMismatchNote(expected, actual) {
+  return `abgebrochen: Modus \u201E${expected}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C)`;
+}
 function vmBusyNote(holder) {
   return `pausiert: VM belegt (${holder})`;
 }
@@ -15232,9 +15236,11 @@ var STATES = {
   paused: { assignee: null, toReady: "never", again: "afterWait", colour: "yellow" },
   aborted: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
   vmBusy: { assignee: null, toReady: "never", again: "afterVmFree", colour: "yellow" },
-  vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" }
+  vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
+  vmInUse: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" }
 };
 function endState(end, statusBefore, statusAfter, roleOf, now) {
+  if (end.modeMismatch) return { kind: "error", note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
   if (end.limitStop) return { kind: "limit", note: NOTES.limit };
   if (end.vm?.kind === "crashed") return { kind: "vmCrashed", note: NOTES.vmCrashed };
   const failed = end.resultError || end.code !== 0;
@@ -15245,6 +15251,7 @@ function endState(end, statusBefore, statusAfter, roleOf, now) {
   }
   const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
   if (end.vm?.kind === "busy" && sameColumn) return { kind: "vmBusy", note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
+  if (end.vm?.kind === "inUse" && sameColumn) return { kind: "vmInUse", note: NOTES.vmInUse };
   if (failed) return { kind: "aborted", note: NOTES.aborted };
   if (sameColumn) return { kind: "noMove", note: NOTES.noMove };
   const role = roleOf(statusAfter);
@@ -15349,6 +15356,22 @@ var Board = class {
     });
   }
   /**
+   * t107 Q.34: appends a line to the ticket's report, with the date as a prefix.
+   * Used when the AI stopped without moving the ticket, so the user sees why.
+   */
+  async appendReport(id, line) {
+    const stamp = this.deps.now().toISOString().slice(0, 10);
+    await this.changeTask(id, (fm) => {
+      const previous = typeof fm.report === "string" ? fm.report : "";
+      const entry = `**${stamp}**
+
+${line}`;
+      fm.report = previous.trim() ? `${previous}
+
+${entry}` : entry;
+    });
+  }
+  /**
    * Writes a state of the table (states.ts): the session row with the note,
    * the assignee and, in the script's own cases, the move to Todo.
    * `row` null = no session row (the ticket has none yet): only the assignee.
@@ -15450,7 +15473,9 @@ function loadKiSettings(kandownDir, home = homedir13()) {
     ...asString2(raw.gitEmail) ? { gitEmail: asString2(raw.gitEmail) } : {},
     sources,
     ...unknownSources.length ? { unknownSources } : {},
-    ...vm ? { vm } : {}
+    ...vm ? { vm } : {},
+    model: asString2(raw.modell) ?? asString2(raw.model) ?? "claude-opus-5-5",
+    effort: asString2(raw.aufwand) ?? asString2(raw.effort) ?? "high"
   };
 }
 function reposForElements(repos, elements) {
@@ -15729,6 +15754,7 @@ var RunRegistry = class {
   }
 };
 function startRun(request, events, deps) {
+  const expectedMode = PERMISSION_MODE[request.mode];
   const args = [
     "-p",
     request.prompt,
@@ -15736,7 +15762,9 @@ function startRun(request, events, deps) {
     "stream-json",
     "--verbose",
     "--permission-mode",
-    PERMISSION_MODE[request.mode],
+    expectedMode,
+    "--model",
+    request.model,
     "--mcp-config",
     request.mcpConfig,
     ...request.resume ? ["--resume", request.sessionId] : ["--session-id", request.sessionId],
@@ -15751,7 +15779,9 @@ function startRun(request, events, deps) {
   const pending = [];
   const runOutput = /* @__PURE__ */ new Map();
   let limitStop = false;
+  let modeMismatch = null;
   let handle = null;
+  let lastAssistantText = "";
   const onLine = (line) => {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{")) return;
@@ -15761,8 +15791,14 @@ function startRun(request, events, deps) {
     } catch {
       return;
     }
-    if (event.type === "system" && event.subtype === "init" && typeof event.session_id === "string") {
-      currentSession = event.session_id;
+    if (event.type === "system" && event.subtype === "init") {
+      if (typeof event.session_id === "string") currentSession = event.session_id;
+      const actual = typeof event.permissionMode === "string" ? event.permissionMode : typeof event.permission_mode === "string" ? event.permission_mode : null;
+      if (actual && actual !== expectedMode && !modeMismatch) {
+        modeMismatch = { expected: expectedMode, actual };
+        deps.log(`${request.ticket}: Modus \u201E${expectedMode}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C), Lauf wird beendet`);
+        handle?.stop();
+      }
     } else if (event.type === "system" && event.subtype === "api_retry") {
       const limit = event.usage_limit;
       if (limit && typeof limit.resets_at === "number") {
@@ -15777,6 +15813,18 @@ function startRun(request, events, deps) {
       }
       const message = event.message;
       const usage = message?.usage;
+      if (Array.isArray(message?.content)) {
+        for (const block of message.content) {
+          if (block && typeof block === "object") {
+            const b = block;
+            if (b.type === "tool_use" && typeof b.name === "string") {
+              deps.log(`${request.ticket} \u2192 ${b.name}`);
+            } else if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
+              lastAssistantText = b.text.trim();
+            }
+          }
+        }
+      }
       if (message && typeof message.id === "string" && typeof usage?.output_tokens === "number") {
         runOutput.set(message.id, usage.output_tokens);
         const total = request.usedBefore + [...runOutput.values()].reduce((a, b) => a + b, 0);
@@ -15791,7 +15839,7 @@ function startRun(request, events, deps) {
       resultText = typeof event.result === "string" ? event.result : "";
     }
   };
-  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: "1" };
+  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: "1", CLAUDE_CODE_EFFORT: request.effort };
   handle = deps.spawnClaude(args, cwd, env, onLine);
   if (limitStop) handle.stop();
   const started = handle;
@@ -15800,7 +15848,10 @@ function startRun(request, events, deps) {
     await Promise.all(pending);
     const failed = resultError || code !== 0;
     const usageLimit = failed && isLimitText(resultText) ? { until: parseLimitReset(resultText, deps.now()) } : null;
-    return { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    const result = { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    if (modeMismatch) result.modeMismatch = modeMismatch;
+    if (lastAssistantText) result.lastAssistantText = lastAssistantText;
+    return result;
   })();
   return { handle: started, end };
 }
@@ -15880,6 +15931,10 @@ var VmFiles = class {
   get toolsPath() {
     return join40(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`);
   }
+  /** t107 Q.39: a marker file the broker writes when it started the VM; without it the VM is treated as externally used. */
+  get startedByScriptPath() {
+    return join40(this.stateDir, `vm-${this.vm.name}-gestartet-von-skript.json`);
+  }
   reportPath(project, ticket) {
     return join40(this.stateDir, `vm-meldung-${project}-${ticket}.json`);
   }
@@ -15903,6 +15958,16 @@ var VmFiles = class {
   }
   free() {
     rmSync3(this.lockPath, { force: true });
+  }
+  markStartedByScript() {
+    mkdirSync17(this.stateDir, { recursive: true });
+    writeJson2(this.startedByScriptPath, { since: (/* @__PURE__ */ new Date()).toISOString() });
+  }
+  forgetStartedByScript() {
+    rmSync3(this.startedByScriptPath, { force: true });
+  }
+  startedByScript() {
+    return existsSync32(this.startedByScriptPath);
   }
 };
 var VmResource = class {
@@ -15945,7 +16010,7 @@ var VmResource = class {
     const working = folders.filter((f) => !f.readOnly);
     const shown = (working.length ? working : folders).map((f) => vmFolder(f.path));
     return [
-      `VM (Werkzeuge des Servers \u201E${this.vm.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`
+      `VM (Werkzeuge des Servers \u201E${this.vm.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C, \u201EVM in Benutzung\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`
     ];
   }
   /** At the end of a run: what the VM block noted for it; frees the VM if the run had it. */
@@ -15953,7 +16018,7 @@ var VmResource = class {
     const reportPath = this.files.reportPath(this.project, ticket);
     const report = readJson(reportPath);
     rmSync3(reportPath, { force: true });
-    let end = report && (report.kind === "busy" || report.kind === "crashed") ? report : null;
+    let end = report && (report.kind === "busy" || report.kind === "crashed" || report.kind === "inUse") ? report : null;
     if (this.crashed.delete(ticket)) end = { kind: "crashed" };
     const lock = this.owner();
     if (lock && lock.ticket === ticket && lock.project === this.project) {
@@ -15961,8 +16026,9 @@ var VmResource = class {
       this.idleSince = this.deps.now().getTime();
       this.deps.log(`VM ${this.vm.name} wieder frei (Lauf von ${ticket} beendet)`);
     }
-    if (end?.kind === "crashed") {
+    if (end?.kind === "crashed" && this.files.startedByScript()) {
       this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
       this.idleSince = null;
     }
     return end;
@@ -15996,6 +16062,11 @@ var VmResource = class {
     }
     if (!this.deps.isVmRunning(this.vm.name)) {
       this.idleSince = null;
+      this.files.forgetStartedByScript();
+      return;
+    }
+    if (!this.files.startedByScript()) {
+      this.idleSince = null;
       return;
     }
     if (this.idleSince === null) {
@@ -16005,6 +16076,7 @@ var VmResource = class {
     if (now - this.idleSince >= this.vm.idleMinutes * 6e4) {
       this.deps.log(`VM ${this.vm.name} seit ${this.vm.idleMinutes} Minuten ohne Lauf, wird heruntergefahren`);
       this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
       this.idleSince = null;
     }
   }
@@ -16098,6 +16170,7 @@ var VmBroker = class {
         const dirs = [`projekt:${this.input.projectRoot}`, `ki:${this.input.worktreeRoot}`, ...this.vm.dirs];
         this.deps.log(`${this.input.ticket}: VM ${this.vm.name} wird gestartet`);
         this.deps.startVm(this.vm.name, dirs);
+        this.files.markStartedByScript();
       }
       const until = this.deps.now().getTime() + (this.input.startWaitSeconds ?? 180) * 1e3;
       while (!client && this.deps.now().getTime() < until) {
@@ -16157,6 +16230,10 @@ var VmBroker = class {
     }
   }
   async call(params) {
+    if (this.deps.isVmRunning(this.vm.name) && !this.files.startedByScript() && !this.files.lock()) {
+      this.report({ kind: "inUse" });
+      return textResult("VM in Benutzung (von Hand oder einem anderen Skript gestartet). Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM wieder frei ist.");
+    }
     const holder = this.take();
     if (holder) {
       this.report({ kind: "busy", holder });
@@ -16314,7 +16391,9 @@ var KiRunner = class {
       fallbackCwd: this.settings.worktreeRoot,
       mcpConfig,
       usedBefore,
-      stopAt
+      stopAt,
+      model: this.settings.model,
+      effort: this.settings.effort
     }, {
       onUsagePause: (current, until) => {
         this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
@@ -16339,6 +16418,9 @@ var KiRunner = class {
         const previous = parseSessions(this.board.readTask(task.id)?.sessions).find((r) => r.id === end.sessionId) ?? startRow;
         if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
+        if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
+          await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+        }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
         this.deps.log(`${task.id}: ${outcome.note}`);
