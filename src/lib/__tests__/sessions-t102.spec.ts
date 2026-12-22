@@ -213,6 +213,15 @@ describe('t102 Sessions table (Q.11 B)', () => {
     expect(el.querySelector(`[data-session="${A.id}"]`)!.hasAttribute('data-session-paused')).toBe(false);
   });
 
+  it('a resumed session has one row per run (t107 Q.38 B); only the latest row can be paused', () => {
+    const runs = [{ ...B, output: 5986 }, { ...B, run: '2026-12-18T10:00:00.000Z', output: 2172, note: 'läuft' }];
+    const el = render(runs.reduce((value, r) => upsertSession(value, r), ''));
+    const rows = [...el.querySelectorAll(`[data-session="${B.id}"]`)];
+    expect(rows.map(r => r.querySelectorAll('td')[6]!.textContent)).toEqual(['6k', '2.2k']);
+    expect(rows.some(r => r.hasAttribute('data-session-paused'))).toBe(false);
+    expect(el.querySelectorAll('[data-sessions-total] td')[6]!.textContent).toBe('8.2k');
+  });
+
   it('shows nothing when the task has no sessions', () => {
     expect(render('').innerHTML).toBe('');
     expect(render(undefined).innerHTML).toBe('');

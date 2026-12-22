@@ -11,9 +11,11 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { normalizeKandownConfig } from '../../../lib/config';
-import { parseSessions } from '../../../lib/sessions';
+import { runShare, usedEur } from '../../../lib/ki-limit';
+import { parseSessions, sumSessions } from '../../../lib/sessions';
 import { parseTaskFile } from '../../../lib/parser';
 import { moveTaskToColumnDetailed } from '../board-reader';
+import { describeTool, formatDuration, StatusLine } from '../ki/activity';
 import { KiRunner } from '../ki/control';
 import { NOTES } from '../ki/states';
 import { buildPrompt, parseLimitReset } from '../ki/run';
@@ -224,8 +226,10 @@ describe('a run of the script', () => {
     expect(calls[0].args.join(' ')).toContain('--permission-mode acceptEdits');
     expect(calls[0].args[1]).toContain('Weiter mit Ticket t1');
     const rows = parseSessions(readFm('t1').sessions);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ id: 'aaa', output: 900, note: NOTES.questions });
+    expect(rows).toHaveLength(2);
+    // Q.38 B: the row of the run before stays, the two add up to the session's 900.
+    expect(rows[0]).toMatchObject({ id: 'aaa', output: 100, note: 'beendet: Rückfragen → Todo' });
+    expect(rows[1]).toMatchObject({ id: 'aaa', output: 800, note: NOTES.questions });
     expect(readFm('t1').assignee).toBe('Human');
   });
 
@@ -290,14 +294,14 @@ describe('a run of the script', () => {
     const notesSeen: string[] = [];
     const calls: FakeCall[] = [];
     const runner = new KiRunner(kandownDir, 'auto', s, fakeDeps(() => {
-      notesSeen.push(parseSessions(readFm('t1').sessions)[0].note ?? '');
+      notesSeen.push(...parseSessions(readFm('t1').sessions).map(r => r.note ?? ''));
       return 0;
     }, calls));
     await runner.step();
     expect(calls[0].args).toContain('bbb');
     expect(existsSync(pidFile)).toBe(false);
-    // "abgebrochen" was written before the resumed run set "läuft" again.
-    expect(notesSeen).toEqual([NOTES.running]);
+    // The crashed run keeps "abgebrochen", the resumed run has its own row "läuft" (Q.38 B).
+    expect(notesSeen).toEqual([NOTES.aborted, NOTES.running]);
   });
 
   it('crash recovery writes "abgebrochen" into the ticket', async () => {
@@ -425,6 +429,117 @@ describe('a run of the script', () => {
     const runner = new KiRunner(kandownDir, 'auto', settings(), deps);
     await runner.step();
     expect(logs.some(l => l.includes('t1 → get_task'))).toBe(true);
+  });
+});
+
+describe('a row per run (Q.38 B)', () => {
+  const row = (output: number, extra = '') => `{"id":"aaa","last":"2026-12-17T10:00:00Z","kb":5,"input":4,"cacheWrite":5,"cacheRead":100,"output":${output}${extra}}`;
+  const moved: Behaviour = () => { moveTaskToColumnDetailed(kandownDir, 't1', 'Review'); return 0; };
+
+  it('a resumed session gets a second row with only the share of the new run', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', eur_limit: '50', sessions: row(5986, ',"eur":0.1,"note":"beendet: fertig → Review"') });
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((call, emit) => {
+      writeLog(call, 'aaa', 8158);
+      return moved(call, emit);
+    }, []));
+    expect(await runner.step()).toBe('review');
+    const rows = parseSessions(readFm('t1').sessions);
+    expect(rows.map(r => r.output)).toEqual([5986, 2172]);
+    expect(rows.map(r => r.cacheRead)).toEqual([100, 200]);
+    expect(rows[0].note).toBe('beendet: fertig → Review');
+    expect(rows[1].run).toBe(new Date('2026-12-18T10:00:00').toISOString());
+  });
+
+  it('Claude Code goes on under another id: old rows follow it, nothing counts twice', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', eur_limit: '50', sessions: row(5986) });
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((call, emit) => {
+      emit({ type: 'system', subtype: 'init', session_id: 'neu' });
+      writeLog(call, 'neu', 8158);
+      return moved(call, emit);
+    }, []));
+    await runner.step();
+    const rows = parseSessions(readFm('t1').sessions);
+    expect(rows.map(r => [r.id, r.output])).toEqual([['neu', 5986], ['neu', 2172]]);
+  });
+
+  it('a crashed run keeps its own row; the resumed run gets a new one', async () => {
+    const started = '2026-12-18T07:00:00.000Z';
+    writeTask('t1', { status: 'Review', rank: 'b1', assignee: 'KI', sessions: `${row(10)}\n${row(0, `,"run":"${started}","note":"läuft"`)}` });
+    const s = settings();
+    mkdirSync(s.stateDir, { recursive: true });
+    writeFileSync(join(s.stateDir, `${claudeProjectKey(board)}-t1.json`), JSON.stringify({ pid: 4242, ticket: 't1', sessionId: 'aaa', kandownDir, started }));
+    writeLog({ args: [], cwd: board, env: {} }, 'aaa', 25);
+    await new KiRunner(kandownDir, 'auto', s, fakeDeps(() => 0, [])).recoverAborted();
+    const rows = parseSessions(readFm('t1').sessions);
+    expect(rows.map(r => [r.output, r.note])).toEqual([[10, undefined], [15, NOTES.aborted]]);
+  });
+
+  it('shares add up to the whole session, also when an old row has no amounts', () => {
+    const base = { id: 'a', last: '', input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+    const whole = { ...base, output: 100, usd: 3, eur: 2.7 };
+    const first = { ...base, output: 40, usd: 1, eur: 0.9 };
+    const second = runShare(whole, [first], 0.9);
+    expect(second).toMatchObject({ output: 60, usd: 2, eur: 1.8 });
+    expect(usedEur([first, second], 0.9)).toBeCloseTo(2.7);
+    const old = { ...base, output: 40_000, model: 'claude-opus-5-5' };
+    expect(usedEur([old, runShare(whole, [old], 0.9)], 0.9)).toBeCloseTo(2.7);
+    expect(runShare(first, [whole], 0.9)).toMatchObject({ output: 0, usd: 0, eur: 0 });
+  });
+
+  it('the history of a session counts once in the sum row', () => {
+    expect(sumSessions(parseSessions(`${row(1)}\n${row(2, ',"run":"x"').replace('"kb":5', '"kb":9')}`)).kb).toBe(9);
+  });
+});
+
+describe('status line (Q.37 C)', () => {
+  it('names ticket, duration, output tokens of this run and the last tool', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1', eur_limit: '50', sessions: '{"id":"aaa","last":"","input":0,"cacheWrite":0,"cacheRead":0,"output":5986}' });
+    let finish = (_code: number) => {};
+    let emitLate = (_line: Record<string, unknown>) => {};
+    const deps = fakeDeps(() => 0, []);
+    let now = new Date('2026-12-18T10:00:00');
+    deps.now = () => now;
+    deps.spawnClaude = (args, cwd, env, onLine) => {
+      writeLog({ args, cwd, env }, 'aaa', 8158);
+      emitLate = line => onLine(JSON.stringify(line));
+      return { pid: 7, stop: () => {}, done: new Promise(ok => { finish = ok; }) };
+    };
+    const runner = new KiRunner(kandownDir, 'auto', settings(), deps);
+    const step = runner.step();
+    while (!runner.runs().length) await new Promise(ok => setTimeout(ok, 5));
+    emitLate({ type: 'assistant', message: { id: 'm', content: [{ type: 'tool_use', name: 'mcp__kandown__add_report', input: { id: 't1', report: 'x' } }] } });
+    now = new Date('2026-12-18T10:00:48');
+    expect(runner.statusLines()).toEqual(['⏳ t1 läuft seit 0:48, 2.172 Output-Tokens, zuletzt: add_report']);
+    finish(0);
+    await step;
+    expect(runner.statusLines()).toEqual([]);
+  });
+
+  it('tool lines name the target', () => {
+    expect(describeTool('mcp__kandown__move_task', { id: 't99', status: 'Review' })).toBe('move_task Review');
+    expect(describeTool('mcp__beatcut-vm__Bash', { command: 'ls', description: 'Liste' })).toBe('beatcut-vm: Bash Liste');
+    expect(describeTool('Read', { file_path: '/a/b/c.ts' })).toBe('Read c.ts');
+    expect(describeTool('Bash', undefined)).toBe('Bash');
+  });
+
+  it('formats the duration', () => {
+    expect([48_000, 725_000, 3_725_000].map(formatDuration)).toEqual(['0:48', '12:05', '1:02:05']);
+  });
+
+  it('other output clears the lines and draws them again; without a terminal nothing is drawn', () => {
+    const run = (isTTY: boolean) => {
+      let text = '';
+      const out = { isTTY, columns: 20, write: (t: string) => { text += t; } };
+      const line = new StatusLine(out);
+      line.update(['eins', 'x'.repeat(30)]);
+      line.print(() => out.write('Meldung\n'));
+      line.update([]);
+      return text;
+    };
+    const lines = `eins\n${'x'.repeat(17)}…`;
+    const clear = '\r\x1b[2K\x1b[1A\x1b[2K';
+    expect(run(true)).toBe(`${lines}${clear}Meldung\n${lines}${clear}`);
+    expect(run(false)).toBe('Meldung\n');
   });
 });
 

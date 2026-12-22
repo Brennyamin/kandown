@@ -1,7 +1,7 @@
 /**
  * @file Sessions of the open task (t102, t107)
- * @description The section between attachments and report: one row per KI
- * session (oldest first), all twelve columns side by side (t102 Q.11 B), and
+ * @description The section between attachments and report: one row per run
+ * of a KI session (oldest first, t107 Q.38 B), all twelve columns side by side (t102 Q.11 B), and
  * a sum row. When the task window is too narrow, the table scrolls sideways.
  * A session paused by the usage limit is tinted like in the t107 example
  * (t107-sessions-pausiert.png). Read-only: the KI script writes the records
@@ -79,11 +79,12 @@ export function SessionsSection({ value, limit, eurPerUsd }: SessionsSectionProp
             </tr>
           </thead>
           <tbody>
-            {sessions.map(s => {
-              const paused = (s.note ?? '').startsWith('pausiert');
+            {sessions.map((s, i) => {
+              // 📖 Only the latest run can still be paused; earlier rows keep the note of their end.
+              const paused = i === sessions.length - 1 && (s.note ?? '').startsWith('pausiert');
               return (
                 <tr
-                  key={s.id}
+                  key={`${s.id} ${s.run ?? ''}`}
                   data-session={s.id}
                   data-session-paused={paused || undefined}
                   className={`border-b border-border ${paused ? 'bg-amber-500/10' : ''}`}

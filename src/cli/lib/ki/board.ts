@@ -7,13 +7,13 @@
  * (questions, report, checks, attachments, the AI's own moves) the AI writes
  * itself during the run, through the board's MCP tools (t107 Q.27 note).
  *
- * @exports Board
+ * @exports RunKey, Board
  */
 
 import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.js';
 import { taskElements } from '../../../lib/elements.js';
-import { parseEffort, parseEurLimit } from '../../../lib/ki-limit.js';
-import { parseSessions, upsertSession, type SessionRecord } from '../../../lib/sessions.js';
+import { parseEffort, parseEurLimit, runShare } from '../../../lib/ki-limit.js';
+import { isSameRun, parseSessions, serializeSessions, upsertSession, type SessionRecord } from '../../../lib/sessions.js';
 import { serializeTaskFile } from '../../../lib/serializer.js';
 import { stampUpdated } from '../../../lib/task-meta.js';
 import type { KandownConfig, TaskFrontmatter } from '../../../lib/types.js';
@@ -24,6 +24,9 @@ import { loadConfig } from '../config.js';
 import { readSessionRecord } from './session-log.js';
 import { STATES, NOTES, type Outcome } from './states.js';
 import { ASSIGNEE_HUMAN, ASSIGNEE_KI, ASSIGNEE_MONEY, type KiDeps, type KiTask } from './types.js';
+
+/** One run of a session: its row in the ticket (t107 Q.38 B). */
+export type RunKey = Pick<SessionRecord, 'id' | 'run'>;
 
 export class Board {
   constructor(
@@ -93,41 +96,45 @@ export class Board {
     });
   }
 
-  /** The session row with fresh numbers from the log, or the old row (or an empty one) when there is no log. */
-  sessionRecord(sessionId: string, note: string, previous?: SessionRecord): SessionRecord {
+  /**
+   * The row of a run with fresh numbers: the session's log minus the rows of its
+   * earlier runs (Q.38 B). Without a log the old row, or an empty one.
+   */
+  sessionRecord(ticket: string, key: RunKey, note: string): SessionRecord {
+    const rows = parseSessions(this.readTask(ticket)?.sessions);
     const eurPerUsd = this.config().agent?.eurPerUsd;
-    const fromLog = readSessionRecord(this.claudeProjectsDir, sessionId, { eurPerUsd, source: 'claude-code', note });
-    if (fromLog) return fromLog;
-    return {
-      ...(previous ?? this.emptyRow(sessionId)),
-      note,
-    };
+    const whole = readSessionRecord(this.claudeProjectsDir, key.id, { eurPerUsd, source: 'claude-code', note });
+    if (!whole) return { ...(rows.find(r => isSameRun(r, key)) ?? this.emptyRow(key)), note };
+    const share = runShare(whole, rows.filter(r => r.id === key.id && !isSameRun(r, key)), eurPerUsd);
+    if (!key.run) return share;
+    // 📖 A run that ended before its first answer: its start, not the last answer of the run before.
+    return { ...share, run: key.run, last: share.last > key.run ? share.last : key.run };
   }
 
-  emptyRow(sessionId: string): SessionRecord {
-    return { id: sessionId, last: this.deps.now().toISOString(), input: 0, cacheWrite: 0, cacheRead: 0, output: 0, source: 'claude-code' };
+  emptyRow(key: RunKey): SessionRecord {
+    return { ...key, last: this.deps.now().toISOString(), input: 0, cacheWrite: 0, cacheRead: 0, output: 0, source: 'claude-code' };
   }
 
-  /** State "läuft": assignee KI, the row of the session with the note. Returns the row. */
-  async markRunning(task: KiTask, sessionId: string): Promise<SessionRecord> {
-    const sessions = parseSessions(task.sessions);
-    const latest = sessions[sessions.length - 1];
-    const row: SessionRecord = latest?.id === sessionId
-      ? { ...latest, note: NOTES.running }
-      : { ...this.emptyRow(sessionId), note: NOTES.running };
-    await this.writeSession(task.id, row, ASSIGNEE_KI);
-    return row;
+  /** State "läuft": assignee KI, a new row for this run with the note. */
+  async markRunning(id: string, key: RunKey): Promise<void> {
+    await this.writeSession(id, { ...this.emptyRow(key), note: NOTES.running }, ASSIGNEE_KI);
   }
 
-  /** Only the note of a session row changes (usage-limit pause during a run); numbers from the log. */
-  async noteSession(id: string, sessionId: string, note: string, previous: SessionRecord): Promise<void> {
-    await this.writeSession(id, this.sessionRecord(sessionId, note, previous));
+  /** Only the note of a run's row changes (usage-limit pause during a run); numbers from the log. */
+  async noteSession(id: string, key: RunKey, note: string): Promise<void> {
+    await this.writeSession(id, this.sessionRecord(id, key, note));
   }
 
-  /** Claude Code chose its own session id: the row under the planned id goes away. */
-  async dropRow(id: string, sessionId: string): Promise<void> {
+  /**
+   * Claude Code goes on under its own session id: the rows of the planned id
+   * belong to the new one. A row the new id already has for the same run stays.
+   */
+  async renameSession(id: string, from: string, to: string): Promise<void> {
     await this.changeTask(id, fm => {
-      fm.sessions = parseSessions(fm.sessions).filter(r => r.id !== sessionId).map(r => JSON.stringify(r)).join('\n');
+      const rows = parseSessions(fm.sessions);
+      fm.sessions = serializeSessions(rows
+        .filter(r => r.id !== from || !rows.some(other => isSameRun(other, { id: to, run: r.run })))
+        .map(r => r.id === from ? { ...r, id: to } : r));
     });
   }
 

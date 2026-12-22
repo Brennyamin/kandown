@@ -20,12 +20,16 @@ import { createInterface } from 'node:readline';
 import { resolveBinPath } from '../lib/agents';
 import { c, err, ensureKandownDir, info, parseArgs } from '../lib/cli-shared';
 import { loadConfig } from '../lib/config';
+import { StatusLine } from '../lib/ki/activity';
 import { KiRunner } from '../lib/ki/control';
 import { describeInstance, Instance, type InstanceDeps } from '../lib/ki/instance';
 import { findClaudeBin } from '../lib/ki/run';
 import { loadKiSettings } from '../lib/ki/settings';
 import { PERMISSION_MODE, type KiDeps, type KiMode } from '../lib/ki/types';
 import { readServerEntry, VmBroker, type McpClient, type McpServerEntry, type VmDeps } from '../lib/ki/vm';
+
+/** 📖 t107 Q.37 C: how often the status line in the terminal is renewed. */
+const STATUS_LINE_MS = 5000;
 
 /** Sleeps that end early when the script is asked to stop. */
 const sleepers = new Set<() => void>();
@@ -46,7 +50,7 @@ function claudeVersion(bin: string): string {
   return r.status === 0 ? (r.stdout ?? '').trim() : '';
 }
 
-export function realKiDeps(claudeBin: string): KiDeps {
+export function realKiDeps(claudeBin: string, terminal = new StatusLine(process.stderr)): KiDeps {
   return {
     now: () => new Date(),
     sleep,
@@ -55,7 +59,7 @@ export function realKiDeps(claudeBin: string): KiDeps {
       if (!existsSync(claudeBin)) claudeBin = findClaudeBin(resolveBinPath('claude'), undefined, claudeVersion) ?? claudeBin;
       const child = spawn(claudeBin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
       createInterface({ input: child.stdout }).on('line', onLine);
-      child.stderr.on('data', chunk => process.stderr.write(chunk));
+      createInterface({ input: child.stderr }).on('line', line => terminal.print(() => console.error(line)));
       const done = new Promise<number | null>(resolveDone => {
         child.on('error', () => resolveDone(null));
         child.on('close', code => resolveDone(code));
@@ -72,7 +76,7 @@ export function realKiDeps(claudeBin: string): KiDeps {
       return r.status === 0 && /claude/i.test(r.stdout ?? '');
     },
     newSessionId: () => randomUUID(),
-    log: message => console.error(`${c.blue}ki${c.reset} ${new Date().toLocaleTimeString('de-DE')}  ${message}`),
+    log: message => terminal.print(() => console.error(`${c.blue}ki${c.reset} ${new Date().toLocaleTimeString('de-DE')}  ${message}`)),
   };
 }
 
@@ -256,30 +260,39 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   if (loadConfig(kandownDir).agent?.eurPerUsd === undefined) {
     info('„Euro per US dollar“ fehlt in den Settings: 1 $ zählt als 1 €.');
   }
-  const kiDeps = realKiDeps(claudeBin);
+  const terminal = new StatusLine(process.stderr);
+  const kiDeps = realKiDeps(claudeBin, terminal);
   const vmOk = settings.vm && readServerEntry(resolve(kandownDir, '..'), settings.vm.server);
   const runner = new KiRunner(kandownDir, mode as KiMode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : undefined);
-  runner.onStatus = status => instance.update(status);
+  const showStatus = (): void => {
+    if (!process.stderr.isTTY) return;
+    // 📖 Only for the eye: a ticket or log that is being written right now is read again next time.
+    try { terminal.update(runner.statusLines()); } catch { /* next time */ }
+  };
+  runner.onStatus = status => { instance.update(status); showStatus(); };
   const places = Object.entries(runner.sources).map(([name, count]) => `${count} × ${name}`).join(', ') || 'keine';
   info(`kandown ki läuft im Modus „${mode}“ (Läufe gleichzeitig: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
   info(`Claude Code: ${claudeBin} (${claudeVersion(claudeBin) || 'Version unbekannt'})`);
   let stop = false;
   process.on('SIGINT', () => {
-    if (stop) { instance.release(); process.exit(130); }
+    if (stop) { terminal.update([]); instance.release(); process.exit(130); }
     stop = true;
     wakeAll();
-    info('Wird beendet, sobald die laufenden Läufe fertig sind (nochmal Ctrl+C: sofort).');
+    terminal.print(() => info('Wird beendet, sobald die laufenden Läufe fertig sind (nochmal Ctrl+C: sofort).'));
   });
   process.on('SIGTERM', () => {
     // 📖 Ended by `--ersetzen`: stop the run now; the session stays and the new script resumes it.
     stop = true;
     runner.stopRuns();
     wakeAll();
-    info('Wird von einer neuen Instanz ersetzt.');
+    terminal.print(() => info('Wird von einer neuen Instanz ersetzt.'));
   });
+  const statusTimer = setInterval(showStatus, STATUS_LINE_MS);
   try {
     await runner.run(() => stop);
   } finally {
+    clearInterval(statusTimer);
+    terminal.update([]);
     instance.release();
   }
 }

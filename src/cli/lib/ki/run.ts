@@ -21,6 +21,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FALLBACK_EUR_PER_USD } from '../../../lib/ki-limit.js';
 import { costAt, priceOrHighest } from '../../../lib/pricing.js';
+import { describeTool } from './activity.js';
 import { messageUsage } from './session-log.js';
 import type { RunEnd } from './states.js';
 import { PERMISSION_MODE, type KiDeps, type KiFolder, type KiMode, type SpawnedRun } from './types.js';
@@ -231,6 +232,8 @@ export interface RunEvents {
   onUsagePause?(sessionId: string, until: Date): Promise<void> | void;
   /** The first answer after such a pause. */
   onUsageResume?(sessionId: string): Promise<void> | void;
+  /** The AI uses a tool, e.g. "move_task Review" (t107 Q.37 C). */
+  onTool?(tool: string): void;
 }
 
 export interface RunResult extends RunEnd {
@@ -309,7 +312,7 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
           if (block && typeof block === 'object') {
             const b = block as Record<string, unknown>;
             if (b.type === 'tool_use' && typeof b.name === 'string') {
-              deps.log(`${request.ticket} → ${b.name}`);
+              events.onTool?.(describeTool(b.name, b.input));
             } else if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
               lastAssistantText = b.text.trim();
             }

@@ -14,9 +14,10 @@
  * @functions
  *  → parseEurLimit: reads "2", "2,50", "2.5 €"
  *  → sessionEur, usedEur: € of one session, of all sessions of a ticket
+ *  → runShare: the row of one run of a session (t107 Q.38 B)
  *  → eurPerToken, eurToTokens, tokensToEur: conversion for the two fields
  *
- * @exports DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, eurPerToken, eurToTokens, tokensToEur
+ * @exports DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, runShare, usedEur, eurPerToken, eurToTokens, tokensToEur
  */
 
 import { costAt, priceOrHighest } from './pricing.js';
@@ -54,8 +55,33 @@ function tokensUsd(t: Tokens, model: string | undefined): number {
   return costAt(usage, priceOrHighest(model));
 }
 
+function sessionUsd(record: SessionRecord): number {
+  return record.usd ?? tokensUsd(record, record.model);
+}
+
 export function sessionEur(record: SessionRecord, eurPerUsd: number | undefined): number {
-  return record.eur ?? (record.usd ?? tokensUsd(record, record.model)) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+  return record.eur ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+}
+
+/**
+ * 📖 t107 Q.38 B: the row of one run. `whole` holds the numbers of the whole
+ * session (Claude Code's log), `earlier` the rows of the same session written
+ * by its earlier runs; the rest is this run's share. So the rows always add up
+ * to the session, and the € limit counts nothing twice and misses nothing.
+ */
+export function runShare(whole: SessionRecord, earlier: SessionRecord[], eurPerUsd: number | undefined): SessionRecord {
+  const rest = (total: number, of: (r: SessionRecord) => number, digits: number) =>
+    Math.max(0, Number((total - earlier.reduce((sum, r) => sum + of(r), 0)).toFixed(digits)));
+  const share: SessionRecord = {
+    ...whole,
+    input: rest(whole.input, r => r.input, 0),
+    cacheWrite: rest(whole.cacheWrite, r => r.cacheWrite, 0),
+    cacheRead: rest(whole.cacheRead, r => r.cacheRead, 0),
+    output: rest(whole.output, r => r.output, 0),
+  };
+  if (whole.usd !== undefined) share.usd = rest(whole.usd, sessionUsd, 4);
+  if (whole.eur !== undefined) share.eur = rest(whole.eur, r => sessionEur(r, eurPerUsd), 2);
+  return share;
 }
 
 export function usedEur(sessions: SessionRecord[], eurPerUsd: number | undefined): number {
