@@ -6,6 +6,8 @@
  *  - Other checked columns: one shared reading folder per repo on the main
  *    branch, reset before every run (Q.19 A).
  *  - The AI's memory of every folder is linked to the project's memory (Q.17 A).
+ *  - Review (t127): the ticket's worktree as it was reviewed, without rebase;
+ *    after the run the local main branch is moved forward to its upstream.
  *  - Done/archived: worktree and merged branch away; back in Backlog: only the worktree (Q.9 A).
  * Writes nothing into tickets.
  *
@@ -63,8 +65,12 @@ export class Folders {
     return active ? this.prepareWorktrees(task) : this.prepareReadFolders(task, slot);
   }
 
-  /** Worktree per repo, created on first use and rebased before every run. */
-  prepareWorktrees(task: KiTask): KiFolder[] {
+  /**
+   * Worktree per repo, created on first use and rebased before every run.
+   * 📖 `rebase` false for the merge run (t127): the reviewed and pushed commits stay
+   * as they are; a rebase would need a force push onto the open PR.
+   */
+  prepareWorktrees(task: KiTask, rebase = true): KiFolder[] {
     const out: KiFolder[] = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const path = this.worktreePath(repo, task.id);
@@ -80,9 +86,9 @@ export class Folders {
         }
         this.deps.log(`${task.id}: Ordner ${path} angelegt (Zweig ${task.id})`);
       }
-      const rebase = this.deps.git([...this.gitIdentity(), 'rebase', '--autostash', repo.mainBranch], path);
+      const conflict = rebase && this.deps.git([...this.gitIdentity(), 'rebase', '--autostash', repo.mainBranch], path).status !== 0;
       this.linkMemory(path);
-      out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict: rebase.status !== 0 });
+      out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict });
     }
     return out;
   }
@@ -111,6 +117,33 @@ export class Folders {
       out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict: false, readOnly: true });
     }
     return out;
+  }
+
+  /**
+   * t127: moves the local main branch of the ticket's repos forward to its
+   * upstream, which the merge run has fetched (worktrees share the remote
+   * branches, so no network and no token here). 📖 Only forward: own commits or
+   * changed files of the user in the way stop git, nothing is overwritten.
+   * Returns one line per repo that could not be moved.
+   */
+  updateMain(task: KiTask): string[] {
+    const problems: string[] = [];
+    for (const repo of reposForElements(this.settings.repos, task.elements)) {
+      const upstream = this.deps.git(['rev-parse', '--abbrev-ref', `${repo.mainBranch}@{upstream}`], repo.path);
+      if (upstream.status !== 0) {
+        problems.push(`${repo.key}: ${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+        continue;
+      }
+      const remote = upstream.stdout.trim();
+      if (this.deps.git(['merge-base', '--is-ancestor', remote, repo.mainBranch], repo.path).status === 0) continue;
+      const head = this.deps.git(['rev-parse', '--abbrev-ref', 'HEAD'], repo.path).stdout.trim();
+      const moved = head === repo.mainBranch
+        ? this.deps.git(['merge', '--ff-only', remote], repo.path)
+        : this.deps.git(['fetch', '.', `${remote}:${repo.mainBranch}`], repo.path);
+      if (moved.status === 0) this.deps.log(`${task.id}: ${repo.mainBranch} in ${repo.path} nachgezogen auf ${remote}`);
+      else problems.push(`${repo.key}: ${repo.mainBranch} nicht auf ${remote} nachgezogen: ${(moved.stderr || moved.stdout).trim().split('\n')[0]}`);
+    }
+    return problems;
   }
 
   /** Q.9 A: Done or archived → worktree and merged branch away; back in Backlog → only the worktree. */

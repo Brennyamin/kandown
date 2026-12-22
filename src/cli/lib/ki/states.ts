@@ -22,6 +22,7 @@ export const NOTES = {
   aborted: 'abgebrochen',
   questions: 'beendet: Rückfragen → Todo',
   review: 'beendet: fertig → Review',
+  notMerged: 'beendet: nicht zusammengeführt → Todo',
   limit: 'own-token-limit-for-this-ticket-exceeded',
   noMove: 'beendet: ohne Spaltenwechsel',
   vmCrashed: 'pausiert: VM abgestürzt',

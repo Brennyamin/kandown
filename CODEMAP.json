@@ -455,6 +455,12 @@
       "summary": "Real board files and real git in a temp folder; Claude Code is replaced by a function that prints stream-json lines and writes a session log."
     },
     {
+      "path": "src/cli/lib/__tests__/ki-merge-t127.spec.ts",
+      "lines": 271,
+      "title": "Merge run of `kandown ki` and the gate for Done (t127)",
+      "summary": "Real board files, real git with a bare repo as \"GitHub\" and the shipped extension examples/extensions/nur-mensch-erledigt over the real MCP path."
+    },
+    {
       "path": "src/cli/lib/__tests__/ki-runner-t107.spec.ts",
       "lines": 469,
       "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
@@ -1283,7 +1289,7 @@
     },
     {
       "path": "src/cli/lib/extensions-cli.ts",
-      "lines": 339,
+      "lines": 342,
       "title": "CLI wiring for the extension system",
       "summary": "Bridges the runtime-agnostic `ExtensionHost` to the CLI's synchronous board-reader world: builds a `HostEnvironment` from a kandown project, offers a one-call `loadExtensionHost`, runs extension gates around a move, and implements the…",
       "functions": [
@@ -1377,7 +1383,7 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 164,
+      "lines": 166,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in states.ts).",
       "exports": "Board"
@@ -1391,14 +1397,14 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 341,
+      "lines": 362,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
     },
     {
       "path": "src/cli/lib/ki/folders.ts",
-      "lines": 147,
+      "lines": 180,
       "title": "Arbeitsordner (building block 5 of `kandown ki`, t107)",
       "summary": "- In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.",
       "exports": "Folders"
@@ -1412,14 +1418,14 @@
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 357,
+      "lines": 379,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
     },
     {
       "path": "src/cli/lib/ki/selection.ts",
-      "lines": 62,
+      "lines": 67,
       "title": "Auswahl (building block 2 of `kandown ki`, t107): which ticket next",
       "summary": "Columns with the checkbox \"AI works in this column\" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.",
       "exports": "PickResult, pickNext, isHuman"
@@ -1454,14 +1460,14 @@
     },
     {
       "path": "src/cli/lib/ki/states.ts",
-      "lines": 133,
+      "lines": 134,
       "title": "Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)",
       "summary": "Each end of a run (and each refusal before a start) is one state.",
       "exports": "NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
     },
     {
       "path": "src/cli/lib/ki/types.ts",
-      "lines": 84,
+      "lines": 88,
       "title": "Shared types of the script `kandown ki` (t107)",
       "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
       "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
@@ -4512,6 +4518,23 @@
       "exports": "MentionQuery, findActiveMentionQuery, findActiveSlashQuery, extractMentionedTaskIds, stripMentionMarkers"
     },
     {
+      "path": "src/lib/checklist.ts",
+      "lines": 35,
+      "title": "State of a ticket's checklist (t127)",
+      "summary": "Counts the DODs (subtasks) and questions of a ticket body.",
+      "functions": [
+        {
+          "name": "checklistState",
+          "summary": "DODs, all items and open items of a ticket body"
+        },
+        {
+          "name": "isChecklistComplete",
+          "summary": "at least one DOD, nothing open"
+        }
+      ],
+      "exports": "ChecklistState, checklistState, isChecklistComplete"
+    },
+    {
       "path": "src/lib/chip-order.ts",
       "lines": 35,
       "title": "A–Z order of Category and Element values on the board",
@@ -5063,7 +5086,7 @@
     },
     {
       "path": "src/lib/extensions/types.ts",
-      "lines": 256,
+      "lines": 262,
       "title": "Extension system types and public API contract",
       "summary": "The single source of truth for the extension surface: the manifest shape, the contribution-point definitions, the lifecycle events, the context handed to handlers, and the `KandownExtensionAPI` an extension factory receives.",
       "exports": "ExtensionManifest, ExtensionHealth, LoadedExtension, ExtensionFieldDescriptor, ExtensionPanelDescriptor, ExtensionBadge, ExtensionRuntimeSummary, ExtensionRuntimePayload, FieldContribution, WebPanelContribution, CommandContribution, GateContribution, SyncContribution, TaskLike, TaskEvent, GateEvent, ExtensionContext, ExtensionCommandContext, KandownExtensionAPI, ExtensionFactory"

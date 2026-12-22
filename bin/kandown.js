@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.63";
+    KANDOWN_VERSION = "0.59.66";
   }
 });
 
@@ -5721,6 +5721,16 @@ function loaded(manifest, dir, source, health, error, failures = 0) {
   return { manifest, dir, source, health, error, failures };
 }
 
+// src/lib/checklist.ts
+init_parser();
+function checklistState(body) {
+  const { subtasks } = extractSubtasks(body);
+  return { dods: subtasks.filter((item) => typeof item.question !== "number").length, total: subtasks.length, open: subtasks.filter((item) => !item.done).length };
+}
+function isChecklistComplete(state) {
+  return !!state && state.dods > 0 && state.open === 0;
+}
+
 // src/cli/lib/extensions-cli.ts
 init_board_reader();
 init_config2();
@@ -5779,14 +5789,16 @@ async function loadExtensionHost(kandownDir) {
 }
 async function runExtensionMoveGates(host, kandownDir, taskId, fromStatus, to, source) {
   let task;
+  let checklist;
   try {
     const parsed = readTask(kandownDir, taskId);
+    checklist = checklistState(parsed.body);
     const fm = parsed.frontmatter;
     task = { id: taskId, frontmatter: fm, plugins: fm.plugins };
   } catch {
     task = { id: taskId, frontmatter: {} };
   }
-  return host.runGates({ type: "task:beforeMove", task, from: fromStatus, to, source });
+  return host.runGates({ type: "task:beforeMove", task, from: fromStatus, to, source, checklist });
 }
 async function runExtensionCreateGates(host, title2, to, source) {
   const task = { id: "", frontmatter: { title: title2, ...to ? { status: to } : {} } };
@@ -10044,13 +10056,13 @@ import { createReadStream as createReadStream3, readFileSync as readFileSync21, 
 import { createHash as createHash3 } from "crypto";
 import { basename as basename10, join as join27 } from "path";
 
-// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/readdirp/esm/index.js
+// node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -10269,7 +10281,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/chokidar/esm/handler.js
+// node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -11025,7 +11037,7 @@ var NodeFsHandler = class {
   }
 };
 
-// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -15366,6 +15378,7 @@ var NOTES = {
   aborted: "abgebrochen",
   questions: "beendet: R\xFCckfragen \u2192 Todo",
   review: "beendet: fertig \u2192 Review",
+  notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
   limit: "own-token-limit-for-this-ticket-exceeded",
   noMove: "beendet: ohne Spaltenwechsel",
   vmCrashed: "pausiert: VM abgest\xFCrzt",
@@ -15448,7 +15461,8 @@ var Board = class {
           sessions: typeof fm.sessions === "string" ? fm.sessions : void 0,
           eurLimit: parseEurLimit(fm.eur_limit),
           model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
-          effort: parseEffort(fm.effort)
+          effort: parseEffort(fm.effort),
+          checklist: checklistState(t.body)
         });
       } catch {
       }
@@ -15607,8 +15621,12 @@ var Folders = class {
   prepare(task, active, slot = 1) {
     return active ? this.prepareWorktrees(task) : this.prepareReadFolders(task, slot);
   }
-  /** Worktree per repo, created on first use and rebased before every run. */
-  prepareWorktrees(task) {
+  /**
+   * Worktree per repo, created on first use and rebased before every run.
+   * 📖 `rebase` false for the merge run (t127): the reviewed and pushed commits stay
+   * as they are; a rebase would need a force push onto the open PR.
+   */
+  prepareWorktrees(task, rebase = true) {
     const out = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const path = this.worktreePath(repo, task.id);
@@ -15624,9 +15642,9 @@ var Folders = class {
         }
         this.deps.log(`${task.id}: Ordner ${path} angelegt (Zweig ${task.id})`);
       }
-      const rebase = this.deps.git([...this.gitIdentity(), "rebase", "--autostash", repo.mainBranch], path);
+      const conflict = rebase && this.deps.git([...this.gitIdentity(), "rebase", "--autostash", repo.mainBranch], path).status !== 0;
       this.linkMemory(path);
-      out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict: rebase.status !== 0 });
+      out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict });
     }
     return out;
   }
@@ -15654,6 +15672,30 @@ var Folders = class {
       out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict: false, readOnly: true });
     }
     return out;
+  }
+  /**
+   * t127: moves the local main branch of the ticket's repos forward to its
+   * upstream, which the merge run has fetched (worktrees share the remote
+   * branches, so no network and no token here). 📖 Only forward: own commits or
+   * changed files of the user in the way stop git, nothing is overwritten.
+   * Returns one line per repo that could not be moved.
+   */
+  updateMain(task) {
+    const problems = [];
+    for (const repo of reposForElements(this.settings.repos, task.elements)) {
+      const upstream = this.deps.git(["rev-parse", "--abbrev-ref", `${repo.mainBranch}@{upstream}`], repo.path);
+      if (upstream.status !== 0) {
+        problems.push(`${repo.key}: ${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+        continue;
+      }
+      const remote = upstream.stdout.trim();
+      if (this.deps.git(["merge-base", "--is-ancestor", remote, repo.mainBranch], repo.path).status === 0) continue;
+      const head = this.deps.git(["rev-parse", "--abbrev-ref", "HEAD"], repo.path).stdout.trim();
+      const moved = head === repo.mainBranch ? this.deps.git(["merge", "--ff-only", remote], repo.path) : this.deps.git(["fetch", ".", `${remote}:${repo.mainBranch}`], repo.path);
+      if (moved.status === 0) this.deps.log(`${task.id}: ${repo.mainBranch} in ${repo.path} nachgezogen auf ${remote}`);
+      else problems.push(`${repo.key}: ${repo.mainBranch} nicht auf ${remote} nachgezogen: ${(moved.stderr || moved.stdout).trim().split("\n")[0]}`);
+    }
+    return problems;
   }
   /** Q.9 A: Done or archived → worktree and merged branch away; back in Backlog → only the worktree. */
   cleanup(tasks, roleOf) {
@@ -15721,6 +15763,18 @@ function findClaudeBin(onPath, home = homedir15(), askVersion = () => "") {
   const versions = new Map(unique.map((bin) => [bin, versionOf(askVersion(bin))]));
   return unique.reduce((best, bin) => compareVersions(versions.get(bin), versions.get(best)) > 0 ? bin : best);
 }
+function mergeLines(folders, projectRoot = "") {
+  const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
+  return [
+    `Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
+    "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann alle Tests. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
+    "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist.",
+    "3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
+    "4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
+    "Test rot oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Bericht mit add_report, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Bericht und \u201ETodo\u201C, nicht \u201EDone\u201C.",
+    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
+  ];
+}
 function buildPrompt2(input) {
   const lines = [];
   lines.push(input.resume ? `Weiter mit Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task neu: Neue Antworten stehen im Feld \u201Eanswer\u201C der Fragen.` : `Du arbeitest an Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task; Antworten stehen im Feld \u201Eanswer\u201C der Fragen.`);
@@ -15739,6 +15793,10 @@ function buildPrompt2(input) {
     }
   }
   for (const line of input.extra ?? []) lines.push(line);
+  if (input.merge) {
+    lines.push(...mergeLines(input.folders, input.projectRoot));
+    return lines.join("\n");
+  }
   lines.push("Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C (Regeln in CLAUDE.md).");
   return lines.join("\n");
 }
@@ -15954,7 +16012,9 @@ function pickNext(tasks, config, skip) {
     const role = resolveColumnRole(config, column);
     const candidates = tasks.filter((t) => !t.archived && t.status.toLowerCase() === column.toLowerCase()).filter((t) => !skip(t.id)).sort(byRank);
     for (const task of candidates) {
-      if (isHuman(task.assignee) && role !== "active") continue;
+      if (role === "review") {
+        if (!isChecklistComplete(task.checklist)) continue;
+      } else if (isHuman(task.assignee) && role !== "active") continue;
       return { task, column };
     }
   }
@@ -16421,14 +16481,15 @@ var KiRunner = class {
     const model = task.model ?? this.settings.model;
     const effort = task.effort ?? this.settings.effort;
     const eurPerUsd = config.agent?.eurPerUsd;
-    const active = this.board.roleOf(column) === "active";
+    const merge = this.board.roleOf(column) === "review";
+    const active = merge || this.board.roleOf(column) === "active";
     const sessions2 = parseSessions(task.sessions);
     const latest = sessions2[sessions2.length - 1];
     const resume = !!latest;
     const sessionId = latest?.id ?? this.deps.newSessionId();
     let folders;
     try {
-      folders = this.folders.prepare(task, active, slot);
+      folders = merge ? this.folders.prepareWorktrees(task, false) : this.folders.prepare(task, active, slot);
     } catch (e) {
       const outcome = { kind: "error", note: `abgebrochen: ${e.message}` };
       await this.board.applyState(task.id, outcome, latest ?? null, active);
@@ -16443,7 +16504,9 @@ var KiRunner = class {
       instructions: config.board.columnMeta?.[column]?.instructions,
       resume,
       folders,
-      extra: this.vm?.promptLines(folders)
+      extra: this.vm?.promptLines(folders),
+      merge,
+      projectRoot: this.projectRoot
     });
     const mcpConfig = writeMcpConfig({
       projectRoot: this.projectRoot,
@@ -16485,6 +16548,7 @@ var KiRunner = class {
     const entry = {
       info: { ticket: task.id, sessionId, since, source },
       slot,
+      merge,
       handle: started.handle,
       done: Promise.resolve(null)
     };
@@ -16495,11 +16559,17 @@ var KiRunner = class {
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
+        if (merge && outcome.kind === "questions") outcome.note = NOTES.notMerged;
         const previous = parseSessions(this.board.readTask(task.id)?.sessions).find((r) => r.id === end.sessionId) ?? startRow;
         if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
         if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+        }
+        if (merge && STATES[outcome.kind].colour === "green") {
+          const problems = this.folders.updateMain(task);
+          for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
+          if (problems.length) await this.board.appendReport(task.id, problems.join("\n"));
         }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
@@ -16522,7 +16592,9 @@ var KiRunner = class {
     const live = await this.recoverAborted();
     const tasks = this.board.readTasks();
     this.folders.cleanup(tasks.filter((t) => !this.active.has(t.id)), (c2) => this.board.roleOf(c2));
-    const pick = pickNext(tasks, this.board.config(), (id) => live.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
+    const merging = [...this.active.values()].some((a) => a.merge);
+    const inReview = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "review").map((t) => t.id));
+    const pick = pickNext(tasks, this.board.config(), (id) => live.has(id) || merging && inReview.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
     if (!pick.task || !pick.column) return { kind: "idle" };
     const task = pick.task;
     const check2 = checkStart(task, this.settings.eurLimit, this.board.config().agent?.eurPerUsd);

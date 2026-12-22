@@ -11,6 +11,9 @@
  *  5. start or resume the run (6) with the VM's go-between (4) and mark the
  *     ticket "läuft" (7),
  *  6. turn the end of the run into a state (states.ts) and write it (7).
+ * A complete ticket in Review (t127) gets a merge run: only one at a time, so
+ * its trial merge is never outdated by another one; afterwards the local main
+ * branch is moved forward (5).
  * Between the passes the VM block checks the VM (4). What follows a state
  * (wait, retry, skip, wait for the VM) comes from the table in states.ts.
  *
@@ -55,6 +58,8 @@ export type StepResult = 'paused' | 'idle' | OutcomeKind;
 interface ActiveRun {
   info: RunInfo;
   slot: number;
+  /** t127: this run merges its ticket. */
+  merge: boolean;
   handle: SpawnedRun | null;
   done: Promise<Outcome>;
 }
@@ -160,7 +165,10 @@ export class KiRunner {
     const model = task.model ?? this.settings.model;
     const effort = task.effort ?? this.settings.effort;
     const eurPerUsd = config.agent?.eurPerUsd;
-    const active = this.board.roleOf(column) === 'active';
+    const merge = this.board.roleOf(column) === 'review';
+    // 📖 t127: a merge run is a working run too; ended without a move, the ticket goes to Todo
+    // (as from In Progress, Q.21). In Review it would be picked again at once, forever.
+    const active = merge || this.board.roleOf(column) === 'active';
     const sessions = parseSessions(task.sessions);
     const latest = sessions[sessions.length - 1];
     const resume = !!latest;
@@ -168,7 +176,7 @@ export class KiRunner {
 
     let folders: KiFolder[];
     try {
-      folders = this.folders.prepare(task, active, slot);
+      folders = merge ? this.folders.prepareWorktrees(task, false) : this.folders.prepare(task, active, slot);
     } catch (e) {
       const outcome: Outcome = { kind: 'error', note: `abgebrochen: ${(e as Error).message}` };
       await this.board.applyState(task.id, outcome, latest ?? null, active);
@@ -185,6 +193,8 @@ export class KiRunner {
       resume,
       folders,
       extra: this.vm?.promptLines(folders),
+      merge,
+      projectRoot: this.projectRoot,
     });
     const mcpConfig = writeMcpConfig({
       projectRoot: this.projectRoot,
@@ -230,6 +240,7 @@ export class KiRunner {
     const entry: ActiveRun = {
       info: { ticket: task.id, sessionId, since, source },
       slot,
+      merge,
       handle: started.handle,
       done: Promise.resolve(null as unknown as Outcome),
     };
@@ -240,12 +251,19 @@ export class KiRunner {
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
+        if (merge && outcome.kind === 'questions') outcome.note = NOTES.notMerged;
         const previous: SessionRecord = parseSessions(this.board.readTask(task.id)?.sessions).find(r => r.id === end.sessionId) ?? startRow;
         if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
         // 📖 t107 Q.34: when the AI ends a run without moving the ticket, its last text goes into the report so the user sees why.
         if (end.lastAssistantText && (outcome.kind === 'noMove' || outcome.kind === 'aborted' || outcome.kind === 'error')) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+        }
+        // 📖 Not after a pause or crash (yellow): that run goes on later and would report the same again.
+        if (merge && STATES[outcome.kind].colour === 'green') {
+          const problems = this.folders.updateMain(task);
+          for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
+          if (problems.length) await this.board.appendReport(task.id, problems.join('\n'));
         }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
@@ -269,8 +287,11 @@ export class KiRunner {
     const live = await this.recoverAborted();
     const tasks = this.board.readTasks();
     this.folders.cleanup(tasks.filter(t => !this.active.has(t.id)), c => this.board.roleOf(c));
+    const merging = [...this.active.values()].some(a => a.merge);
+    const inReview = new Set(tasks.filter(t => this.board.roleOf(t.status) === 'review').map(t => t.id));
     const pick = pickNext(tasks, this.board.config(), id =>
       live.has(id)
+      || (merging && inReview.has(id))
       || this.skipped.has(id)
       || (this.retryAfter.get(id) ?? 0) > now
       || (this.waitingForVm.has(id) && !!this.vm?.busyFor(id)));
