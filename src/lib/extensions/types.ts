@@ -81,6 +81,12 @@ export interface TaskEvent {
    * Absent when a caller predates the field.
    */
   source?: TaskEventSource;
+  /**
+   * 📖 DODs and questions of the task: how many DODs, how many items
+   * together and how many of them are unchecked. Set for `task:beforeMove`, so a gate can ask for a complete
+   * checklist (t127: agents may move to Done only then).
+   */
+  checklist?: { dods: number; total: number; open: number };
 }
 
 /** Surfaces that can trigger a task event. */

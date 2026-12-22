@@ -11,6 +11,7 @@
  */
 
 import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.js';
+import { checklistState } from '../../../lib/checklist.js';
 import { taskElements } from '../../../lib/elements.js';
 import { parseEffort, parseEurLimit } from '../../../lib/ki-limit.js';
 import { parseSessions, upsertSession, type SessionRecord } from '../../../lib/sessions.js';
@@ -58,6 +59,7 @@ export class Board {
           eurLimit: parseEurLimit(fm.eur_limit),
           model: typeof fm.model === 'string' && fm.model.trim() ? fm.model.trim() : undefined,
           effort: parseEffort(fm.effort),
+          checklist: checklistState(t.body),
         });
       } catch { /* a broken file is skipped, as everywhere on the board */ }
     }
