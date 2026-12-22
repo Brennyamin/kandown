@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.69";
+    KANDOWN_VERSION = "0.59.70";
   }
 });
 
@@ -8176,7 +8176,8 @@ function tokensUsd(t, model) {
   return costAt(usage, priceOrHighest(model));
 }
 function sessionEur(record, eurPerUsd) {
-  return record.eur ?? (record.usd ?? tokensUsd(record, record.model)) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+  const written = record.knownUsd === void 0 ? record.eur : void 0;
+  return written ?? (record.usd ?? tokensUsd(record, record.model)) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
 }
 function usedEur(sessions2, eurPerUsd) {
   return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
@@ -15193,6 +15194,7 @@ function toRecord(raw) {
   const source = str(o.source);
   if (source) record.source = source;
   if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
+  if (typeof o.knownUsd === "number" && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
   if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
   const note = str(o.note);
   if (note) record.note = note;
@@ -15286,9 +15288,7 @@ function summarizeSessionLog(texts) {
       if (found) answers.set(found.key, found.answer);
     }
   }
-  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, limitUsd: 0, unpricedModels: [] };
-  let usd = 0;
-  let priced = true;
+  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, usd: 0, limitUsd: 0, unpricedModels: [] };
   let lastModelTime = "";
   let lastEffortTime = "";
   for (const a of answers.values()) {
@@ -15311,14 +15311,12 @@ function summarizeSessionLog(texts) {
     summary.limitUsd += costAt(a, priceOrHighest(a.model));
     const cost = messageCostUsd(a, a.model);
     if (cost === null) {
-      priced = false;
       const name = a.model ?? "(unknown)";
       if (!summary.unpricedModels.includes(name)) summary.unpricedModels.push(name);
     } else {
-      usd += cost;
+      summary.usd += cost;
     }
   }
-  if (priced) summary.usd = usd;
   return summary;
 }
 function findSessionLogFiles(projectsDir, sessionId) {
@@ -15350,7 +15348,8 @@ function readSessionRecord(projectsDir, sessionId, options = {}) {
   if (summary.model) record.model = summary.model;
   if (summary.effort) record.effort = summary.effort;
   if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 1e4) / 1e4;
-  if (summary.usd !== void 0 && options.eurPerUsd && options.eurPerUsd > 0) {
+  if (summary.unpricedModels.length > 0) record.knownUsd = Math.round(summary.usd * 1e4) / 1e4;
+  if (options.eurPerUsd && options.eurPerUsd > 0) {
     record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
   }
   if (options.note) record.note = options.note;
