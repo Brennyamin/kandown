@@ -20,6 +20,8 @@
  *
  * "euroGrenze" (t121 Q.1, Q.4): € per ticket (sum of its sessions) for tickets
  * without an own limit; default 2. "modell" and "aufwand" can be set per ticket too.
+ * "open" on a repo (t124): the project file the ticket's link opens, relative
+ * to the repo folder, e.g. "App/App.xcodeproj"; without it no link.
  * "quellen" (t107 Q.31): how many runs of each source at the same time;
  * without it one Claude run. Only "claude" can run today.
  * "vm" (t107 Q.23 to Q.26, Q.32): the VM the AI gets on demand through the
@@ -40,6 +42,8 @@ export interface KiRepo {
   mainBranch: string;
   /** Elements of a ticket that belong to this repo; "*" = every other element (t107 Q.16 A). */
   elements: string[] | '*';
+  /** t124: project file the ticket's link opens, relative to the repo folder. */
+  open?: string;
 }
 
 /** t107 Q.31: sources the script can start today. */
@@ -114,7 +118,8 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
       const elements = Array.isArray(r.elements)
         ? r.elements.filter((e): e is string => typeof e === 'string')
         : '*';
-      return [{ key, path: toPath(path), mainBranch: asString(r.mainBranch) ?? 'main', elements }];
+      const open = asString(r.open);
+      return [{ key, path: toPath(path), mainBranch: asString(r.mainBranch) ?? 'main', elements, ...(open ? { open } : {}) }];
     })
     : [{ key: 'repo', path: projectRoot, mainBranch: 'main', elements: '*' }];
   const poll = typeof raw.pollSeconds === 'number' && raw.pollSeconds > 0 ? raw.pollSeconds : 60;
