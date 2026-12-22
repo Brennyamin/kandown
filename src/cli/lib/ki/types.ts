@@ -5,7 +5,7 @@
  *  2 selection.ts  Auswahl: which ticket next
  *  3 checks.ts     Prüfungen vor dem Start: € limit (later: resources such as the VM)
  *  4 (resources)   Betriebsmittel: not built yet (t107 Q.28, Q.31)
- *  5 folders.ts    Arbeitsordner: worktrees, reading folders, memory link, cleanup
+ *  5 folders.ts    Arbeitsordner: worktrees, reading folders, memory link, cleanup, main branch after a merge
  *  6 run.ts        Lauf: start or resume Claude Code, count tokens, detect limit and end
  *  7 board.ts      Board: the only place of the script that writes into a ticket
  *  states.ts       Zustände: one table, every state with its note and what follows
@@ -16,6 +16,8 @@
  *
  * @exports KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm
  */
+
+import type { ChecklistState } from '../../../lib/checklist.js';
 
 export type KiMode = 'vorsichtig' | 'auto' | 'alles';
 
@@ -64,6 +66,8 @@ export interface KiTask {
   /** Own model and effort of the ticket (t121 Q.5); otherwise ki.json. */
   model?: string;
   effort?: string;
+  /** DODs and questions (t127): in Review only a complete ticket is taken. */
+  checklist?: ChecklistState;
 }
 
 export interface KiFolder {

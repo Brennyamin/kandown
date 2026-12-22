@@ -26,7 +26,8 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, readdirSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { ExtensionHost, type HostEnvironment } from '../../lib/extensions/host';
-import type { TaskEventSource, TaskLike } from '../../lib/extensions/types';
+import type { TaskEvent, TaskEventSource, TaskLike } from '../../lib/extensions/types';
+import { checklistState } from '../../lib/checklist';
 import { setField } from '../../lib/extensions/namespace';
 import { getProjectRoot, listTaskIds, readTask, findTaskPath } from './board-reader';
 import { loadConfig } from './config';
@@ -103,14 +104,16 @@ export async function runExtensionMoveGates(
   source?: TaskEventSource,
 ): Promise<{ allowed: boolean; reason?: string }> {
   let task: TaskLike;
+  let checklist: TaskEvent['checklist'];
   try {
     const parsed = readTask(kandownDir, taskId);
+    checklist = checklistState(parsed.body);
     const fm = parsed.frontmatter as Record<string, unknown>;
     task = { id: taskId, frontmatter: fm, plugins: fm.plugins as Record<string, unknown> | undefined };
   } catch {
     task = { id: taskId, frontmatter: {} };
   }
-  return host.runGates({ type: 'task:beforeMove', task, from: fromStatus, to, source });
+  return host.runGates({ type: 'task:beforeMove', task, from: fromStatus, to, source, checklist });
 }
 
 /**
