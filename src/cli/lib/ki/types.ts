@@ -14,7 +14,7 @@
  * Every side effect goes through `KiDeps`, so the blocks are tested without
  * Claude Code and without real time.
  *
- * @exports KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm
+ * @exports KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm
  */
 
 export type KiMode = 'vorsichtig' | 'auto' | 'alles';
@@ -28,6 +28,8 @@ export const PERMISSION_MODE: Record<KiMode, string> = {
 
 export const ASSIGNEE_KI = 'KI';
 export const ASSIGNEE_HUMAN = 'Human';
+/** t125: the ticket's own € limit is used up; for the selection the same as "Human". */
+export const ASSIGNEE_MONEY = 'Money';
 
 export interface SpawnedRun {
   pid: number;

@@ -19,9 +19,9 @@ import type { KiDeps } from '../ki/types';
 const KI_DIR = join(__dirname, '..', 'ki');
 
 describe('state table (Q.27, picture t107-zustaende.png)', () => {
-  it('green states give the ticket back (Human), yellow ones keep KI', () => {
+  it('green states give the ticket back (Human, at the limit Money, t125), yellow ones keep KI', () => {
     for (const [kind, rule] of Object.entries(STATES)) {
-      if (rule.colour === 'green') expect(rule.assignee, kind).toBe('Human');
+      if (rule.colour === 'green') expect(rule.assignee, kind).toBe(kind === 'limit' ? 'Money' : 'Human');
       else expect(rule.assignee, kind).toBeNull();
     }
     const yellow = Object.entries(STATES).filter(([, r]) => r.colour === 'yellow').map(([k]) => k).sort();

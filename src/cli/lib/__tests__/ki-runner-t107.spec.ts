@@ -153,6 +153,13 @@ describe('choice of the next ticket (t107 Ablauf 1, Q.11, Q.12, Q.18)', () => {
     expect(pickNext([task('t2', 'Backlog', 'b11', 'Human')], both, () => false).task).toBeNull();
   });
 
+  it('Money has no meaning of its own: the same as Human in every column (t125)', () => {
+    const both = normalizeKandownConfig({ board: { columns: COLUMNS, columnMeta: { ...DEFAULT_META, Backlog: { role: 'backlog', aiWorks: true } } } });
+    expect(pickNext([task('t2', 'Backlog', 'b11', 'Money')], both, () => false).task).toBeNull();
+    expect(pickNext([task('t2', 'In Progress', 'b11', 'Money')], both, () => false).task?.id).toBe('t2');
+    expect(pickNext([task('t2', 'Review', 'b11', 'Money')], both, () => false).task).toBeNull();
+  });
+
   it('skips tickets the caller excludes (live run, ended without moving)', () => {
     const pick = pickNext([task('t5', 'In Progress', 'b1'), task('t6', 'In Progress', 'b2')], config, id => id === 't5');
     expect(pick.task?.id).toBe('t6');
