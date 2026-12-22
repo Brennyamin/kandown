@@ -99,7 +99,8 @@ describe('t102 prices and log', () => {
     expect(priceFor('claude-opus-5-5')!.input).toBe(4);
     expect(priceFor('claude-opus-5')!.input).toBe(5);
     expect(priceFor('claude-opus-5-5[1m]')!.input).toBe(4);
-    expect(priceFor('claude-haiku-4-5-20251001')).toBeNull();
+    expect(priceFor('claude-haiku-4-5-20251001')!.input).toBe(1);
+    expect(priceFor('claude-future-9')).toBeNull();
     expect(priceFor(undefined)).toBeNull();
   });
 
@@ -193,31 +194,12 @@ describe('t102 Sessions table (Q.11 B)', () => {
     expect(total).toEqual(['Total', '', '915 kB', '1.5k', '60k', '1,040k', '6.2k', '', '', '', '€0.73', '']);
   });
 
-  it('field "Token limit" above the table: own limit in the sum row, typed as 30k (t107 Q.20 A)', () => {
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
-    const changes: (number | undefined)[] = [];
-    act(() => root!.render(h(SessionsSection, { value: serializeSessions([A, B]), limit: 30000, onLimitChange: (v: number | undefined) => changes.push(v) })));
-    const field = host.querySelector<HTMLInputElement>('[data-session-limit] input')!;
-    expect(field.value).toBe('30000');
-    expect(host.querySelector('[data-session-limit]')!.nextElementSibling?.hasAttribute('data-sessions-scroll')).toBe(true);
-    const total = [...host.querySelectorAll('[data-sessions-total] td')].map(td => td.textContent);
-    expect(total[6]).toBe('6.2k of 30k');
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    act(() => { setter.call(field, '45k'); field.dispatchEvent(new Event('input', { bubbles: true })); });
-    act(() => { field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
-    expect(changes).toEqual([45000]);
-    act(() => { setter.call(field, ''); field.dispatchEvent(new Event('input', { bubbles: true })); });
-    act(() => { field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
-    expect(changes).toEqual([45000, undefined]);
-  });
-
-  it('own limit: accepted spellings', () => {
+  it('typed token number: accepted spellings', () => {
     expect(parseTokenLimit(30000)).toBe(30000);
     expect(parseTokenLimit('30.000')).toBe(30000);
     expect(parseTokenLimit('30,000')).toBe(30000);
     expect(parseTokenLimit('30k')).toBe(30000);
+    expect(parseTokenLimit('2,5M')).toBe(2_500_000);
     expect(parseTokenLimit('')).toBeUndefined();
     expect(parseTokenLimit('0')).toBeUndefined();
     expect(parseTokenLimit('viel')).toBeUndefined();

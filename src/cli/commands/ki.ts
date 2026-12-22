@@ -9,7 +9,7 @@
  * `kandown ki vermittler --ticket t1 --session <id> --path .kandown` is the
  * VM's go-between of one run (t107 Q.32 A); the script writes it into the
  * run's MCP config, nobody starts it by hand.
- * @exports cmdKi, realKiDeps, realVmDeps, spawnMcpClient
+ * @exports cmdKi, realKiDeps, realVmDeps, tartRunArgs, spawnMcpClient
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -19,6 +19,7 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { resolveBinPath } from '../lib/agents';
 import { c, err, ensureKandownDir, info, parseArgs } from '../lib/cli-shared';
+import { loadConfig } from '../lib/config';
 import { KiRunner } from '../lib/ki/control';
 import { describeInstance, Instance, type InstanceDeps } from '../lib/ki/instance';
 import { findClaudeBin } from '../lib/ki/run';
@@ -128,13 +129,21 @@ export async function spawnMcpClient(entry: McpServerEntry, timeoutMs: number): 
   }
 }
 
+/**
+ * 📖 Arguments for `tart run`. The VM always starts with `--no-audio` (t122): clicks and
+ * error sounds from the VM must never reach the user's speakers while the AI works in it.
+ */
+export function tartRunArgs(name: string, dirs: string[]): string[] {
+  return ['run', name, '--no-audio', ...dirs.map(d => `--dir=${d}`)];
+}
+
 export function realVmDeps(log: (message: string) => void): VmDeps {
   const tart = resolveBinPath('tart') ?? '/opt/homebrew/bin/tart';
   return {
     now: () => new Date(),
     log,
     startVm(name, dirs) {
-      const child = spawn(tart, ['run', name, ...dirs.map(d => `--dir=${d}`)], { detached: true, stdio: 'ignore' });
+      const child = spawn(tart, tartRunArgs(name, dirs), { detached: true, stdio: 'ignore' });
       child.on('error', e => log(`VM ${name} nicht gestartet: ${e.message}`));
       child.unref();
     },
@@ -242,6 +251,10 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   }
   if (settings.vm && !readServerEntry(resolve(kandownDir, '..'), settings.vm.server)) {
     err(`VM: Server „${settings.vm.server}“ steht nicht in der .mcp.json des Projekts; die Läufe bekommen keine VM.`);
+  }
+  info(`€-Grenze je Ticket: ${settings.eurLimit.toFixed(2)} € (ki.json "euroGrenze"), Modell ${settings.model}, Aufwand ${settings.effort}; ein Ticket kann eigene Werte haben.`);
+  if (loadConfig(kandownDir).agent?.eurPerUsd === undefined) {
+    info('„Euro per US dollar“ fehlt in den Settings: 1 $ zählt als 1 €.');
   }
   const kiDeps = realKiDeps(claudeBin);
   const vmOk = settings.vm && readServerEntry(resolve(kandownDir, '..'), settings.vm.server);

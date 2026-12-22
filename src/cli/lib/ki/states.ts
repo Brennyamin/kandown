@@ -6,8 +6,8 @@
  * when the script takes it again. Green states give the ticket back to the
  * user ("Human"); yellow states keep "KI" and are taken again later.
  *
- * Decisions: Q.5 A and Q.22 (token limit → Todo, Human), Q.21 (ended in In
- * Progress without moving → Todo), Q.29 A (token limit stays as it is), usage
+ * Decisions: Q.5 A and Q.22 (€ limit, t121 → Todo, Human), Q.21 (ended in In
+ * Progress without moving → Todo), Q.29 A (limit stays as it is), usage
  * limit → all runs of the source wait until the time (Q.30), crash → resumed
  * after one poll, VM busy → paused until the VM is free (Q.25 D, Q.32 A), VM
  * not answering → run stopped, resumed after one poll (Q.24 D).
@@ -25,7 +25,13 @@ export const NOTES = {
   limit: 'own-token-limit-for-this-ticket-exceeded',
   noMove: 'beendet: ohne Spaltenwechsel',
   vmCrashed: 'pausiert: VM abgestürzt',
+  vmInUse: 'pausiert: VM in Benutzung',
 } as const;
+
+/** t107 Q.35: Claude Code did not take the mode the script asked for. */
+export function modeMismatchNote(expected: string, actual: string): string {
+  return `abgebrochen: Modus „${expected}“ nicht übernommen (Claude Code meldet „${actual}“)`;
+}
 
 /** t107 Q.25 D, Q.32 A: the VM belongs to the session of another ticket. */
 export function vmBusyNote(holder: string): string {
@@ -39,7 +45,7 @@ export function pausedNote(until: Date | null): string {
   return until ? `pausiert: Nutzungslimit bis ${hhmm(until)}` : 'pausiert: Nutzungslimit';
 }
 
-export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'paused' | 'aborted' | 'limit' | 'error' | 'vmBusy' | 'vmCrashed';
+export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'paused' | 'aborted' | 'limit' | 'error' | 'vmBusy' | 'vmCrashed' | 'vmInUse';
 
 export interface Outcome {
   kind: OutcomeKind;
@@ -73,20 +79,23 @@ export const STATES: Record<OutcomeKind, StateRule> = {
   aborted: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
   vmBusy: { assignee: null, toReady: 'never', again: 'afterVmFree', colour: 'yellow' },
   vmCrashed: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
+  vmInUse: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },
 };
 
-/** What the VM block knows about the end of a run (t107 Q.24 D, Q.32 A). */
-export type VmEnd = { kind: 'busy'; holder: string } | { kind: 'crashed' };
+/** What the VM block knows about the end of a run (t107 Q.24 D, Q.32 A, Q.39). */
+export type VmEnd = { kind: 'busy'; holder: string } | { kind: 'crashed' } | { kind: 'inUse' };
 
 export interface RunEnd {
   code: number | null;
   resultError: boolean;
   /** Set by the run when Claude Code ended because of the usage limit; `until` null = no time given. */
   usageLimit: { until: Date | null } | null;
-  /** The run was ended at twice the token limit (Q.22). */
+  /** The run was ended at twice the € limit (t121 Q.3 A). */
   limitStop: boolean;
   /** Set by the control block from the VM block: VM busy (go-between refused) or VM not answering (script stopped the run). */
   vm?: VmEnd | null;
+  /** t107 Q.35: Claude Code did not take the mode the script asked for. */
+  modeMismatch?: { expected: string; actual: string };
 }
 
 /**
@@ -100,6 +109,7 @@ export function endState(
   roleOf: (column: string) => string | undefined,
   now: Date,
 ): Outcome {
+  if (end.modeMismatch) return { kind: 'error', note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
   if (end.limitStop) return { kind: 'limit', note: NOTES.limit };
   if (end.vm?.kind === 'crashed') return { kind: 'vmCrashed', note: NOTES.vmCrashed };
   const failed = end.resultError || end.code !== 0;
@@ -111,6 +121,8 @@ export function endState(
   const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
   // 📖 The AI was told to end the run when the VM is busy; if it moved the ticket anyway, its move counts.
   if (end.vm?.kind === 'busy' && sameColumn) return { kind: 'vmBusy', note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
+  // 📖 t107 Q.39: VM is up but not started by this script → treat as externally used, pause and retry later.
+  if (end.vm?.kind === 'inUse' && sameColumn) return { kind: 'vmInUse', note: NOTES.vmInUse };
   if (failed) return { kind: 'aborted', note: NOTES.aborted };
   if (sameColumn) return { kind: 'noMove', note: NOTES.noMove };
   const role = roleOf(statusAfter);

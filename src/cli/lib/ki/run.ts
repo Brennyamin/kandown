@@ -3,8 +3,9 @@
  * @description Starts or resumes the session of a ticket (`-p`, stream-json),
  * with the board's MCP server pointed at this board and the permission mode
  * of the script (Q.3). While it runs it
- *  - counts the output of every answer once and ends the run at twice the
- *    token limit (Q.22: the session stays and can be resumed),
+ *  - counts the € of every answer once (all four token kinds at the price of
+ *    its model, t121) and ends the run at twice the limit (Q.3 A: the session
+ *    stays and can be resumed),
  *  - reports the usage-limit pause Claude Code waits through itself
  *    (`api_retry` with CLAUDE_CODE_RETRY_WATCHDOG) and the end of that pause,
  *  - notices when Claude Code chose its own session id.
@@ -18,6 +19,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { FALLBACK_EUR_PER_USD } from '../../../lib/ki-limit.js';
+import { costAt, priceOrHighest } from '../../../lib/pricing.js';
+import { messageUsage } from './session-log.js';
 import type { RunEnd } from './states.js';
 import { PERMISSION_MODE, type KiDeps, type KiFolder, type KiMode, type SpawnedRun } from './types.js';
 
@@ -211,9 +215,15 @@ export interface RunRequest {
   /** Folder to run in when the ticket has no folder. */
   fallbackCwd: string;
   mcpConfig: string;
-  /** Output tokens of the ticket before this run, and where the run is ended (Q.22). */
+  /** € of the ticket before this run, and where the run is ended (t121 Q.3 A). */
   usedBefore: number;
   stopAt: number;
+  eurPerUsd?: number;
+  /** € of the whole ticket from the session logs; null when there is no log yet. */
+  spentFromLog?(sessionId: string): number | null;
+  /** t107 Q.36 A: model and effort the script insists on; without them the run ends with "error". */
+  model: string;
+  effort: string;
 }
 
 export interface RunEvents {
@@ -226,6 +236,8 @@ export interface RunEvents {
 export interface RunResult extends RunEnd {
   /** The session id Claude Code really used (it may choose its own). */
   sessionId: string;
+  /** t107 Q.34: last assistant text of the run, for the ticket report when the AI stopped without moving. */
+  lastAssistantText?: string;
 }
 
 export interface StartedRun {
@@ -234,11 +246,14 @@ export interface StartedRun {
 }
 
 export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDeps, 'spawnClaude' | 'now' | 'log'>): StartedRun {
+  const expectedMode = PERMISSION_MODE[request.mode];
   const args = [
     '-p', request.prompt,
     '--output-format', 'stream-json',
     '--verbose',
-    '--permission-mode', PERMISSION_MODE[request.mode],
+    '--permission-mode', expectedMode,
+    '--model', request.model,
+    '--effort', request.effort,
     '--mcp-config', request.mcpConfig,
     ...(request.resume ? ['--resume', request.sessionId] : ['--session-id', request.sessionId]),
     ...request.folders.slice(1).flatMap(f => ['--add-dir', f.path]),
@@ -251,18 +266,28 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
   let pauseNoted = false;
   let currentSession = request.sessionId;
   const pending: Promise<void>[] = [];
-  // 📖 t107 Q.22: output of this run, counted once per answer.
-  const runOutput = new Map<string, number>();
+  // 📖 t121: € of this run, counted once per answer (the last report of an answer wins).
+  const runEur = new Map<string, number>();
   let limitStop = false;
+  let modeMismatch: { expected: string; actual: string } | null = null;
   let handle: SpawnedRun | null = null;
+  let lastAssistantText = '';
 
   const onLine = (line: string) => {
     const trimmed = line.trim();
     if (!trimmed.startsWith('{')) return;
     let event: Record<string, unknown>;
     try { event = JSON.parse(trimmed) as Record<string, unknown>; } catch { return; }
-    if (event.type === 'system' && event.subtype === 'init' && typeof event.session_id === 'string') {
-      currentSession = event.session_id;
+    if (event.type === 'system' && event.subtype === 'init') {
+      if (typeof event.session_id === 'string') currentSession = event.session_id;
+      // 📖 t107 Q.35: the run ends at once when Claude Code did not take the mode the script asked for.
+      const actual = typeof event.permissionMode === 'string' ? event.permissionMode
+        : typeof event.permission_mode === 'string' ? event.permission_mode : null;
+      if (actual && actual !== expectedMode && !modeMismatch) {
+        modeMismatch = { expected: expectedMode, actual };
+        deps.log(`${request.ticket}: Modus „${expectedMode}“ nicht übernommen (Claude Code meldet „${actual}“), Lauf wird beendet`);
+        handle?.stop();
+      }
     } else if (event.type === 'system' && event.subtype === 'api_retry') {
       // 📖 With CLAUDE_CODE_RETRY_WATCHDOG, Claude Code waits for the reset itself and reports it here.
       const limit = event.usage_limit as Record<string, unknown> | undefined;
@@ -278,12 +303,30 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
       }
       const message = event.message as Record<string, unknown> | undefined;
       const usage = message?.usage as Record<string, unknown> | undefined;
-      if (message && typeof message.id === 'string' && typeof usage?.output_tokens === 'number') {
-        runOutput.set(message.id, usage.output_tokens);
-        const total = request.usedBefore + [...runOutput.values()].reduce((a, b) => a + b, 0);
+      // 📖 t107 Q.37: a line per tool the AI uses; t107 Q.34: last text for the ticket report.
+      if (Array.isArray(message?.content)) {
+        for (const block of message!.content as unknown[]) {
+          if (block && typeof block === 'object') {
+            const b = block as Record<string, unknown>;
+            if (b.type === 'tool_use' && typeof b.name === 'string') {
+              deps.log(`${request.ticket} → ${b.name}`);
+            } else if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
+              lastAssistantText = b.text.trim();
+            }
+          }
+        }
+      }
+      if (message && typeof message.id === 'string' && usage && typeof usage === 'object') {
+        const model = typeof message.model === 'string' && message.model ? message.model : request.model;
+        const usd = costAt(messageUsage(usage), priceOrHighest(model));
+        runEur.set(message.id, usd * (request.eurPerUsd ?? FALLBACK_EUR_PER_USD));
+        // 📖 The stream names the output of an answer before it is finished (2 instead of 331 tokens);
+        // the session log has the final numbers and the subagents, so the higher amount counts.
+        const fromStream = request.usedBefore + [...runEur.values()].reduce((a, b) => a + b, 0);
+        const total = Math.max(fromStream, request.spentFromLog?.(currentSession) ?? 0);
         if (!limitStop && total >= request.stopAt) {
           limitStop = true;
-          deps.log(`${request.ticket}: ${total} Output-Tokens, doppelte Grenze (${request.stopAt}) erreicht, Lauf wird beendet`);
+          deps.log(`${request.ticket}: ${total.toFixed(2)} €, doppelte Grenze (${request.stopAt.toFixed(2)} €) erreicht, Lauf wird beendet`);
           handle?.stop();
         }
       }
@@ -304,7 +347,10 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
     const usageLimit = failed && isLimitText(resultText)
       ? { until: parseLimitReset(resultText, deps.now()) }
       : null;
-    return { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    const result: RunResult = { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    if (modeMismatch) result.modeMismatch = modeMismatch;
+    if (lastAssistantText) result.lastAssistantText = lastAssistantText;
+    return result;
   })();
   return { handle: started, end };
 }

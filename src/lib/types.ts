@@ -224,8 +224,11 @@ export interface TaskFrontmatter {
   report?: string;
   /** 📖 t102/t107: KI sessions of this task, one JSON object per line (src/lib/sessions.ts). */
   sessions?: string;
-  /** 📖 t107 Q.20 A: own limit of output tokens for the script (sum of all sessions); empty = general limit. */
-  token_limit?: number | string;
+  /** 📖 t121: own € limit for the KI script (sum of all sessions); empty = general limit from ki.json. */
+  eur_limit?: number | string;
+  /** 📖 t121 Q.5: model and effort the KI script uses for this ticket; empty = ki.json. */
+  model?: string;
+  effort?: string;
   /** 📖 Other task ids this one is blocked by. Moving the task to the
    * terminal board column (last entry of `config.board.columns`, default
    * "Done") is rejected while any dependency is not yet in the terminal
@@ -545,7 +548,7 @@ export interface KandownConfig {
      * defaults to 2); absent caps mean unlimited. See AutopilotConfig. */
     autopilot?: AutopilotConfig;
     /** 📖 t102 Q.12 A: exchange rate for the € amount of a KI session
-     * (€ per US dollar, e.g. 0.92). Absent: no € amount is written. */
+     * (€ per US dollar, e.g. 0.92). Absent: no € amount is written, the € limit counts 1 $ as 1 € (t121). */
     eurPerUsd?: number;
   };
   workflow: WorkflowSelectionConfig;

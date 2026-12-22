@@ -46,6 +46,7 @@ import { ElementsPicker } from './ElementsPicker';
 import { ColumnPicker } from './ColumnPicker';
 import { elementsValue, taskElements } from '../lib/elements';
 import { AttachmentsSection } from './AttachmentsSection';
+import { KiRunSettings } from './KiRunSettings';
 import { useTaskAttachments } from './useTaskAttachments';
 import { boardCategories, boardElements } from '../lib/category-filter';
 import { useStore } from '../lib/store';
@@ -498,6 +499,16 @@ export function Drawer() {
 
                 {/* 📖 Attachments and links (files and links are dropped anywhere on the task). */}
                 <AttachmentsSection {...attachmentSection} />
+
+                <div className="h-px bg-border -mx-5" />
+
+                {/* 📖 t121: € limit, model and effort of this ticket for the KI script. */}
+                <KiRunSettings
+                  frontmatter={drawerData.frontmatter}
+                  eurPerUsd={config.agent.eurPerUsd}
+                  disabled={editLocked}
+                  onChange={updateField}
+                />
 
                 <div className="h-px bg-border -mx-5" />
 

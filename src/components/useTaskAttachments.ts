@@ -28,7 +28,8 @@ import {
   withoutEntry,
   type LinkEntry,
 } from '../lib/attachments';
-import { attachLatestDownload, openAttachmentFile, uploadAttachment } from '../lib/filesystem';
+import type { ProjectLink } from '../lib/project-link';
+import { attachLatestDownload, listTicketProjects, openAttachmentFile, openTicketProject, uploadAttachment } from '../lib/filesystem';
 
 const sameLink = (a: LinkEntry, b: LinkEntry) => a.url === b.url;
 
@@ -47,6 +48,19 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
 
   const attachments = decodeList(drawerData?.frontmatter.attachments);
   const links = decodeLinks(drawerData?.frontmatter.links);
+
+  // 📖 t124: "Open in Xcode"; asked again when another task is opened or its Element changes.
+  const taskId = drawerData?.frontmatter.id;
+  const elementKey = JSON.stringify(drawerData?.frontmatter.element ?? null);
+  const [projects, setProjects] = useState<{ id: string; list: ProjectLink[] } | null>(null);
+  useEffect(() => {
+    if (!taskId) return;
+    let current = true;
+    listTicketProjects(taskId)
+      .then(list => { if (current) setProjects({ id: taskId, list }); })
+      .catch(() => { if (current) setProjects(null); });
+    return () => { current = false; };
+  }, [taskId, elementKey]);
 
   const change = useCallback((edit: (files: string[], links: LinkEntry[]) => { files: string[]; links: LinkEntry[] }) => {
     updateDrawerData(data => {
@@ -124,6 +138,7 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
     ref: sectionRef,
     attachments,
     links,
+    projects: projects && projects.id === taskId ? projects.list : [],
     uploading,
     dropActive,
     readOnly,
@@ -137,6 +152,11 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
           if (revealed) toast('This file could start a program: shown in Finder instead of opened.', 'info', 6000);
         })
         .catch(error => toast(`Could not open ${path}: ${(error as Error).message}`, 'error', 8000));
+    },
+    onOpenProject: (key: string) => {
+      if (!taskId) return;
+      openTicketProject(taskId, key)
+        .catch(error => toast(`Could not open the project: ${(error as Error).message}`, 'error', 8000));
     },
     onAddFiles: (files: File[]) => { void attachFiles(files); },
     onAddLatestDownload: () => {

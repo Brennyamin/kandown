@@ -25,7 +25,7 @@ describe('state table (Q.27, picture t107-zustaende.png)', () => {
       else expect(rule.assignee, kind).toBeNull();
     }
     const yellow = Object.entries(STATES).filter(([, r]) => r.colour === 'yellow').map(([k]) => k).sort();
-    expect(yellow).toEqual(['aborted', 'paused', 'vmBusy', 'vmCrashed']);
+    expect(yellow).toEqual(['aborted', 'paused', 'vmBusy', 'vmCrashed', 'vmInUse']);
   });
 
   it('the script moves to Todo only at the token limit and, from In Progress, without move (Q.5 A, Q.21, Q.29 A)', () => {
@@ -116,7 +116,8 @@ describe('stopping the runs (--ersetzen, Q.30)', () => {
     const runner = new KiRunner(kandownDir, 'auto', {
       worktreeRoot: join(root, 'ki'), stateDir: join(root, 'ki', '.laeufe'),
       repos: [{ key: 'beatcut', path: board, mainBranch: 'main', elements: '*' }],
-      defaultOutputLimit: 50000, pollSeconds: 60, claudeProjectsDir: join(root, 'cp'), mcpServer: 'kandown',
+      eurLimit: 2, pollSeconds: 60, claudeProjectsDir: join(root, 'cp'), mcpServer: 'kandown',
+      model: 'claude-opus-5-5', effort: 'high',
     }, deps);
     const statuses: string[] = [];
     runner.onStatus = s => statuses.push(`${s.activity}${s.runs?.length ? ` ${s.runs.map(r => r.ticket).join(',')}` : ''}`);

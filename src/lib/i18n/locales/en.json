@@ -114,6 +114,8 @@
     "remove": "Remove"
   },
   "attachments": {
+    "openInXcode": "Open in Xcode",
+    "openProject": "Open {{name}}",
     "addLatestDownload": "Latest from Downloads",
     "addFile": "Attachment",
     "badLink": "This is not a web address (e.g. www.example.com).",

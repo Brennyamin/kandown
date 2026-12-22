@@ -35,6 +35,8 @@ export interface SessionRecord {
   effort?: string;
   /** Where the session ran, e.g. "claude-code" (t102 Q.7 A). */
   source?: string;
+  /** API-equivalent cost in $ (each answer at the price of its model); basis of the € limit when `eur` is absent (t121). */
+  usd?: number;
   /** API-equivalent cost in € at the time of writing; absent when unknown. */
   eur?: number;
   /** Note of this session, e.g. "beendet: fertig → Review". */
@@ -76,6 +78,7 @@ function toRecord(raw: unknown): SessionRecord | null {
   const model = str(o.model); if (model) record.model = model;
   const effort = str(o.effort); if (effort) record.effort = effort;
   const source = str(o.source); if (source) record.source = source;
+  if (typeof o.usd === 'number' && Number.isFinite(o.usd)) record.usd = o.usd;
   if (typeof o.eur === 'number' && Number.isFinite(o.eur)) record.eur = o.eur;
   const note = str(o.note); if (note) record.note = note;
   return record;
@@ -130,12 +133,14 @@ export function formatTokenCount(n: number, language = 'en'): string {
 }
 
 /**
- * 📖 t107 Q.20: the ticket's own token limit. Accepts 30000, "30000",
- * "30.000", "30,000" and "30k"; anything else (empty, 0, text) = no own limit.
+ * 📖 A typed token number (t107 Q.20, t121). Accepts 30000, "30000", "30.000",
+ * "30,000", "30k" and "2,5M"; anything else (empty, 0, text) = none.
  */
 export function parseTokenLimit(value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? Math.round(value) : undefined;
   if (typeof value !== 'string') return undefined;
+  const millions = value.trim().toLowerCase().match(/^(\d+(?:[.,]\d+)?)\s*(?:m|mio\.?)$/);
+  if (millions) return Math.round(Number(millions[1]!.replace(',', '.')) * 1_000_000) || undefined;
   const m = value.trim().toLowerCase().replace(/[\s.,']/g, '').match(/^(\d+)(k?)$/);
   if (!m) return undefined;
   const n = Number(m[1]) * (m[2] ? 1000 : 1);

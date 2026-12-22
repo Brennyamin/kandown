@@ -60,7 +60,7 @@ export interface McpClient {
 export interface VmDeps {
   now(): Date;
   log(message: string): void;
-  /** `tart run <name> --dir=…` in the background (the VM keeps running when the caller ends). */
+  /** `tart run <name> --no-audio --dir=…` in the background (the VM keeps running when the caller ends). */
   startVm(name: string, dirs: string[]): void;
   stopVm(name: string): void;
   isVmRunning(name: string): boolean;
@@ -104,6 +104,8 @@ class VmFiles {
 
   get lockPath(): string { return join(this.stateDir, `vm-${this.vm.name}.json`); }
   get toolsPath(): string { return join(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`); }
+  /** t107 Q.39: a marker file the broker writes when it started the VM; without it the VM is treated as externally used. */
+  get startedByScriptPath(): string { return join(this.stateDir, `vm-${this.vm.name}-gestartet-von-skript.json`); }
   reportPath(project: string, ticket: string): string { return join(this.stateDir, `vm-meldung-${project}-${ticket}.json`); }
 
   lock(): VmLock | null {
@@ -125,6 +127,10 @@ class VmFiles {
 
   update(lock: VmLock): void { writeJson(this.lockPath, lock); }
   free(): void { rmSync(this.lockPath, { force: true }); }
+
+  markStartedByScript(): void { mkdirSync(this.stateDir, { recursive: true }); writeJson(this.startedByScriptPath, { since: new Date().toISOString() }); }
+  forgetStartedByScript(): void { rmSync(this.startedByScriptPath, { force: true }); }
+  startedByScript(): boolean { return existsSync(this.startedByScriptPath); }
 }
 
 /** The part of block 4 the control block uses. */
@@ -172,7 +178,7 @@ export class VmResource {
     return [
       `VM (Werkzeuge des Servers „${this.vm.server}“): ${shown.length ? `deine Ordner in der VM: ${shown.join('; ')}. ` : ''}`
       + 'Beim ersten Aufruf gehört die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). '
-      + 'Antwortet ein VM-Werkzeug „VM belegt“ oder „VM antwortet nicht“, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn später fort.',
+      + 'Antwortet ein VM-Werkzeug „VM belegt“, „VM in Benutzung“ oder „VM antwortet nicht“, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn später fort.',
     ];
   }
 
@@ -181,7 +187,7 @@ export class VmResource {
     const reportPath = this.files.reportPath(this.project, ticket);
     const report = readJson<VmEnd>(reportPath);
     rmSync(reportPath, { force: true });
-    let end: VmEnd | null = report && (report.kind === 'busy' || report.kind === 'crashed') ? report : null;
+    let end: VmEnd | null = report && (report.kind === 'busy' || report.kind === 'crashed' || report.kind === 'inUse') ? report : null;
     if (this.crashed.delete(ticket)) end = { kind: 'crashed' };
     const lock = this.owner();
     if (lock && lock.ticket === ticket && lock.project === this.project) {
@@ -189,9 +195,10 @@ export class VmResource {
       this.idleSince = this.deps.now().getTime();
       this.deps.log(`VM ${this.vm.name} wieder frei (Lauf von ${ticket} beendet)`);
     }
-    if (end?.kind === 'crashed') {
-      // 📖 Q.24 D: stopped now, started fresh by the resumed session's first VM call.
+    if (end?.kind === 'crashed' && this.files.startedByScript()) {
+      // 📖 Q.24 D: stopped now, started fresh by the resumed session's first VM call. Q.39: only a VM the script started.
       this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
       this.idleSince = null;
     }
     return end;
@@ -226,6 +233,13 @@ export class VmResource {
     }
     if (!this.deps.isVmRunning(this.vm.name)) {
       this.idleSince = null;
+      // 📖 Q.39: a marker left over from a crash of the script is no longer true once the VM is off.
+      this.files.forgetStartedByScript();
+      return;
+    }
+    // 📖 Q.39: a VM the script did not start itself must not be shut down, so the idle timer never runs.
+    if (!this.files.startedByScript()) {
+      this.idleSince = null;
       return;
     }
     if (this.idleSince === null) {
@@ -235,6 +249,7 @@ export class VmResource {
     if (now - this.idleSince >= this.vm.idleMinutes * 60_000) {
       this.deps.log(`VM ${this.vm.name} seit ${this.vm.idleMinutes} Minuten ohne Lauf, wird heruntergefahren`);
       this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
       this.idleSince = null;
     }
   }
@@ -343,6 +358,7 @@ export class VmBroker {
         const dirs = [`projekt:${this.input.projectRoot}`, `ki:${this.input.worktreeRoot}`, ...this.vm.dirs];
         this.deps.log(`${this.input.ticket}: VM ${this.vm.name} wird gestartet`);
         this.deps.startVm(this.vm.name, dirs);
+        this.files.markStartedByScript();
       }
       const until = this.deps.now().getTime() + (this.input.startWaitSeconds ?? 180) * 1000;
       while (!client && this.deps.now().getTime() < until) {
@@ -403,6 +419,11 @@ export class VmBroker {
   }
 
   private async call(params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    // 📖 t107 Q.39: a VM the script did not start itself (no marker and no lock from another session) is externally used; the ticket is paused.
+    if (this.deps.isVmRunning(this.vm.name) && !this.files.startedByScript() && !this.files.lock()) {
+      this.report({ kind: 'inUse' });
+      return textResult('VM in Benutzung (von Hand oder einem anderen Skript gestartet). Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM wieder frei ist.');
+    }
     const holder = this.take();
     if (holder) {
       this.report({ kind: 'busy', holder });

@@ -7,7 +7,9 @@
  * Example:
  *   {
  *     "worktreeRoot": "~/Entwicklung/ki",
- *     "defaultOutputLimit": 50000,
+ *     "euroGrenze": 2,
+ *     "modell": "claude-opus-5-6",
+ *     "aufwand": "high",
  *     "quellen": { "claude": 2 },
  *     "vm": { "name": "beatcut", "server": "beatcut-vm" },
  *     "repos": [
@@ -16,6 +18,10 @@
  *     ]
  *   }
  *
+ * "euroGrenze" (t121 Q.1, Q.4): € per ticket (sum of its sessions) for tickets
+ * without an own limit; default 2. "modell" and "aufwand" can be set per ticket too.
+ * "open" on a repo (t124): the project file the ticket's link opens, relative
+ * to the repo folder, e.g. "App/App.xcodeproj"; without it no link.
  * "quellen" (t107 Q.31): how many runs of each source at the same time;
  * without it one Claude run. Only "claude" can run today.
  * "vm" (t107 Q.23 to Q.26, Q.32): the VM the AI gets on demand through the
@@ -27,6 +33,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
+import { DEFAULT_EUR_LIMIT, parseEurLimit } from '../../../lib/ki-limit.js';
 
 export interface KiRepo {
   /** Short name, used in folder names: `<worktreeRoot>/<key>-<ticket>`. */
@@ -35,6 +42,8 @@ export interface KiRepo {
   mainBranch: string;
   /** Elements of a ticket that belong to this repo; "*" = every other element (t107 Q.16 A). */
   elements: string[] | '*';
+  /** t124: project file the ticket's link opens, relative to the repo folder. */
+  open?: string;
 }
 
 /** t107 Q.31: sources the script can start today. */
@@ -58,8 +67,8 @@ export interface KiSettings {
   /** PID files and generated MCP configs, outside every repo. */
   stateDir: string;
   repos: KiRepo[];
-  /** Output tokens per ticket (sum of its sessions) for tickets without an own limit (t107 Q.7, Q.10, Q.20: 50.000). */
-  defaultOutputLimit: number;
+  /** € per ticket (sum of its sessions) for tickets without an own limit (t121 Q.1). */
+  eurLimit: number;
   /** Seconds between two looks at the board when nothing is to do. */
   pollSeconds: number;
   /** Claude Code's own folder with the session logs and memories. */
@@ -74,6 +83,10 @@ export interface KiSettings {
   /** Unknown sources from ki.json (reported at the start, not run). */
   unknownSources?: string[];
   vm?: KiVm;
+  /** t107 Q.36 A: model the script passes to every run; default "claude-opus-5-5". */
+  model: string;
+  /** t107 Q.36 A: reasoning effort the script passes to every run; default "high". */
+  effort: string;
 }
 
 export function expandHome(path: string, home = homedir()): string {
@@ -105,10 +118,10 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
       const elements = Array.isArray(r.elements)
         ? r.elements.filter((e): e is string => typeof e === 'string')
         : '*';
-      return [{ key, path: toPath(path), mainBranch: asString(r.mainBranch) ?? 'main', elements }];
+      const open = asString(r.open);
+      return [{ key, path: toPath(path), mainBranch: asString(r.mainBranch) ?? 'main', elements, ...(open ? { open } : {}) }];
     })
     : [{ key: 'repo', path: projectRoot, mainBranch: 'main', elements: '*' }];
-  const limit = typeof raw.defaultOutputLimit === 'number' && raw.defaultOutputLimit > 0 ? raw.defaultOutputLimit : 50000;
   const poll = typeof raw.pollSeconds === 'number' && raw.pollSeconds > 0 ? raw.pollSeconds : 60;
   const sources: Record<string, number> = {};
   const unknownSources: string[] = [];
@@ -133,7 +146,7 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     worktreeRoot,
     stateDir: toPath(asString(raw.stateDir) ?? join(worktreeRoot, '.laeufe')),
     repos,
-    defaultOutputLimit: limit,
+    eurLimit: parseEurLimit(raw.euroGrenze) ?? DEFAULT_EUR_LIMIT,
     pollSeconds: poll,
     claudeProjectsDir: toPath(asString(raw.claudeProjectsDir) ?? '~/.claude/projects'),
     mcpServer: asString(raw.mcpServer) ?? 'kandown',
@@ -142,6 +155,8 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     sources,
     ...(unknownSources.length ? { unknownSources } : {}),
     ...(vm ? { vm } : {}),
+    model: asString(raw.modell) ?? asString(raw.model) ?? 'claude-opus-5-5',
+    effort: asString(raw.aufwand) ?? asString(raw.effort) ?? 'high',
   };
 }
 

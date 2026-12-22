@@ -18,10 +18,12 @@
  */
 
 import { resolve } from 'node:path';
+import { usedEur } from '../../../lib/ki-limit.js';
 import { parseSessions, type SessionRecord } from '../../../lib/sessions.js';
 import { Board } from './board.js';
 import { checkStart } from './checks.js';
 import { Folders } from './folders.js';
+import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
 import { pickNext } from './selection.js';
 import type { KiSettings } from './settings.js';
@@ -154,6 +156,10 @@ export class KiRunner {
   /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
   private async launch(task: KiTask, column: string, stopAt: number, usedBefore: number, source: string, slot: number): Promise<Start> {
     const config = this.board.config();
+    // 📖 t121 Q.5: the ticket's own model and effort win over ki.json.
+    const model = task.model ?? this.settings.model;
+    const effort = task.effort ?? this.settings.effort;
+    const eurPerUsd = config.agent?.eurPerUsd;
     const active = this.board.roleOf(column) === 'active';
     const sessions = parseSessions(task.sessions);
     const latest = sessions[sessions.length - 1];
@@ -191,7 +197,7 @@ export class KiRunner {
         : undefined,
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
-    this.deps.log(`${task.id}: ${resume ? 'setze Session fort' : 'starte neue Session'} ${sessionId.slice(0, 8)}… in ${cwdLabel} (Modus ${this.mode})`);
+    this.deps.log(`${task.id}: ${resume ? 'setze Session fort' : 'starte neue Session'} ${sessionId.slice(0, 8)}… in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} € von ${(stopAt / 2).toFixed(2)} €)`);
     const since = this.deps.now().toISOString();
 
     const started = startRun({
@@ -205,6 +211,13 @@ export class KiRunner {
       mcpConfig,
       usedBefore,
       stopAt,
+      eurPerUsd,
+      spentFromLog: id => {
+        const row = readSessionRecord(this.settings.claudeProjectsDir, id, { eurPerUsd });
+        return row ? usedEur([...sessions.filter(s => s.id !== id), row], eurPerUsd) : null;
+      },
+      model,
+      effort,
     }, {
       onUsagePause: (current, until) => {
         this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
@@ -230,6 +243,10 @@ export class KiRunner {
         const previous: SessionRecord = parseSessions(this.board.readTask(task.id)?.sessions).find(r => r.id === end.sessionId) ?? startRow;
         if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
+        // 📖 t107 Q.34: when the AI ends a run without moving the ticket, its last text goes into the report so the user sees why.
+        if (end.lastAssistantText && (outcome.kind === 'noMove' || outcome.kind === 'aborted' || outcome.kind === 'error')) {
+          await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+        }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
         this.deps.log(`${task.id}: ${outcome.note}`);
@@ -260,12 +277,12 @@ export class KiRunner {
     if (!pick.task || !pick.column) return { kind: 'idle' };
     const task = pick.task;
 
-    const check = checkStart(task, this.settings.defaultOutputLimit);
+    const check = checkStart(task, this.settings.eurLimit, this.board.config().agent?.eurPerUsd);
     if (!check.ok) {
       const sessions = parseSessions(task.sessions);
       await this.board.applyState(task.id, check.outcome, sessions[sessions.length - 1] ?? null, true);
       this.follow(task.id, check.outcome, source);
-      this.deps.log(`${task.id}: Token-Grenze überschritten (${check.used} von ${check.limit} Output-Tokens) → Todo`);
+      this.deps.log(`${task.id}: €-Grenze überschritten (${check.used.toFixed(2)} € von ${check.limit.toFixed(2)} €) → Todo`);
       return { kind: 'done', outcome: check.outcome };
     }
     return this.launch(task, pick.column, check.stopAt, check.used, source, this.freeSlot(source));

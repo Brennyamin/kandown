@@ -75,6 +75,7 @@ import { stampUpdated } from './task-meta';
 import { parseTaskFile } from './parser';
 import { buildTaskFilename, isTaskFilename, resolveTaskFilename, taskIdFromFilename } from './task-filename';
 import { PermissionDeniedError, DiskFullError, CorruptedDataError, FileReadError } from './errors';
+import type { ProjectLink } from './project-link';
 import { fetchWithTokenRetry, refreshDaemonToken } from './token-refresh';
 
 declare global {
@@ -905,6 +906,25 @@ export async function openAttachmentFile(path: string): Promise<{ revealed: bool
   });
   const result = await res.json() as { revealed?: unknown };
   return { revealed: result.revealed === true };
+}
+
+/** 📖 t124: project files the ticket can open; none without a daemon that knows the route. */
+export async function listTicketProjects(id: string): Promise<ProjectLink[]> {
+  const res = await rawApiFetch(`/api/tasks/${encodeURIComponent(id)}/projects`);
+  if (!res.ok) return [];
+  const result = await res.json().catch(() => null) as { projects?: unknown } | null;
+  return Array.isArray(result?.projects) ? result.projects as ProjectLink[] : [];
+}
+
+/** 📖 t124: the daemon opens the project (worktree of the ticket, else the main folder). */
+export async function openTicketProject(id: string, key: string): Promise<void> {
+  const res = await rawApiFetch(`/api/tasks/${encodeURIComponent(id)}/projects`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key }),
+  });
+  const result = await res.json().catch(() => ({})) as { ok?: boolean; error?: unknown };
+  if (!result.ok) throw new Error(String(result.error ?? `Error ${res.status}`));
 }
 
 /** 📖 "+ Latest from Downloads": the daemon attaches the file added last to ~/Downloads. */

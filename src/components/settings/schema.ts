@@ -389,7 +389,7 @@ export const getSETTINGS = (t: ReturnType<typeof useTranslation>['t']): SettingD
     section: 'agent',
     type: 'text',
     description: t('settings.eurPerUsdDesc', {
-      defaultValue: 'Exchange rate for the € amount of a KI session in the Sessions table of a task, e.g. 0.92. Empty: no € amount.',
+      defaultValue: 'Exchange rate for the € amount of a KI session in the Sessions table of a task, e.g. 0.92. Also used by the € limit of the KI script. Empty: 1 $ counts as 1 €.',
     }),
     placeholder: '0.92',
     keywords: ['euro', 'dollar', 'cost', 'price', 'sessions', 'tokens', 'usage'],

@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.59";
+    KANDOWN_VERSION = "0.59.63";
   }
 });
 
@@ -3920,14 +3920,14 @@ __export(workflows_store_exports, {
   previewWorkflowUpdate: () => previewWorkflowUpdate
 });
 import { createHash as createHash4 } from "crypto";
-import { existsSync as existsSync23, readFileSync as readFileSync23 } from "fs";
-import { join as join29 } from "path";
+import { existsSync as existsSync25, readFileSync as readFileSync24 } from "fs";
+import { join as join31 } from "path";
 function installFilePath(kandownDir) {
-  return join29(kandownDir, "workflow-installs.json");
+  return join31(kandownDir, "workflow-installs.json");
 }
 function readInstalls(kandownDir) {
   try {
-    const parsed = JSON.parse(readFileSync23(installFilePath(kandownDir), "utf8"));
+    const parsed = JSON.parse(readFileSync24(installFilePath(kandownDir), "utf8"));
     return parsed.version === 1 && parsed.installs && typeof parsed.installs === "object" ? parsed : { version: 1, installs: {} };
   } catch {
     return { version: 1, installs: {} };
@@ -3983,7 +3983,7 @@ async function fetchPackage(entry) {
 }
 async function installStoreWorkflow(kandownDir, entry) {
   try {
-    if (existsSync23(join29(kandownDir, "workflows", entry.id))) return { ok: false, error: `Workflow ${entry.id} already exists.` };
+    if (existsSync25(join31(kandownDir, "workflows", entry.id))) return { ok: false, error: `Workflow ${entry.id} already exists.` };
     const { workflow } = await fetchPackage(entry);
     writeWorkflowPackage(kandownDir, workflow);
     const installs = readInstalls(kandownDir);
@@ -4047,38 +4047,38 @@ var init_workflows_store = __esm({
 });
 
 // src/cli/lib/workflows-cli.ts
-import { existsSync as existsSync24, mkdirSync as mkdirSync13, readFileSync as readFileSync24, readdirSync as readdirSync10, statSync as statSync9, unlinkSync as unlinkSync8 } from "fs";
-import { basename as basename11, join as join30, resolve as resolve11 } from "path";
+import { existsSync as existsSync26, mkdirSync as mkdirSync13, readFileSync as readFileSync25, readdirSync as readdirSync10, statSync as statSync9, unlinkSync as unlinkSync8 } from "fs";
+import { basename as basename11, join as join32, resolve as resolve12 } from "path";
 function sourceFiles(directory, prefix = "") {
   const files = {};
   for (const name of readdirSync10(directory)) {
-    const absolute = join30(directory, name);
-    const relative3 = prefix ? `${prefix}/${name}` : name;
-    if (statSync9(absolute).isDirectory()) Object.assign(files, sourceFiles(absolute, relative3));
-    else files[relative3] = readFileSync24(absolute, "utf8");
+    const absolute = join32(directory, name);
+    const relative4 = prefix ? `${prefix}/${name}` : name;
+    if (statSync9(absolute).isDirectory()) Object.assign(files, sourceFiles(absolute, relative4));
+    else files[relative4] = readFileSync25(absolute, "utf8");
   }
   return files;
 }
 function workflowRoots(kandownDir) {
   return [
-    { directory: join30(kandownDir, "workflows"), source: "local" },
-    { directory: join30(PKG_ROOT, "templates", "workflows"), source: "built-in" }
+    { directory: join32(kandownDir, "workflows"), source: "local" },
+    { directory: join32(PKG_ROOT, "templates", "workflows"), source: "built-in" }
   ];
 }
 function installedStoreIds(kandownDir) {
   try {
-    const raw = JSON.parse(readFileSync24(join30(kandownDir, "workflow-installs.json"), "utf8"));
+    const raw = JSON.parse(readFileSync25(join32(kandownDir, "workflow-installs.json"), "utf8"));
     return new Set(Object.keys(raw.installs ?? {}));
   } catch {
     return /* @__PURE__ */ new Set();
   }
 }
 function workflowDirectory(kandownDir, id) {
-  return workflowRoots(kandownDir).map((root) => ({ directory: join30(root.directory, id), source: root.source })).find((item) => existsSync24(join30(item.directory, "manifest.json"))) ?? null;
+  return workflowRoots(kandownDir).map((root) => ({ directory: join32(root.directory, id), source: root.source })).find((item) => existsSync26(join32(item.directory, "manifest.json"))) ?? null;
 }
 function packageDirectories(root) {
-  if (!existsSync24(root)) return [];
-  return readdirSync10(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync24(join30(root, entry.name, "manifest.json"))).map((entry) => join30(root, entry.name));
+  if (!existsSync26(root)) return [];
+  return readdirSync10(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync26(join32(root, entry.name, "manifest.json"))).map((entry) => join32(root, entry.name));
 }
 function compatibilityError(workflow) {
   const minimum = workflow.manifest.minKandownVersion;
@@ -4128,8 +4128,8 @@ function listWorkflowPackages(kandownDir) {
 function loadWorkflowById(kandownDir, id) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new Error("Workflow id must be kebab-case.");
   for (const root of workflowRoots(kandownDir)) {
-    const directory = join30(root.directory, id);
-    if (!existsSync24(join30(directory, "manifest.json"))) continue;
+    const directory = join32(root.directory, id);
+    if (!existsSync26(join32(directory, "manifest.json"))) continue;
     const result = loadWorkflowPackage(sourceFiles(directory));
     if (!result.ok) throw new Error(result.errors.map((item) => `${item.path}: ${item.message}`).join("; "));
     const incompatible = compatibilityError(result.value);
@@ -4178,7 +4178,7 @@ function updateLocalWorkflowFile(kandownDir, id, path, content) {
   const nextFiles = { ...sourceFiles(located.directory), [path]: content };
   const validated = loadWorkflowPackage(nextFiles);
   if (!validated.ok) throw new Error(validated.errors.map((item) => `${item.path}: ${item.message}`).join("; "));
-  atomicWriteFileSync(join30(located.directory, path), content);
+  atomicWriteFileSync(join32(located.directory, path), content);
   return validated.value;
 }
 function presetColumns(workflow) {
@@ -4238,32 +4238,32 @@ function applyBoardPreset(kandownDir, id) {
   return preview;
 }
 function writeWorkflowPackage(kandownDir, workflow) {
-  const directory = join30(kandownDir, "workflows", workflow.manifest.id);
-  if (existsSync24(directory)) throw new Error(`Local workflow "${workflow.manifest.id}" already exists.`);
-  mkdirSync13(join30(directory, "templates"), { recursive: true });
-  atomicWriteFileSync(join30(directory, "manifest.json"), `${JSON.stringify(workflow.manifest, null, 2)}
+  const directory = join32(kandownDir, "workflows", workflow.manifest.id);
+  if (existsSync26(directory)) throw new Error(`Local workflow "${workflow.manifest.id}" already exists.`);
+  mkdirSync13(join32(directory, "templates"), { recursive: true });
+  atomicWriteFileSync(join32(directory, "manifest.json"), `${JSON.stringify(workflow.manifest, null, 2)}
 `);
-  atomicWriteFileSync(join30(directory, workflow.protocol.path), workflow.protocol.content);
-  if (workflow.guide) atomicWriteFileSync(join30(directory, workflow.guide.path), workflow.guide.content);
-  if (workflow.boardPreset) atomicWriteFileSync(join30(directory, workflow.boardPreset.path), workflow.boardPreset.content);
-  for (const template of workflow.taskTemplates) atomicWriteFileSync(join30(directory, template.file), template.content);
+  atomicWriteFileSync(join32(directory, workflow.protocol.path), workflow.protocol.content);
+  if (workflow.guide) atomicWriteFileSync(join32(directory, workflow.guide.path), workflow.guide.content);
+  if (workflow.boardPreset) atomicWriteFileSync(join32(directory, workflow.boardPreset.path), workflow.boardPreset.content);
+  for (const template of workflow.taskTemplates) atomicWriteFileSync(join32(directory, template.file), template.content);
   return directory;
 }
 function replaceStoreWorkflowPackage(kandownDir, workflow) {
   if (!installedStoreIds(kandownDir).has(workflow.manifest.id)) throw new Error("Only store-installed workflows can be updated in place.");
-  const directory = join30(kandownDir, "workflows", workflow.manifest.id);
+  const directory = join32(kandownDir, "workflows", workflow.manifest.id);
   const declared = new Set(["manifest.json", workflow.protocol.path, workflow.guide?.path, workflow.boardPreset?.path, ...workflow.taskTemplates.map((item) => item.file)].filter((item) => Boolean(item)));
-  if (existsSync24(directory)) {
-    for (const path of Object.keys(sourceFiles(directory))) if (!declared.has(path)) unlinkSync8(join30(directory, path));
-  } else mkdirSync13(join30(directory, "templates"), { recursive: true });
-  atomicWriteFileSync(join30(directory, "manifest.json"), `${JSON.stringify(workflow.manifest, null, 2)}
+  if (existsSync26(directory)) {
+    for (const path of Object.keys(sourceFiles(directory))) if (!declared.has(path)) unlinkSync8(join32(directory, path));
+  } else mkdirSync13(join32(directory, "templates"), { recursive: true });
+  atomicWriteFileSync(join32(directory, "manifest.json"), `${JSON.stringify(workflow.manifest, null, 2)}
 `);
-  atomicWriteFileSync(join30(directory, workflow.protocol.path), workflow.protocol.content);
-  if (workflow.guide) atomicWriteFileSync(join30(directory, workflow.guide.path), workflow.guide.content);
-  if (workflow.boardPreset) atomicWriteFileSync(join30(directory, workflow.boardPreset.path), workflow.boardPreset.content);
+  atomicWriteFileSync(join32(directory, workflow.protocol.path), workflow.protocol.content);
+  if (workflow.guide) atomicWriteFileSync(join32(directory, workflow.guide.path), workflow.guide.content);
+  if (workflow.boardPreset) atomicWriteFileSync(join32(directory, workflow.boardPreset.path), workflow.boardPreset.content);
   for (const template of workflow.taskTemplates) {
-    mkdirSync13(join30(directory, "templates"), { recursive: true });
-    atomicWriteFileSync(join30(directory, template.file), template.content);
+    mkdirSync13(join32(directory, "templates"), { recursive: true });
+    atomicWriteFileSync(join32(directory, template.file), template.content);
   }
   return directory;
 }
@@ -4364,8 +4364,8 @@ ${workflow.guide.content}` : ""}`);
       return;
     }
     if (sub === "validate" || sub === "pack") {
-      const directory = resolve11(args.positional[1] ?? "");
-      if (!existsSync24(join30(directory, "manifest.json"))) throw new Error("Expected a workflow directory containing manifest.json.");
+      const directory = resolve12(args.positional[1] ?? "");
+      if (!existsSync26(join32(directory, "manifest.json"))) throw new Error("Expected a workflow directory containing manifest.json.");
       const result = loadWorkflowPackage(sourceFiles(directory));
       if (!result.ok) throw new Error(result.errors.map((item) => `${item.path}: ${item.message}`).join("\n"));
       if (sub === "validate") {
@@ -4374,14 +4374,14 @@ ${workflow.guide.content}` : ""}`);
       }
       const capsule = exportWorkflowCapsule(result.value);
       if (!capsule.ok) throw new Error(capsule.errors.map((item) => item.message).join("; "));
-      const destination = resolve11(String(args.flags.output || `${result.value.manifest.id}.kandown-workflow.md`));
+      const destination = resolve12(String(args.flags.output || `${result.value.manifest.id}.kandown-workflow.md`));
       atomicWriteFileSync(destination, capsule.value);
       success(`Packed ${destination}.`);
       return;
     }
     if (sub === "import") {
-      const capsulePath = resolve11(args.positional[1] ?? "");
-      const result = importWorkflowCapsule(readFileSync24(capsulePath, "utf8"));
+      const capsulePath = resolve12(args.positional[1] ?? "");
+      const result = importWorkflowCapsule(readFileSync25(capsulePath, "utf8"));
       if (!result.ok) throw new Error(result.errors.map((item) => `${item.path}: ${item.message}`).join("\n"));
       success(`Imported ${writeWorkflowPackage(kandownDir, result.value)}.`);
       return;
@@ -4409,8 +4409,8 @@ var init_workflows_cli = __esm({
 
 // src/cli/cli.ts
 init_updater();
-import { existsSync as existsSync41 } from "fs";
-import { join as join48 } from "path";
+import { existsSync as existsSync42 } from "fs";
+import { join as join49 } from "path";
 
 // src/cli/lib/daemon.ts
 init_updater();
@@ -6773,9 +6773,9 @@ function readSourceFiles(directory, prefix = "") {
   const files = {};
   for (const name of readdirSync7(directory)) {
     const absolute = join15(directory, name);
-    const relative3 = prefix ? `${prefix}/${name}` : name;
-    if (statSync6(absolute).isDirectory()) Object.assign(files, readSourceFiles(absolute, relative3));
-    else files[relative3] = readFileSync14(absolute, "utf8");
+    const relative4 = prefix ? `${prefix}/${name}` : name;
+    if (statSync6(absolute).isDirectory()) Object.assign(files, readSourceFiles(absolute, relative4));
+    else files[relative4] = readFileSync14(absolute, "utf8");
   }
   return files;
 }
@@ -7005,9 +7005,9 @@ function readSourceFiles2(directory, prefix = "") {
   const files = {};
   for (const name of readdirSync8(directory)) {
     const absolute = join17(directory, name);
-    const relative3 = prefix ? `${prefix}/${name}` : name;
-    if (statSync7(absolute).isDirectory()) Object.assign(files, readSourceFiles2(absolute, relative3));
-    else files[relative3] = readFileSync16(absolute, "utf8");
+    const relative4 = prefix ? `${prefix}/${name}` : name;
+    if (statSync7(absolute).isDirectory()) Object.assign(files, readSourceFiles2(absolute, relative4));
+    else files[relative4] = readFileSync16(absolute, "utf8");
   }
   return files;
 }
@@ -8073,14 +8073,203 @@ function cmdRank(rawArgs) {
 }
 
 // src/cli/commands/daemon.ts
-import { join as join34 } from "path";
+import { join as join36 } from "path";
 
 // src/cli/lib/server.ts
 import { createServer } from "http";
-import { existsSync as existsSync26, readFileSync as readFileSync25, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync14, statSync as statSync10, createReadStream as createReadStream4 } from "fs";
-import { basename as basename12, join as join33 } from "path";
+import { existsSync as existsSync28, readFileSync as readFileSync26, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync14, statSync as statSync10, createReadStream as createReadStream4 } from "fs";
+import { basename as basename12, join as join35 } from "path";
 import { execFile as execFile2, spawn as spawn10 } from "child_process";
 import { promisify as promisify2 } from "util";
+
+// src/cli/lib/ki/workspace.ts
+init_elements();
+import { existsSync as existsSync22 } from "fs";
+import { homedir as homedir12 } from "os";
+import { isAbsolute as isAbsolute3, join as join23, relative } from "path";
+init_board_reader();
+
+// src/cli/lib/ki/settings.ts
+import { existsSync as existsSync21, readFileSync as readFileSync20 } from "fs";
+import { homedir as homedir11 } from "os";
+import { isAbsolute as isAbsolute2, join as join22, resolve as resolve9 } from "path";
+
+// src/lib/pricing.ts
+var PRICES = [
+  ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+  ["claude-mythos-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+  ["claude-fable-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+  ["claude-mythos-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+  ["claude-fable-5", { input: 10, output: 50, cacheRead: 1 }],
+  ["claude-mythos-5", { input: 10, output: 50, cacheRead: 1 }],
+  ["claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.2 }],
+  ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2 }],
+  ["claude-opus-5", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-opus-4-8", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-opus-4-7", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-opus-4-6", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-opus-4-5", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.1 }],
+  ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1 }],
+  ["claude-sonnet-5", { input: 2, output: 10, cacheRead: 0.2 }],
+  ["claude-sonnet-4-6", { input: 3, output: 15, cacheRead: 0.3 }],
+  ["claude-sonnet-4-5", { input: 3, output: 15, cacheRead: 0.3 }],
+  ["claude-haiku-4-5", { input: 1, output: 5, cacheRead: 0.1 }],
+  ["claude-haiku-5-5", {
+    input: 0.1,
+    output: 0.5,
+    cacheRead: 0.01,
+    above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
+  }]
+];
+function priceFor(model) {
+  if (!model) return null;
+  let best = null;
+  let bestLength = 0;
+  for (const [prefix, price] of PRICES) {
+    if ((model === prefix || model.startsWith(`${prefix}-`) || model.startsWith(`${prefix}[`)) && prefix.length > bestLength) {
+      best = price;
+      bestLength = prefix.length;
+    }
+  }
+  return best;
+}
+function priceOrHighest(model) {
+  return priceFor(model) ?? PRICES.reduce((best, [, p]) => p.output > best.output || p.output === best.output && p.cacheRead > best.cacheRead ? p : best, PRICES[0][1]);
+}
+function messageCostUsd(usage, model) {
+  const base = priceFor(model);
+  return base ? costAt(usage, base) : null;
+}
+function costAt(usage, base) {
+  const prompt = usage.input + usage.cacheWrite5m + usage.cacheWrite1h + usage.cacheRead;
+  const p = base.above100k && prompt > 1e5 ? base.above100k : base;
+  return (usage.input * p.input + usage.cacheWrite5m * p.input * 1.25 + usage.cacheWrite1h * p.input * 2 + usage.cacheRead * p.cacheRead + usage.output * p.output) / 1e6;
+}
+
+// src/lib/ki-limit.ts
+var DEFAULT_EUR_LIMIT = 2;
+var FALLBACK_EUR_PER_USD = 1;
+var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+function parseEffort(value) {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return EFFORT_LEVELS.includes(text) ? text : void 0;
+}
+function parseEurLimit(value) {
+  const n2 = typeof value === "number" ? value : typeof value === "string" && /^\d+([.,]\d+)?\s*€?$/.test(value.trim()) ? Number(value.replace("\u20AC", "").trim().replace(",", ".")) : NaN;
+  return Number.isFinite(n2) && n2 > 0 ? n2 : void 0;
+}
+function tokensUsd(t, model) {
+  const usage = { input: t.input, cacheWrite5m: 0, cacheWrite1h: t.cacheWrite, cacheRead: t.cacheRead, output: t.output };
+  return costAt(usage, priceOrHighest(model));
+}
+function sessionEur(record, eurPerUsd) {
+  return record.eur ?? (record.usd ?? tokensUsd(record, record.model)) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+}
+function usedEur(sessions2, eurPerUsd) {
+  return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
+}
+
+// src/cli/lib/ki/settings.ts
+var SUPPORTED_SOURCES = ["claude"];
+function expandHome(path, home = homedir11()) {
+  if (path === "~") return home;
+  if (path.startsWith("~/")) return join22(home, path.slice(2));
+  return path;
+}
+function asString(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : void 0;
+}
+function loadKiSettings(kandownDir, home = homedir11()) {
+  const projectRoot = resolve9(kandownDir, "..");
+  const file = join22(kandownDir, "ki.json");
+  const raw = existsSync21(file) ? JSON.parse(readFileSync20(file, "utf8")) : {};
+  const toPath = (value) => {
+    const expanded = expandHome(value, home);
+    return isAbsolute2(expanded) ? expanded : resolve9(projectRoot, expanded);
+  };
+  const worktreeRoot = toPath(asString(raw.worktreeRoot) ?? "~/Entwicklung/ki");
+  const repos = Array.isArray(raw.repos) ? raw.repos.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const r = entry;
+    const key = asString(r.key);
+    const path = asString(r.path);
+    if (!key || !path) return [];
+    const elements = Array.isArray(r.elements) ? r.elements.filter((e) => typeof e === "string") : "*";
+    const open2 = asString(r.open);
+    return [{ key, path: toPath(path), mainBranch: asString(r.mainBranch) ?? "main", elements, ...open2 ? { open: open2 } : {} }];
+  }) : [{ key: "repo", path: projectRoot, mainBranch: "main", elements: "*" }];
+  const poll = typeof raw.pollSeconds === "number" && raw.pollSeconds > 0 ? raw.pollSeconds : 60;
+  const sources = {};
+  const unknownSources = [];
+  if (raw.quellen && typeof raw.quellen === "object") {
+    for (const [name, count] of Object.entries(raw.quellen)) {
+      if (typeof count !== "number" || !Number.isInteger(count) || count < 0) continue;
+      if (SUPPORTED_SOURCES.includes(name)) sources[name] = count;
+      else unknownSources.push(name);
+    }
+  }
+  if (!Object.keys(sources).length && !unknownSources.length) sources.claude = 1;
+  const rawVm = raw.vm && typeof raw.vm === "object" ? raw.vm : null;
+  const vmName = rawVm ? asString(rawVm.name) : void 0;
+  const vm = rawVm && vmName ? {
+    name: vmName,
+    server: asString(rawVm.server) ?? `${vmName}-vm`,
+    dirs: Array.isArray(rawVm.dirs) ? rawVm.dirs.filter((d) => typeof d === "string") : ["apps:/Applications:ro"],
+    idleMinutes: typeof rawVm.idleMinutes === "number" && rawVm.idleMinutes > 0 ? rawVm.idleMinutes : 10,
+    checkSeconds: typeof rawVm.checkSeconds === "number" && rawVm.checkSeconds > 0 ? rawVm.checkSeconds : 60
+  } : void 0;
+  return {
+    worktreeRoot,
+    stateDir: toPath(asString(raw.stateDir) ?? join22(worktreeRoot, ".laeufe")),
+    repos,
+    eurLimit: parseEurLimit(raw.euroGrenze) ?? DEFAULT_EUR_LIMIT,
+    pollSeconds: poll,
+    claudeProjectsDir: toPath(asString(raw.claudeProjectsDir) ?? "~/.claude/projects"),
+    mcpServer: asString(raw.mcpServer) ?? "kandown",
+    ...asString(raw.gitName) ? { gitName: asString(raw.gitName) } : {},
+    ...asString(raw.gitEmail) ? { gitEmail: asString(raw.gitEmail) } : {},
+    sources,
+    ...unknownSources.length ? { unknownSources } : {},
+    ...vm ? { vm } : {},
+    model: asString(raw.modell) ?? asString(raw.model) ?? "claude-opus-5-5",
+    effort: asString(raw.aufwand) ?? asString(raw.effort) ?? "high"
+  };
+}
+function reposForElements(repos, elements) {
+  const fallback = repos.find((r) => r.elements === "*");
+  const picked = /* @__PURE__ */ new Set();
+  const list = elements.length ? elements : [""];
+  for (const element of list) {
+    const lower = element.toLowerCase();
+    const match = repos.find((r) => r.elements !== "*" && r.elements.some((e) => e.toLowerCase() === lower));
+    const repo = match ?? fallback;
+    if (repo) picked.add(repo);
+  }
+  return repos.filter((r) => picked.has(r));
+}
+
+// src/cli/lib/ki/workspace.ts
+function ticketProjects(kandownDir, id, home = homedir12()) {
+  if (!findTaskPath(kandownDir, id)) return [];
+  const settings = loadKiSettings(kandownDir, home);
+  const elements = taskElements(readTask(kandownDir, id).frontmatter.element);
+  return reposForElements(settings.repos, elements).flatMap((repo) => {
+    if (!repo.open) return [];
+    const worktree = join23(settings.worktreeRoot, `${repo.key}-${id}`);
+    const folder = existsSync22(worktree) ? worktree : repo.path;
+    const file = join23(folder, repo.open);
+    const inside = relative(folder, file);
+    if (!inside || inside.startsWith("..") || isAbsolute3(inside)) return [];
+    return [{ key: repo.key, name: repo.open.replace(/\/+$/, "").split("/").pop() ?? repo.open, file }];
+  });
+}
+function openTicketProject(project) {
+  if (!existsSync22(project.file)) throw new Error(`Not found: ${project.file}`);
+  if (process.env.KANDOWN_NO_OPEN !== "1") openAttachment(project.file);
+}
+
+// src/cli/lib/server.ts
 init_board_reader();
 init_task_filename();
 init_parser();
@@ -9641,7 +9830,7 @@ function createOrchestrator(projectRoot, kandownDir, options = {}) {
 // src/cli/lib/agent/session-edits.ts
 init_board_reader();
 init_task_filename();
-import { basename as basename7, isAbsolute as isAbsolute2, join as join22, resolve as resolvePath, sep as sep2 } from "path";
+import { basename as basename7, isAbsolute as isAbsolute4, join as join24, resolve as resolvePath, sep as sep2 } from "path";
 var DIFF_CHAR_CAP = 24e3;
 var IDLE_TIMEOUT_MS = 12e4;
 var TURN_LINGER_MS = 1e4;
@@ -9654,7 +9843,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
   const turnLingerMs = options.turnLingerMs ?? TURN_LINGER_MS;
   const subscribe = options.subscribe ?? subscribeAgentSession;
   const now = options.now ?? (() => Date.now());
-  const archiveDir = join22(tasksDir, "archive");
+  const archiveDir = join24(tasksDir, "archive");
   const sessions2 = /* @__PURE__ */ new Map();
   const unsubscribes = /* @__PURE__ */ new Map();
   const idleTimers = /* @__PURE__ */ new Map();
@@ -9760,7 +9949,7 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
       if (unsubscribes.has(sessionId)) return;
       const unsubscribe = subscribe(sessionId, (event) => {
         if (event.type === "file_changed") {
-          const absolute = isAbsolute2(event.path) ? event.path : join22(projectRoot, event.path);
+          const absolute = isAbsolute4(event.path) ? event.path : join24(projectRoot, event.path);
           const taskId = taskIdForPath(absolute);
           if (taskId) activatePair(sessionId, taskId, harnessId);
         } else if (event.type === "turn_completed") {
@@ -9851,17 +10040,17 @@ function createSessionEditTracker(projectRoot, tasksDir, broadcast, options = {}
 }
 
 // src/cli/lib/file-watcher.ts
-import { createReadStream as createReadStream3, readFileSync as readFileSync20, statSync as statSync8 } from "fs";
+import { createReadStream as createReadStream3, readFileSync as readFileSync21, statSync as statSync8 } from "fs";
 import { createHash as createHash3 } from "crypto";
-import { basename as basename10, join as join25 } from "path";
+import { basename as basename10, join as join27 } from "path";
 
-// node_modules/chokidar/esm/index.js
+// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// node_modules/readdirp/esm/index.js
+// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -10080,7 +10269,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// node_modules/chokidar/esm/handler.js
+// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -10836,7 +11025,7 @@ var NodeFsHandler = class {
   }
 };
 
-// node_modules/chokidar/esm/index.js
+// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -10862,11 +11051,11 @@ function createPattern(matcher) {
       if (matcher.path === string)
         return true;
       if (matcher.recursive) {
-        const relative3 = sysPath2.relative(matcher.path, string);
-        if (!relative3) {
+        const relative4 = sysPath2.relative(matcher.path, string);
+        if (!relative4) {
           return false;
         }
-        return !relative3.startsWith("..") && !sysPath2.isAbsolute(relative3);
+        return !relative4.startsWith("..") && !sysPath2.isAbsolute(relative4);
       }
       return false;
     };
@@ -11564,11 +11753,11 @@ function hashFileSync(filePath) {
   return createHash3("sha256").update(content).digest("hex");
 }
 function taskFilePath(tasksDir, taskId) {
-  for (const directory of [tasksDir, join25(tasksDir, "archive")]) {
+  for (const directory of [tasksDir, join27(tasksDir, "archive")]) {
     const match = resolveTaskFilename(taskId, listTaskFilenames(directory));
-    if (match) return join25(directory, match.filename);
+    if (match) return join27(directory, match.filename);
   }
-  return join25(tasksDir, "archive", `${taskId}.md`);
+  return join27(tasksDir, "archive", `${taskId}.md`);
 }
 var FileWatcher = class {
   watcher = null;
@@ -11600,7 +11789,7 @@ var FileWatcher = class {
    */
   start(kandownDir) {
     const tasksDir = getTasksDir(kandownDir);
-    const configPath = join25(kandownDir, "kandown.json");
+    const configPath = join27(kandownDir, "kandown.json");
     const existingIds = listTaskIds(kandownDir);
     for (const id of existingIds) {
       this.knownTaskIds.add(id);
@@ -11612,7 +11801,7 @@ var FileWatcher = class {
       } catch {
       }
     }
-    this.watcher = watch([join25(tasksDir, "*.md"), join25(tasksDir, "archive", "*.md"), configPath], {
+    this.watcher = watch([join27(tasksDir, "*.md"), join27(tasksDir, "archive", "*.md"), configPath], {
       ignoreInitial: true,
       awaitWriteFinish: { stabilityThreshold: 25, pollInterval: 25 },
       alwaysStat: true
@@ -11663,7 +11852,7 @@ var FileWatcher = class {
   handleFsEvent(event, filePath, kandownDir) {
     if (this.stopped) return;
     const tasksDir = getTasksDir(kandownDir);
-    const configPath = join25(kandownDir, "kandown.json");
+    const configPath = join27(kandownDir, "kandown.json");
     if (filePath === configPath) {
       const key = `config:${event}`;
       const existing = this.debounceTimers.get(key);
@@ -11696,7 +11885,7 @@ var FileWatcher = class {
   readSmallFile(filePath) {
     try {
       if (statSync8(filePath).size > CONTENT_CACHE_MAX_BYTES) return void 0;
-      return readFileSync20(filePath, "utf8");
+      return readFileSync21(filePath, "utf8");
     } catch {
       return void 0;
     }
@@ -11759,7 +11948,7 @@ var FileWatcher = class {
   async pollHashes(kandownDir) {
     if (this.stopped) return;
     const tasksDir = getTasksDir(kandownDir);
-    const configPath = join25(kandownDir, "kandown.json");
+    const configPath = join27(kandownDir, "kandown.json");
     try {
       const newHash = hashFileSync(configPath);
     } catch {
@@ -11827,16 +12016,16 @@ function createWatcher() {
 }
 
 // src/cli/lib/agent/session-index.ts
-import { mkdirSync as mkdirSync10, readFileSync as readFileSync21, readdirSync as readdirSync9, realpathSync as realpathSync2, unlinkSync as unlinkSync7 } from "fs";
-import { homedir as homedir11 } from "os";
-import { join as join26 } from "path";
+import { mkdirSync as mkdirSync10, readFileSync as readFileSync22, readdirSync as readdirSync9, realpathSync as realpathSync2, unlinkSync as unlinkSync7 } from "fs";
+import { homedir as homedir13 } from "os";
+import { join as join28 } from "path";
 init_atomic_write();
 function sessionIndexBaseDir() {
-  return join26(homedir11(), ".kandown", "sessions");
+  return join28(homedir13(), ".kandown", "sessions");
 }
 function sessionIndexDir(projectRoot) {
   const canonicalProject = canonicalizeProjectPath(projectRoot, realpathSync2);
-  return join26(sessionIndexBaseDir(), projectHash(canonicalProject));
+  return join28(sessionIndexBaseDir(), projectHash(canonicalProject));
 }
 function entryFileName(id) {
   if (typeof id !== "string") return null;
@@ -11845,7 +12034,7 @@ function entryFileName(id) {
 }
 function entryPath(projectRoot, id) {
   const fileName = entryFileName(id);
-  return fileName ? join26(sessionIndexDir(projectRoot), fileName) : null;
+  return fileName ? join28(sessionIndexDir(projectRoot), fileName) : null;
 }
 function isSessionIndexEntry(value) {
   if (!value || typeof value !== "object") return false;
@@ -11862,7 +12051,7 @@ function readEntry(projectRoot, id) {
   const file = entryPath(projectRoot, id);
   if (!file) return null;
   try {
-    const parsed = JSON.parse(readFileSync21(file, "utf8"));
+    const parsed = JSON.parse(readFileSync22(file, "utf8"));
     return isSessionIndexEntry(parsed) ? parsed : null;
   } catch {
     return null;
@@ -11911,7 +12100,7 @@ function listSessionIndexEntries(projectRoot) {
   for (const fileName of fileNames) {
     if (!fileName.endsWith(".json")) continue;
     try {
-      const parsed = JSON.parse(readFileSync21(join26(dir, fileName), "utf8"));
+      const parsed = JSON.parse(readFileSync22(join28(dir, fileName), "utf8"));
       if (isSessionIndexEntry(parsed)) entries.push(parsed);
     } catch {
       continue;
@@ -11941,7 +12130,7 @@ init_atomic_write();
 init_atomic_write();
 init_board_reader();
 init_config2();
-import { readFileSync as readFileSync22 } from "fs";
+import { readFileSync as readFileSync23 } from "fs";
 init_dependencies();
 init_serializer();
 init_task_meta();
@@ -12042,7 +12231,7 @@ async function performTaskMove(host, kandownDir, taskId, targetStatus, toIndex) 
         status: target,
         rank: newRank
       }), current.body);
-      const prevContent = readFileSync22(path, "utf8");
+      const prevContent = readFileSync23(path, "utf8");
       atomicWriteFileSync(path, nextContent);
       pushUndo(kandownDir, {
         type: "move",
@@ -12089,7 +12278,7 @@ async function moveTaskWithGates(host, kandownDir, taskId, targetStatus, toIndex
 
 // src/cli/lib/extensions-store.ts
 import { mkdirSync as mkdirSync11, writeFileSync as writeFileSync6 } from "fs";
-import { join as join27 } from "path";
+import { join as join29 } from "path";
 var DEFAULT_REGISTRY_URL = "https://raw.githubusercontent.com/vava-nessa/kandown/main/registry/extensions.json";
 var REGISTRY_FILES = ["manifest.json", "index.js", "index.ts", "web.js", "styles.css"];
 async function fetchRegistry(url = DEFAULT_REGISTRY_URL) {
@@ -12141,11 +12330,11 @@ async function installExtension2(projectDir, input) {
   if (!manifest.id || !/^[a-z][a-z0-9-]{0,63}$/.test(manifest.id)) {
     return { ok: false, error: "manifest.json is missing a valid id" };
   }
-  const destDir = join27(projectDir, ".kandown", "extensions", manifest.id);
+  const destDir = join29(projectDir, ".kandown", "extensions", manifest.id);
   mkdirSync11(destDir, { recursive: true });
   const copied = [];
   const write = (relPath, content) => {
-    writeFileSync6(join27(destDir, relPath), content, "utf8");
+    writeFileSync6(join29(destDir, relPath), content, "utf8");
     copied.push(relPath);
   };
   write("manifest.json", manifestJson);
@@ -12166,8 +12355,8 @@ async function installExtension2(projectDir, input) {
 }
 
 // src/cli/lib/themes-store.ts
-import { existsSync as existsSync22, mkdirSync as mkdirSync12, writeFileSync as writeFileSync7 } from "fs";
-import { join as join28 } from "path";
+import { existsSync as existsSync24, mkdirSync as mkdirSync12, writeFileSync as writeFileSync7 } from "fs";
+import { join as join30 } from "path";
 
 // src/lib/themes/shared.ts
 var sharedLight = {
@@ -12355,9 +12544,9 @@ async function installTheme(projectDir, input) {
   }
   normalizeSkinId(theme.id);
   const { description: _desc, author: _author, name: _name, ..._rest } = theme;
-  const destDir = join28(projectDir, ".kandown", "themes");
+  const destDir = join30(projectDir, ".kandown", "themes");
   mkdirSync12(destDir, { recursive: true });
-  writeFileSync7(join28(destDir, `${theme.id}.json`), `${themeJson}
+  writeFileSync7(join30(destDir, `${theme.id}.json`), `${themeJson}
 `, "utf8");
   return { ok: true, id: theme.id };
 }
@@ -12381,14 +12570,14 @@ function buildProposeUrl(opts) {
   return `https://github.com/${opts.githubOwner}/${opts.githubRepo}/new/${branch}/${dir}?${params.toString()}`;
 }
 function listInstalledThemes(projectDir) {
-  const dir = join28(projectDir, ".kandown", "themes");
-  if (!existsSync22(dir)) return [];
+  const dir = join30(projectDir, ".kandown", "themes");
+  if (!existsSync24(dir)) return [];
   const themes = [];
   const { readFileSync: readFileSync35, readdirSync: readdirSync17 } = __require("fs");
   for (const file of readdirSync17(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync35(join28(dir, file), "utf8");
+      const raw = readFileSync35(join30(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed && parsed.id && parsed.light && parsed.dark) {
         themes.push({ ...parsed, isCustom: true });
@@ -12533,9 +12722,9 @@ function createDefaultRunner(kandownDir) {
 
 // src/cli/lib/runner/herdr-client.ts
 import { execFile, execFileSync as execFileSync4 } from "child_process";
-import { existsSync as existsSync25 } from "fs";
-import { homedir as homedir12 } from "os";
-import { join as join31 } from "path";
+import { existsSync as existsSync27 } from "fs";
+import { homedir as homedir14 } from "os";
+import { join as join33 } from "path";
 import { promisify } from "util";
 var execFileAsync = promisify(execFile);
 var HERDR_TAB_LABEL_PREFIX = "kd:";
@@ -12547,8 +12736,8 @@ function herdrSocketPath() {
   const explicit = process.env.HERDR_SOCKET;
   if (explicit && explicit.trim()) return explicit.trim();
   const xdg = process.env.XDG_CONFIG_HOME;
-  const base = xdg && xdg.trim() ? xdg.trim() : join31(homedir12(), ".config");
-  return join31(base, "herdr", "herdr.sock");
+  const base = xdg && xdg.trim() ? xdg.trim() : join33(homedir14(), ".config");
+  return join33(base, "herdr", "herdr.sock");
 }
 function detectHerdr() {
   const now = Date.now();
@@ -12570,7 +12759,7 @@ function probe() {
   }
   let socketExists = false;
   try {
-    socketExists = existsSync25(socket);
+    socketExists = existsSync27(socket);
   } catch {
     socketExists = false;
   }
@@ -12641,7 +12830,7 @@ function describeCallFailure(error) {
 function asRecord(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
 }
-function asString(value) {
+function asString2(value) {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 function parseHerdrPanes(payload) {
@@ -12652,17 +12841,17 @@ function parseHerdrPanes(payload) {
   for (const entry of panes) {
     const pane = asRecord(entry);
     if (!pane) continue;
-    const paneId = asString(pane.pane_id);
-    const tabId = asString(pane.tab_id);
-    const workspaceId = asString(pane.workspace_id);
+    const paneId = asString2(pane.pane_id);
+    const tabId = asString2(pane.tab_id);
+    const workspaceId = asString2(pane.workspace_id);
     if (!paneId || !tabId || !workspaceId) continue;
     out.push({
       paneId,
       tabId,
       workspaceId,
-      cwd: asString(pane.cwd),
-      agent: asString(pane.agent),
-      status: asString(pane.agent_status)
+      cwd: asString2(pane.cwd),
+      agent: asString2(pane.agent),
+      status: asString2(pane.agent_status)
     });
   }
   return out;
@@ -12675,10 +12864,10 @@ function parseHerdrTabs(payload) {
   for (const entry of tabs) {
     const tab = asRecord(entry);
     if (!tab) continue;
-    const tabId = asString(tab.tab_id);
-    const workspaceId = asString(tab.workspace_id);
+    const tabId = asString2(tab.tab_id);
+    const workspaceId = asString2(tab.workspace_id);
     if (!tabId || !workspaceId) continue;
-    out.push({ tabId, workspaceId, label: asString(tab.label) ?? "", status: asString(tab.agent_status) });
+    out.push({ tabId, workspaceId, label: asString2(tab.label) ?? "", status: asString2(tab.agent_status) });
   }
   return out;
 }
@@ -12734,7 +12923,7 @@ init_board_reader();
 init_board_reader();
 import { execSync as execSync2, spawn as spawn8 } from "child_process";
 import { writeFileSync as writeFileSync8 } from "fs";
-import { join as join32 } from "path";
+import { join as join34 } from "path";
 import { tmpdir } from "os";
 init_config2();
 init_config();
@@ -12770,7 +12959,7 @@ function prepareAgentLaunch(opts) {
   if (!taskMoved) {
     throw new Error(`Could not move task ${taskId} to ${activeStatus}: task file missing or unwritable.`);
   }
-  const contextFile = join32(tmpdir(), `kandown-${taskId}-context.md`);
+  const contextFile = join34(tmpdir(), `kandown-${taskId}-context.md`);
   const prompt = `${systemPrompt}
 
 ---
@@ -13235,7 +13424,7 @@ function buildMentionSections(kandownDir, mentionedTaskIds) {
     const taskPath = findTaskPath(kandownDir, id);
     if (!taskPath) continue;
     try {
-      const content = readFileSync25(taskPath, "utf8");
+      const content = readFileSync26(taskPath, "utf8");
       const title2 = parseTaskFile(content).frontmatter.title || `Task ${id}`;
       sections += `## Task ${id}: ${title2}
 
@@ -13329,7 +13518,7 @@ var execFileAsync2 = promisify2(execFile2);
 async function isGitWorkTree(projectRoot) {
   const cached2 = gitWorkTreeCache.get(projectRoot);
   if (cached2 !== void 0) return cached2;
-  let inside = existsSync26(join33(projectRoot, ".git"));
+  let inside = existsSync28(join35(projectRoot, ".git"));
   if (!inside) {
     try {
       const { stdout } = await execFileAsync2("git", ["rev-parse", "--is-inside-work-tree"], {
@@ -13379,15 +13568,15 @@ function readRequestBody(req) {
 }
 function syncProjectKandownHtml(kandownDir) {
   try {
-    const projectHtml = join33(kandownDir, "kandown.html");
-    const distHtml = join33(PKG_ROOT, "dist", "index.html");
-    if (!existsSync26(distHtml)) return false;
-    if (!existsSync26(projectHtml)) {
+    const projectHtml = join35(kandownDir, "kandown.html");
+    const distHtml = join35(PKG_ROOT, "dist", "index.html");
+    if (!existsSync28(distHtml)) return false;
+    if (!existsSync28(projectHtml)) {
       copyFileSync3(distHtml, projectHtml);
       return true;
     }
-    const currentContent = readFileSync25(projectHtml, "utf8");
-    const newContent = readFileSync25(distHtml, "utf8");
+    const currentContent = readFileSync26(projectHtml, "utf8");
+    const newContent = readFileSync26(distHtml, "utf8");
     if (currentContent !== newContent) {
       atomicWriteFileSync(projectHtml, newContent);
       return true;
@@ -13398,7 +13587,7 @@ function syncProjectKandownHtml(kandownDir) {
 }
 function readDaemonPort(kandownDir) {
   try {
-    const raw = JSON.parse(readFileSync25(join33(kandownDir, "daemon.json"), "utf8"));
+    const raw = JSON.parse(readFileSync26(join35(kandownDir, "daemon.json"), "utf8"));
     return typeof raw.port === "number" && Number.isInteger(raw.port) ? raw.port : null;
   } catch {
     return null;
@@ -13468,7 +13657,7 @@ async function handleApi(req, res, url, kandownDir) {
       branch = null;
     }
     try {
-      worktree = statSync10(join33(projectRoot, ".git")).isFile();
+      worktree = statSync10(join35(projectRoot, ".git")).isFile();
     } catch {
       worktree = false;
     }
@@ -13552,8 +13741,8 @@ async function handleApi(req, res, url, kandownDir) {
   if (path === "/api/board") {
     if (method === "GET") {
       const tasksDir = getTasksDir(kandownDir);
-      const boardPath = join33(tasksDir, "board.md");
-      const text = existsSync26(boardPath) ? readFileSync25(boardPath, "utf8") : "";
+      const boardPath = join35(tasksDir, "board.md");
+      const text = existsSync28(boardPath) ? readFileSync26(boardPath, "utf8") : "";
       return writeText(res, 200, text);
     }
     if (method === "PUT") {
@@ -13563,8 +13752,8 @@ async function handleApi(req, res, url, kandownDir) {
       });
       req.on("end", () => {
         const tasksDir = getTasksDir(kandownDir);
-        if (!existsSync26(tasksDir)) mkdirSync14(tasksDir, { recursive: true });
-        atomicWriteFileSync(join33(tasksDir, "board.md"), body);
+        if (!existsSync28(tasksDir)) mkdirSync14(tasksDir, { recursive: true });
+        atomicWriteFileSync(join35(tasksDir, "board.md"), body);
         broadcastSseEvent({ type: "board" });
         writeJson(res, 200, { ok: true });
       });
@@ -13598,8 +13787,8 @@ async function handleApi(req, res, url, kandownDir) {
     }
   }
   if (path === "/api/instructions") {
-    const instructionsPath = join33(kandownDir, "kandown_work.md");
-    if (method === "GET") return writeText(res, 200, existsSync26(instructionsPath) ? readFileSync25(instructionsPath, "utf8") : "");
+    const instructionsPath = join35(kandownDir, "kandown_work.md");
+    if (method === "GET") return writeText(res, 200, existsSync28(instructionsPath) ? readFileSync26(instructionsPath, "utf8") : "");
     if (method === "PUT") {
       try {
         atomicWriteFileSync(instructionsPath, await readRequestBody(req));
@@ -14068,9 +14257,9 @@ ${body.message}` : body.message;
       if (!ext) return writeText(res, 404, "Extension not found");
       const rel = parts.slice(2).join("/");
       if (!/^[a-zA-Z0-9._\/-]+$/.test(rel) || rel.includes("..")) return writeText(res, 400, "Bad path");
-      const file = join33(ext.dir, rel);
-      if (!existsSync26(file)) return writeText(res, 404, "File not found");
-      return writeText(res, 200, readFileSync25(file, "utf8"));
+      const file = join35(ext.dir, rel);
+      if (!existsSync28(file)) return writeText(res, 404, "File not found");
+      return writeText(res, 200, readFileSync26(file, "utf8"));
     }
   }
   if (path === "/api/extensions/registry" && method === "GET") {
@@ -14112,10 +14301,10 @@ ${body.message}` : body.message;
   if (path.startsWith("/api/themes/") && method === "DELETE") {
     const rawId = decodeURIComponent(path.slice("/api/themes/".length).split("?")[0] ?? "");
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(rawId)) return writeJson(res, 400, { error: "Invalid theme id" });
-    const { unlinkSync: unlinkSync10, existsSync: existsSync42 } = await import("fs");
-    const { join: join49 } = await import("path");
-    const file = join49(getProjectRoot(kandownDir), ".kandown", "themes", `${rawId}.json`);
-    if (!existsSync42(file)) return writeJson(res, 404, { error: "Theme not installed" });
+    const { unlinkSync: unlinkSync10, existsSync: existsSync43 } = await import("fs");
+    const { join: join50 } = await import("path");
+    const file = join50(getProjectRoot(kandownDir), ".kandown", "themes", `${rawId}.json`);
+    if (!existsSync43(file)) return writeJson(res, 404, { error: "Theme not installed" });
     try {
       unlinkSync10(file);
       broadcastSseEvent({ type: "themes" });
@@ -14153,6 +14342,27 @@ ${body.message}` : body.message;
       return writeJson(res, status, { error: message });
     }
   }
+  const projectRoute = path.match(/^\/api\/tasks\/([a-zA-Z0-9_-]+)\/projects$/);
+  if (projectRoute && (method === "GET" || method === "POST")) {
+    try {
+      const projects = ticketProjects(kandownDir, projectRoute[1]);
+      if (method === "GET") {
+        return writeJson(res, 200, { projects: projects.map(({ key, name }) => ({ key, name })) });
+      }
+      let input;
+      try {
+        input = JSON.parse(await readRequestBody(req));
+      } catch {
+        return writeJson(res, 400, { ok: false, error: "Invalid JSON" });
+      }
+      const project = projects.find((entry) => entry.key === input?.key);
+      if (!project) return writeJson(res, 404, { ok: false, error: "No project to open" });
+      openTicketProject(project);
+      return writeJson(res, 200, { ok: true });
+    } catch (error) {
+      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
   if (path.startsWith("/api/tasks/") && path.endsWith("/agent") && method === "POST") {
     const taskId = decodeURIComponent(path.slice("/api/tasks/".length, -"/agent".length));
     if (!/^[a-zA-Z0-9_-]+$/.test(taskId)) return writeText(res, 400, "Invalid task id");
@@ -14162,7 +14372,7 @@ ${body.message}` : body.message;
     if (!hookUrl) {
       return writeJson(res, 400, { ok: false, error: "No agent hook is configured on this daemon (KANDOWN_AGENT_HOOK_URL is not set)." });
     }
-    const content = readFileSync25(taskPath, "utf8");
+    const content = readFileSync26(taskPath, "utf8");
     const parsed = parseTaskFile(content);
     const fm = parsed.frontmatter;
     const payload = {
@@ -14270,10 +14480,10 @@ ${body.message}` : body.message;
     }
     if (!/^[a-zA-Z0-9_-]+$/.test(taskId)) return writeText(res, 400, "Invalid task id");
     const tasksDir = getTasksDir(kandownDir);
-    const archiveDir = join33(tasksDir, "archive");
+    const archiveDir = join35(tasksDir, "archive");
     const resolveIn = (directory) => {
       const match = resolveTaskFilename(taskId, listTaskFilenames(directory));
-      return match ? join33(directory, match.filename) : null;
+      return match ? join35(directory, match.filename) : null;
     };
     const activePath = resolveIn(tasksDir);
     const archivedPath = resolveIn(archiveDir);
@@ -14333,13 +14543,13 @@ ${body.message}` : body.message;
         return writeText(res, 404, "Task not found");
       }
       const destinationDir = archiving ? archiveDir : tasksDir;
-      const destination = existingDestination ?? join33(destinationDir, basename12(source));
+      const destination = existingDestination ?? join35(destinationDir, basename12(source));
       try {
-        if (!existsSync26(tasksDir)) mkdirSync14(tasksDir, { recursive: true });
-        if (!existsSync26(archiveDir)) mkdirSync14(archiveDir, { recursive: true });
+        if (!existsSync28(tasksDir)) mkdirSync14(tasksDir, { recursive: true });
+        if (!existsSync28(archiveDir)) mkdirSync14(archiveDir, { recursive: true });
         const body = await readRequestBody(req);
         atomicWriteFileSync(destination, body);
-        if (source && source !== destination && existsSync26(source)) unlinkSync9(source);
+        if (source && source !== destination && existsSync28(source)) unlinkSync9(source);
         broadcastSseEvent({ type: "task", id: taskId });
         return writeJson(res, 200, { ok: true });
       } catch (error) {
@@ -14352,20 +14562,20 @@ ${body.message}` : body.message;
     if (method === "GET") {
       const taskPath = findTaskPath(kandownDir, taskId);
       if (!taskPath) return writeText(res, 404, "Task not found");
-      return writeText(res, 200, readFileSync25(taskPath, "utf8"));
+      return writeText(res, 200, readFileSync26(taskPath, "utf8"));
     }
     if (method === "PUT") {
       try {
-        if (!existsSync26(tasksDir)) mkdirSync14(tasksDir, { recursive: true });
+        if (!existsSync28(tasksDir)) mkdirSync14(tasksDir, { recursive: true });
         const body = await readRequestBody(req);
         const rawBaseHash = req.headers["x-kandown-base-hash"];
         const baseHash = Array.isArray(rawBaseHash) ? rawBaseHash[0] : rawBaseHash;
         if (typeof baseHash === "string" && baseHash.trim()) {
           const currentPath = activePath ?? archivedPath;
-          if (currentPath && existsSync26(currentPath)) {
+          if (currentPath && existsSync28(currentPath)) {
             let currentContent = "";
             try {
-              currentContent = readFileSync25(currentPath, "utf8");
+              currentContent = readFileSync26(currentPath, "utf8");
             } catch (readError) {
               return writeJson(res, 500, {
                 error: `Failed to read current task before write: ${readError instanceof Error ? readError.message : String(readError)}`
@@ -14387,8 +14597,8 @@ ${body.message}` : body.message;
     }
     if (method === "DELETE") {
       try {
-        if (activePath && existsSync26(activePath)) unlinkSync9(activePath);
-        if (archivedPath && existsSync26(archivedPath)) unlinkSync9(archivedPath);
+        if (activePath && existsSync28(activePath)) unlinkSync9(activePath);
+        if (archivedPath && existsSync28(archivedPath)) unlinkSync9(archivedPath);
         broadcastSseEvent({ type: "task_delete", id: taskId });
         return writeJson(res, 200, { ok: true });
       } catch (error) {
@@ -14413,9 +14623,9 @@ window.__KANDOWN_TOKEN__ = ${tokenLiteral};</script>
 }
 function serveApp(res, kandownDir) {
   syncProjectKandownHtml(kandownDir);
-  const htmlPath = join33(kandownDir, "kandown.html");
-  if (existsSync26(htmlPath)) {
-    const html = readFileSync25(htmlPath, "utf8");
+  const htmlPath = join35(kandownDir, "kandown.html");
+  if (existsSync28(htmlPath)) {
+    const html = readFileSync26(htmlPath, "utf8");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(injectServerRoot(html, kandownDir));
   } else {
@@ -14487,7 +14697,7 @@ async function cmdDaemon(rest) {
     setActiveToken(token);
     const { port } = await listenOnAvailablePort(kandownDir, Number.isInteger(preferredPort) ? preferredPort : null);
     const url = `http://localhost:${port}`;
-    const metadataPath2 = join34(kandownDir, "daemon.json");
+    const metadataPath2 = join36(kandownDir, "daemon.json");
     atomicWriteFileSync(metadataPath2, JSON.stringify({
       pid: process.pid,
       port,
@@ -14887,16 +15097,16 @@ async function cmdRun(rawArgs) {
 
 // src/cli/commands/agents.ts
 init_cli_shared();
-import { existsSync as existsSync27 } from "fs";
-import { join as join35 } from "path";
+import { existsSync as existsSync29 } from "fs";
+import { join as join37 } from "path";
 init_agents_config();
 function cmdAgents(rawArgs) {
   const args = parseArgs(rawArgs);
   const kandownDir = resolveKandownDir(args.path, process.cwd());
   const sub = args.positional[0];
   if (sub === "init") {
-    const target = join35(kandownDir, "agents.json");
-    if (existsSync27(target)) {
+    const target = join37(kandownDir, "agents.json");
+    if (existsSync29(target)) {
       info(`${c.bold}agents.json${c.reset} already exists at ${target}`);
       return;
     }
@@ -14909,10 +15119,10 @@ function cmdAgents(rawArgs) {
   const catalog = loadCatalog(kandownDir);
   const installed = detectInstalledAgents(kandownDir);
   const cascade = getCascadeConfig(kandownDir);
-  const agentsFile = join35(kandownDir, "agents.json");
+  const agentsFile = join37(kandownDir, "agents.json");
   log("");
   log(`${c.bold}Agent catalog${c.reset} ${c.dim}(${installed.length}/${catalog.length} installed)${c.reset}`);
-  log(`${c.dim}catalog: ${existsSync27(agentsFile) ? agentsFile : "built-in defaults (run `kandown agents init` to commit one)"}${c.reset}`);
+  log(`${c.dim}catalog: ${existsSync29(agentsFile) ? agentsFile : "built-in defaults (run `kandown agents init` to commit one)"}${c.reset}`);
   log("");
   for (const a of catalog) {
     const ok = isAgentInstalled(a.bin);
@@ -14933,11 +15143,12 @@ function cmdAgents(rawArgs) {
 
 // src/cli/commands/ki.ts
 import { spawn as spawn11, spawnSync as spawnSync3 } from "child_process";
-import { existsSync as existsSync34 } from "fs";
+import { existsSync as existsSync35 } from "fs";
 import { randomUUID as randomUUID3 } from "crypto";
 import { resolve as resolve14 } from "path";
 import { createInterface } from "readline";
 init_cli_shared();
+init_config2();
 
 // src/cli/lib/ki/control.ts
 import { resolve as resolve13 } from "path";
@@ -14969,6 +15180,7 @@ function toRecord(raw) {
   if (effort) record.effort = effort;
   const source = str(o.source);
   if (source) record.source = source;
+  if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
   if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
   const note = str(o.note);
   if (note) record.note = note;
@@ -14998,28 +15210,6 @@ function upsertSession(value, record) {
   else list.push(record);
   return serializeSessions(list);
 }
-function sumSessions(records) {
-  const totals = { kb: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
-  let eur;
-  for (const r of records) {
-    totals.kb += r.kb ?? 0;
-    totals.input += r.input;
-    totals.cacheWrite += r.cacheWrite;
-    totals.cacheRead += r.cacheRead;
-    totals.output += r.output;
-    if (r.eur !== void 0) eur = (eur ?? 0) + r.eur;
-  }
-  if (eur !== void 0) totals.eur = Math.round(eur * 100) / 100;
-  return totals;
-}
-function parseTokenLimit(value) {
-  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? Math.round(value) : void 0;
-  if (typeof value !== "string") return void 0;
-  const m = value.trim().toLowerCase().replace(/[\s.,']/g, "").match(/^(\d+)(k?)$/);
-  if (!m) return void 0;
-  const n2 = Number(m[1]) * (m[2] ? 1e3 : 1);
-  return n2 > 0 ? n2 : void 0;
-}
 
 // src/cli/lib/ki/board.ts
 init_config();
@@ -15032,51 +15222,22 @@ init_cli_shared();
 init_config2();
 
 // src/cli/lib/ki/session-log.ts
-import { existsSync as existsSync28, readdirSync as readdirSync12, readFileSync as readFileSync26, statSync as statSync11 } from "fs";
-import { join as join36 } from "path";
-
-// src/lib/pricing.ts
-var PRICES = [
-  ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
-  ["claude-mythos-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
-  ["claude-fable-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
-  ["claude-mythos-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
-  ["claude-fable-5", { input: 10, output: 50, cacheRead: 1 }],
-  ["claude-mythos-5", { input: 10, output: 50, cacheRead: 1 }],
-  ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2 }],
-  ["claude-opus-5", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-8", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1 }],
-  ["claude-haiku-5-5", {
-    input: 0.1,
-    output: 0.5,
-    cacheRead: 0.01,
-    above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
-  }]
-];
-function priceFor(model) {
-  if (!model) return null;
-  let best = null;
-  let bestLength = 0;
-  for (const [prefix, price] of PRICES) {
-    if ((model === prefix || model.startsWith(`${prefix}-`) || model.startsWith(`${prefix}[`)) && prefix.length > bestLength) {
-      best = price;
-      bestLength = prefix.length;
-    }
-  }
-  return best;
-}
-function messageCostUsd(usage, model) {
-  const base = priceFor(model);
-  if (!base) return null;
-  const prompt = usage.input + usage.cacheWrite5m + usage.cacheWrite1h + usage.cacheRead;
-  const p = base.above100k && prompt > 1e5 ? base.above100k : base;
-  return (usage.input * p.input + usage.cacheWrite5m * p.input * 1.25 + usage.cacheWrite1h * p.input * 2 + usage.cacheRead * p.cacheRead + usage.output * p.output) / 1e6;
-}
-
-// src/cli/lib/ki/session-log.ts
+import { existsSync as existsSync30, readdirSync as readdirSync12, readFileSync as readFileSync27, statSync as statSync11 } from "fs";
+import { join as join38 } from "path";
 function n(value) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+function messageUsage(usage) {
+  const write = n(usage.cache_creation_input_tokens);
+  const split = usage.cache_creation;
+  const write1h = split && typeof split === "object" ? n(split.ephemeral_1h_input_tokens) : 0;
+  return {
+    input: n(usage.input_tokens),
+    cacheWrite5m: Math.max(0, write - write1h),
+    cacheWrite1h: write1h,
+    cacheRead: n(usage.cache_read_input_tokens),
+    output: n(usage.output_tokens)
+  };
 }
 function answerOf(entry) {
   if (entry.type !== "assistant") return null;
@@ -15086,10 +15247,6 @@ function answerOf(entry) {
   if (!usage || typeof usage !== "object") return null;
   const key = typeof message.id === "string" && message.id ? message.id : typeof entry.uuid === "string" ? entry.uuid : "";
   if (!key) return null;
-  const write = n(usage.cache_creation_input_tokens);
-  const split = usage.cache_creation;
-  const write1h = split && typeof split === "object" ? n(split.ephemeral_1h_input_tokens) : 0;
-  const write5m = split && typeof split === "object" ? n(split.ephemeral_5m_input_tokens) + Math.max(0, write - write1h - n(split.ephemeral_5m_input_tokens)) : write;
   const model = typeof message.model === "string" && message.model && !message.model.startsWith("<") ? message.model : void 0;
   return {
     key,
@@ -15097,11 +15254,7 @@ function answerOf(entry) {
       model,
       effort: typeof entry.effort === "string" && entry.effort ? entry.effort : void 0,
       time: typeof entry.timestamp === "string" ? entry.timestamp : void 0,
-      input: n(usage.input_tokens),
-      cacheWrite5m: write5m,
-      cacheWrite1h: write1h,
-      cacheRead: n(usage.cache_read_input_tokens),
-      output: n(usage.output_tokens)
+      ...messageUsage(usage)
     }
   };
 }
@@ -15121,7 +15274,7 @@ function summarizeSessionLog(texts) {
       if (found) answers.set(found.key, found.answer);
     }
   }
-  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, unpricedModels: [] };
+  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, limitUsd: 0, unpricedModels: [] };
   let usd = 0;
   let priced = true;
   let lastModelTime = "";
@@ -15143,6 +15296,7 @@ function summarizeSessionLog(texts) {
     }
     const tokens = a.input + a.cacheWrite5m + a.cacheWrite1h + a.cacheRead + a.output;
     if (tokens === 0) continue;
+    summary.limitUsd += costAt(a, priceOrHighest(a.model));
     const cost = messageCostUsd(a, a.model);
     if (cost === null) {
       priced = false;
@@ -15156,12 +15310,12 @@ function summarizeSessionLog(texts) {
   return summary;
 }
 function findSessionLogFiles(projectsDir, sessionId) {
-  if (!existsSync28(projectsDir)) return { main: null, subagents: [] };
+  if (!existsSync30(projectsDir)) return { main: null, subagents: [] };
   for (const project of readdirSync12(projectsDir)) {
-    const main2 = join36(projectsDir, project, `${sessionId}.jsonl`);
-    if (!existsSync28(main2)) continue;
-    const subDir = join36(projectsDir, project, sessionId, "subagents");
-    const subagents = existsSync28(subDir) ? readdirSync12(subDir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => join36(subDir, f)) : [];
+    const main2 = join38(projectsDir, project, `${sessionId}.jsonl`);
+    if (!existsSync30(main2)) continue;
+    const subDir = join38(projectsDir, project, sessionId, "subagents");
+    const subagents = existsSync30(subDir) ? readdirSync12(subDir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => join38(subDir, f)) : [];
     return { main: main2, subagents };
   }
   return { main: null, subagents: [] };
@@ -15169,7 +15323,7 @@ function findSessionLogFiles(projectsDir, sessionId) {
 function readSessionRecord(projectsDir, sessionId, options = {}) {
   const { main: main2, subagents } = findSessionLogFiles(projectsDir, sessionId);
   if (!main2) return null;
-  const texts = [main2, ...subagents].map((file) => readFileSync26(file, "utf8"));
+  const texts = [main2, ...subagents].map((file) => readFileSync27(file, "utf8"));
   const summary = summarizeSessionLog(texts);
   const record = {
     id: sessionId,
@@ -15183,6 +15337,7 @@ function readSessionRecord(projectsDir, sessionId, options = {}) {
   };
   if (summary.model) record.model = summary.model;
   if (summary.effort) record.effort = summary.effort;
+  if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 1e4) / 1e4;
   if (summary.usd !== void 0 && options.eurPerUsd && options.eurPerUsd > 0) {
     record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
   }
@@ -15213,8 +15368,12 @@ var NOTES = {
   review: "beendet: fertig \u2192 Review",
   limit: "own-token-limit-for-this-ticket-exceeded",
   noMove: "beendet: ohne Spaltenwechsel",
-  vmCrashed: "pausiert: VM abgest\xFCrzt"
+  vmCrashed: "pausiert: VM abgest\xFCrzt",
+  vmInUse: "pausiert: VM in Benutzung"
 };
+function modeMismatchNote(expected, actual) {
+  return `abgebrochen: Modus \u201E${expected}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C)`;
+}
 function vmBusyNote(holder) {
   return `pausiert: VM belegt (${holder})`;
 }
@@ -15232,9 +15391,11 @@ var STATES = {
   paused: { assignee: null, toReady: "never", again: "afterWait", colour: "yellow" },
   aborted: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
   vmBusy: { assignee: null, toReady: "never", again: "afterVmFree", colour: "yellow" },
-  vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" }
+  vmCrashed: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
+  vmInUse: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" }
 };
 function endState(end, statusBefore, statusAfter, roleOf, now) {
+  if (end.modeMismatch) return { kind: "error", note: modeMismatchNote(end.modeMismatch.expected, end.modeMismatch.actual) };
   if (end.limitStop) return { kind: "limit", note: NOTES.limit };
   if (end.vm?.kind === "crashed") return { kind: "vmCrashed", note: NOTES.vmCrashed };
   const failed = end.resultError || end.code !== 0;
@@ -15245,6 +15406,7 @@ function endState(end, statusBefore, statusAfter, roleOf, now) {
   }
   const sameColumn = statusAfter.toLowerCase() === statusBefore.toLowerCase();
   if (end.vm?.kind === "busy" && sameColumn) return { kind: "vmBusy", note: vmBusyNote(end.vm.holder), holder: end.vm.holder };
+  if (end.vm?.kind === "inUse" && sameColumn) return { kind: "vmInUse", note: NOTES.vmInUse };
   if (failed) return { kind: "aborted", note: NOTES.aborted };
   if (sameColumn) return { kind: "noMove", note: NOTES.noMove };
   const role = roleOf(statusAfter);
@@ -15284,7 +15446,9 @@ var Board = class {
           archived: fm.archived === true,
           elements: taskElements(fm.element),
           sessions: typeof fm.sessions === "string" ? fm.sessions : void 0,
-          tokenLimit: parseTokenLimit(fm.token_limit)
+          eurLimit: parseEurLimit(fm.eur_limit),
+          model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
+          effort: parseEffort(fm.effort)
         });
       } catch {
       }
@@ -15349,6 +15513,22 @@ var Board = class {
     });
   }
   /**
+   * t107 Q.34: appends a line to the ticket's report, with the date as a prefix.
+   * Used when the AI stopped without moving the ticket, so the user sees why.
+   */
+  async appendReport(id, line) {
+    const stamp = this.deps.now().toISOString().slice(0, 10);
+    await this.changeTask(id, (fm) => {
+      const previous = typeof fm.report === "string" ? fm.report : "";
+      const entry = `**${stamp}**
+
+${line}`;
+      fm.report = previous.trim() ? `${previous}
+
+${entry}` : entry;
+    });
+  }
+  /**
    * Writes a state of the table (states.ts): the session row with the note,
    * the assignee and, in the script's own cases, the move to Todo.
    * `row` null = no session row (the ticket has none yet): only the assignee.
@@ -15369,104 +15549,16 @@ var Board = class {
 };
 
 // src/cli/lib/ki/checks.ts
-function outputLimit(task, defaultLimit) {
-  return task.tokenLimit ?? defaultLimit;
-}
-function usedOutput(task) {
-  return sumSessions(parseSessions(task.sessions)).output;
-}
-function checkStart(task, defaultLimit) {
-  const used = usedOutput(task);
-  const limit = outputLimit(task, defaultLimit);
+function checkStart(task, generalLimit, eurPerUsd) {
+  const used = usedEur(parseSessions(task.sessions), eurPerUsd);
+  const limit = task.eurLimit ?? generalLimit;
   if (used >= limit) return { ok: false, outcome: { kind: "limit", note: NOTES.limit }, used, limit };
   return { ok: true, used, limit, stopAt: 2 * limit };
 }
 
 // src/cli/lib/ki/folders.ts
-import { existsSync as existsSync30, lstatSync, mkdirSync as mkdirSync15, readdirSync as readdirSync13, rmdirSync, symlinkSync } from "fs";
-import { join as join38 } from "path";
-
-// src/cli/lib/ki/settings.ts
-import { existsSync as existsSync29, readFileSync as readFileSync27 } from "fs";
-import { homedir as homedir13 } from "os";
-import { isAbsolute as isAbsolute4, join as join37, resolve as resolve12 } from "path";
-var SUPPORTED_SOURCES = ["claude"];
-function expandHome(path, home = homedir13()) {
-  if (path === "~") return home;
-  if (path.startsWith("~/")) return join37(home, path.slice(2));
-  return path;
-}
-function asString2(value) {
-  return typeof value === "string" && value.trim() ? value.trim() : void 0;
-}
-function loadKiSettings(kandownDir, home = homedir13()) {
-  const projectRoot = resolve12(kandownDir, "..");
-  const file = join37(kandownDir, "ki.json");
-  const raw = existsSync29(file) ? JSON.parse(readFileSync27(file, "utf8")) : {};
-  const toPath = (value) => {
-    const expanded = expandHome(value, home);
-    return isAbsolute4(expanded) ? expanded : resolve12(projectRoot, expanded);
-  };
-  const worktreeRoot = toPath(asString2(raw.worktreeRoot) ?? "~/Entwicklung/ki");
-  const repos = Array.isArray(raw.repos) ? raw.repos.flatMap((entry) => {
-    if (!entry || typeof entry !== "object") return [];
-    const r = entry;
-    const key = asString2(r.key);
-    const path = asString2(r.path);
-    if (!key || !path) return [];
-    const elements = Array.isArray(r.elements) ? r.elements.filter((e) => typeof e === "string") : "*";
-    return [{ key, path: toPath(path), mainBranch: asString2(r.mainBranch) ?? "main", elements }];
-  }) : [{ key: "repo", path: projectRoot, mainBranch: "main", elements: "*" }];
-  const limit = typeof raw.defaultOutputLimit === "number" && raw.defaultOutputLimit > 0 ? raw.defaultOutputLimit : 5e4;
-  const poll = typeof raw.pollSeconds === "number" && raw.pollSeconds > 0 ? raw.pollSeconds : 60;
-  const sources = {};
-  const unknownSources = [];
-  if (raw.quellen && typeof raw.quellen === "object") {
-    for (const [name, count] of Object.entries(raw.quellen)) {
-      if (typeof count !== "number" || !Number.isInteger(count) || count < 0) continue;
-      if (SUPPORTED_SOURCES.includes(name)) sources[name] = count;
-      else unknownSources.push(name);
-    }
-  }
-  if (!Object.keys(sources).length && !unknownSources.length) sources.claude = 1;
-  const rawVm = raw.vm && typeof raw.vm === "object" ? raw.vm : null;
-  const vmName = rawVm ? asString2(rawVm.name) : void 0;
-  const vm = rawVm && vmName ? {
-    name: vmName,
-    server: asString2(rawVm.server) ?? `${vmName}-vm`,
-    dirs: Array.isArray(rawVm.dirs) ? rawVm.dirs.filter((d) => typeof d === "string") : ["apps:/Applications:ro"],
-    idleMinutes: typeof rawVm.idleMinutes === "number" && rawVm.idleMinutes > 0 ? rawVm.idleMinutes : 10,
-    checkSeconds: typeof rawVm.checkSeconds === "number" && rawVm.checkSeconds > 0 ? rawVm.checkSeconds : 60
-  } : void 0;
-  return {
-    worktreeRoot,
-    stateDir: toPath(asString2(raw.stateDir) ?? join37(worktreeRoot, ".laeufe")),
-    repos,
-    defaultOutputLimit: limit,
-    pollSeconds: poll,
-    claudeProjectsDir: toPath(asString2(raw.claudeProjectsDir) ?? "~/.claude/projects"),
-    mcpServer: asString2(raw.mcpServer) ?? "kandown",
-    ...asString2(raw.gitName) ? { gitName: asString2(raw.gitName) } : {},
-    ...asString2(raw.gitEmail) ? { gitEmail: asString2(raw.gitEmail) } : {},
-    sources,
-    ...unknownSources.length ? { unknownSources } : {},
-    ...vm ? { vm } : {}
-  };
-}
-function reposForElements(repos, elements) {
-  const fallback = repos.find((r) => r.elements === "*");
-  const picked = /* @__PURE__ */ new Set();
-  const list = elements.length ? elements : [""];
-  for (const element of list) {
-    const lower = element.toLowerCase();
-    const match = repos.find((r) => r.elements !== "*" && r.elements.some((e) => e.toLowerCase() === lower));
-    const repo = match ?? fallback;
-    if (repo) picked.add(repo);
-  }
-  return repos.filter((r) => picked.has(r));
-}
-
-// src/cli/lib/ki/folders.ts
+import { existsSync as existsSync31, lstatSync, mkdirSync as mkdirSync15, readdirSync as readdirSync13, rmdirSync, symlinkSync } from "fs";
+import { join as join39 } from "path";
 var Folders = class {
   constructor(projectRoot, settings, deps) {
     this.projectRoot = projectRoot;
@@ -15477,7 +15569,7 @@ var Folders = class {
   settings;
   deps;
   worktreePath(repo, id) {
-    return join38(this.settings.worktreeRoot, `${repo.key}-${id}`);
+    return join39(this.settings.worktreeRoot, `${repo.key}-${id}`);
   }
   gitIdentity() {
     const args = [];
@@ -15488,9 +15580,9 @@ var Folders = class {
   /** t107 Q.17 A: the folder's memory points to the project's memory folder. */
   linkMemory(folder) {
     const projects = this.settings.claudeProjectsDir;
-    const target = join38(projects, claudeProjectKey(this.projectRoot), "memory");
-    const link = join38(projects, claudeProjectKey(folder), "memory");
-    if (!existsSync30(target)) mkdirSync15(target, { recursive: true });
+    const target = join39(projects, claudeProjectKey(this.projectRoot), "memory");
+    const link = join39(projects, claudeProjectKey(folder), "memory");
+    if (!existsSync31(target)) mkdirSync15(target, { recursive: true });
     let stat4 = null;
     try {
       stat4 = lstatSync(link);
@@ -15505,7 +15597,7 @@ var Folders = class {
       }
       rmdirSync(link);
     }
-    mkdirSync15(join38(projects, claudeProjectKey(folder)), { recursive: true });
+    mkdirSync15(join39(projects, claudeProjectKey(folder)), { recursive: true });
     symlinkSync(target, link);
   }
   /**
@@ -15520,7 +15612,7 @@ var Folders = class {
     const out = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const path = this.worktreePath(repo, task.id);
-      if (!existsSync30(path)) {
+      if (!existsSync31(path)) {
         mkdirSync15(this.settings.worktreeRoot, { recursive: true });
         const branchExists = this.deps.git(["rev-parse", "--verify", "--quiet", `refs/heads/${task.id}`], repo.path).status === 0;
         const add = this.deps.git(
@@ -15546,8 +15638,8 @@ var Folders = class {
     const out = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const name = slot > 1 ? `${repo.key}-main-${slot}` : `${repo.key}-main`;
-      const path = join38(this.settings.worktreeRoot, name);
-      if (!existsSync30(path)) {
+      const path = join39(this.settings.worktreeRoot, name);
+      if (!existsSync31(path)) {
         mkdirSync15(this.settings.worktreeRoot, { recursive: true });
         const add = this.deps.git(["worktree", "add", "--detach", path, repo.mainBranch], repo.path);
         if (add.status !== 0) {
@@ -15565,7 +15657,7 @@ var Folders = class {
   }
   /** Q.9 A: Done or archived → worktree and merged branch away; back in Backlog → only the worktree. */
   cleanup(tasks, roleOf) {
-    if (!existsSync30(this.settings.worktreeRoot)) return;
+    if (!existsSync31(this.settings.worktreeRoot)) return;
     const entries = readdirSync13(this.settings.worktreeRoot);
     for (const repo of this.settings.repos) {
       const pattern = new RegExp(`^${repo.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(t\\d+)$`);
@@ -15577,7 +15669,7 @@ var Folders = class {
         const role = roleOf(task.status);
         const done = task.archived || role === "terminal";
         if (!done && role !== "backlog") continue;
-        const path = join38(this.settings.worktreeRoot, entry);
+        const path = join39(this.settings.worktreeRoot, entry);
         const removed = this.deps.git(["worktree", "remove", path], repo.path);
         if (removed.status !== 0) {
           this.deps.log(`${task.id}: Ordner ${path} nicht gel\xF6scht (nicht committete \xC4nderungen?)`);
@@ -15594,9 +15686,9 @@ var Folders = class {
 };
 
 // src/cli/lib/ki/run.ts
-import { existsSync as existsSync31, mkdirSync as mkdirSync16, readdirSync as readdirSync14, readFileSync as readFileSync28, rmSync as rmSync2, writeFileSync as writeFileSync9 } from "fs";
-import { homedir as homedir14 } from "os";
-import { join as join39 } from "path";
+import { existsSync as existsSync32, mkdirSync as mkdirSync16, readdirSync as readdirSync14, readFileSync as readFileSync28, rmSync as rmSync2, writeFileSync as writeFileSync9 } from "fs";
+import { homedir as homedir15 } from "os";
+import { join as join40 } from "path";
 function versionOf(text) {
   return (text.match(/(\d+(?:\.\d+)+)/)?.[1] ?? "0").split(".").map(Number);
 }
@@ -15607,18 +15699,18 @@ function compareVersions(a, b) {
   }
   return 0;
 }
-function findClaudeBin(onPath, home = homedir14(), askVersion = () => "") {
+function findClaudeBin(onPath, home = homedir15(), askVersion = () => "") {
   const candidates = [];
   if (onPath) candidates.push(onPath);
-  for (const candidate of [join39(home, ".local", "bin", "claude"), join39(home, ".claude", "local", "claude")]) {
-    if (existsSync31(candidate)) candidates.push(candidate);
+  for (const candidate of [join40(home, ".local", "bin", "claude"), join40(home, ".claude", "local", "claude")]) {
+    if (existsSync32(candidate)) candidates.push(candidate);
   }
-  const extensions = join39(home, ".vscode", "extensions");
-  if (existsSync31(extensions)) {
+  const extensions = join40(home, ".vscode", "extensions");
+  if (existsSync32(extensions)) {
     const folders = readdirSync14(extensions).filter((f) => f.startsWith("anthropic.claude-code-")).sort((a, b) => compareVersions(versionOf(b), versionOf(a)));
     for (const folder of folders) {
-      const bin = join39(extensions, folder, "resources", "native-binary", "claude");
-      if (existsSync31(bin)) {
+      const bin = join40(extensions, folder, "resources", "native-binary", "claude");
+      if (existsSync32(bin)) {
         candidates.push(bin);
         break;
       }
@@ -15670,9 +15762,9 @@ function isLimitText(text) {
   return /usage limit|session limit|weekly limit|limit reached|hit your .*limit/i.test(text);
 }
 function writeMcpConfig(input) {
-  const source = join39(input.projectRoot, ".mcp.json");
+  const source = join40(input.projectRoot, ".mcp.json");
   let servers = {};
-  if (existsSync31(source)) {
+  if (existsSync32(source)) {
     try {
       servers = JSON.parse(readFileSync28(source, "utf8")).mcpServers ?? {};
     } catch {
@@ -15694,7 +15786,7 @@ function writeMcpConfig(input) {
   }
   for (const [name, entry] of Object.entries(input.replace ?? {})) servers[name] = entry;
   mkdirSync16(input.stateDir, { recursive: true });
-  const file = join39(input.stateDir, `mcp-${input.fileKey}.json`);
+  const file = join40(input.stateDir, `mcp-${input.fileKey}.json`);
   writeFileSync9(file, JSON.stringify({ mcpServers: servers }, null, 2));
   return file;
 }
@@ -15706,7 +15798,7 @@ var RunRegistry = class {
   stateDir;
   projectKey;
   path(id) {
-    return join39(this.stateDir, `${this.projectKey}-${id}.json`);
+    return join40(this.stateDir, `${this.projectKey}-${id}.json`);
   }
   write(file) {
     mkdirSync16(this.stateDir, { recursive: true });
@@ -15716,11 +15808,11 @@ var RunRegistry = class {
     rmSync2(this.path(id), { force: true });
   }
   all() {
-    if (!existsSync31(this.stateDir)) return [];
+    if (!existsSync32(this.stateDir)) return [];
     const prefix = `${this.projectKey}-`;
     return readdirSync14(this.stateDir).filter((f) => f.startsWith(prefix) && f.endsWith(".json") && !f.startsWith("mcp-")).flatMap((f) => {
       try {
-        const parsed = JSON.parse(readFileSync28(join39(this.stateDir, f), "utf8"));
+        const parsed = JSON.parse(readFileSync28(join40(this.stateDir, f), "utf8"));
         return typeof parsed.ticket === "string" && typeof parsed.pid === "number" ? [parsed] : [];
       } catch {
         return [];
@@ -15729,6 +15821,7 @@ var RunRegistry = class {
   }
 };
 function startRun(request, events, deps) {
+  const expectedMode = PERMISSION_MODE[request.mode];
   const args = [
     "-p",
     request.prompt,
@@ -15736,7 +15829,11 @@ function startRun(request, events, deps) {
     "stream-json",
     "--verbose",
     "--permission-mode",
-    PERMISSION_MODE[request.mode],
+    expectedMode,
+    "--model",
+    request.model,
+    "--effort",
+    request.effort,
     "--mcp-config",
     request.mcpConfig,
     ...request.resume ? ["--resume", request.sessionId] : ["--session-id", request.sessionId],
@@ -15749,9 +15846,11 @@ function startRun(request, events, deps) {
   let pauseNoted = false;
   let currentSession = request.sessionId;
   const pending = [];
-  const runOutput = /* @__PURE__ */ new Map();
+  const runEur = /* @__PURE__ */ new Map();
   let limitStop = false;
+  let modeMismatch = null;
   let handle = null;
+  let lastAssistantText = "";
   const onLine = (line) => {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{")) return;
@@ -15761,8 +15860,14 @@ function startRun(request, events, deps) {
     } catch {
       return;
     }
-    if (event.type === "system" && event.subtype === "init" && typeof event.session_id === "string") {
-      currentSession = event.session_id;
+    if (event.type === "system" && event.subtype === "init") {
+      if (typeof event.session_id === "string") currentSession = event.session_id;
+      const actual = typeof event.permissionMode === "string" ? event.permissionMode : typeof event.permission_mode === "string" ? event.permission_mode : null;
+      if (actual && actual !== expectedMode && !modeMismatch) {
+        modeMismatch = { expected: expectedMode, actual };
+        deps.log(`${request.ticket}: Modus \u201E${expectedMode}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C), Lauf wird beendet`);
+        handle?.stop();
+      }
     } else if (event.type === "system" && event.subtype === "api_retry") {
       const limit = event.usage_limit;
       if (limit && typeof limit.resets_at === "number") {
@@ -15777,12 +15882,27 @@ function startRun(request, events, deps) {
       }
       const message = event.message;
       const usage = message?.usage;
-      if (message && typeof message.id === "string" && typeof usage?.output_tokens === "number") {
-        runOutput.set(message.id, usage.output_tokens);
-        const total = request.usedBefore + [...runOutput.values()].reduce((a, b) => a + b, 0);
+      if (Array.isArray(message?.content)) {
+        for (const block of message.content) {
+          if (block && typeof block === "object") {
+            const b = block;
+            if (b.type === "tool_use" && typeof b.name === "string") {
+              deps.log(`${request.ticket} \u2192 ${b.name}`);
+            } else if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
+              lastAssistantText = b.text.trim();
+            }
+          }
+        }
+      }
+      if (message && typeof message.id === "string" && usage && typeof usage === "object") {
+        const model = typeof message.model === "string" && message.model ? message.model : request.model;
+        const usd = costAt(messageUsage(usage), priceOrHighest(model));
+        runEur.set(message.id, usd * (request.eurPerUsd ?? FALLBACK_EUR_PER_USD));
+        const fromStream = request.usedBefore + [...runEur.values()].reduce((a, b) => a + b, 0);
+        const total = Math.max(fromStream, request.spentFromLog?.(currentSession) ?? 0);
         if (!limitStop && total >= request.stopAt) {
           limitStop = true;
-          deps.log(`${request.ticket}: ${total} Output-Tokens, doppelte Grenze (${request.stopAt}) erreicht, Lauf wird beendet`);
+          deps.log(`${request.ticket}: ${total.toFixed(2)} \u20AC, doppelte Grenze (${request.stopAt.toFixed(2)} \u20AC) erreicht, Lauf wird beendet`);
           handle?.stop();
         }
       }
@@ -15800,7 +15920,10 @@ function startRun(request, events, deps) {
     await Promise.all(pending);
     const failed = resultError || code !== 0;
     const usageLimit = failed && isLimitText(resultText) ? { until: parseLimitReset(resultText, deps.now()) } : null;
-    return { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    const result = { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    if (modeMismatch) result.modeMismatch = modeMismatch;
+    if (lastAssistantText) result.lastAssistantText = lastAssistantText;
+    return result;
   })();
   return { handle: started, end };
 }
@@ -15839,15 +15962,15 @@ function pickNext(tasks, config, skip) {
 }
 
 // src/cli/lib/ki/vm.ts
-import { existsSync as existsSync32, mkdirSync as mkdirSync17, readFileSync as readFileSync29, renameSync as renameSync7, rmSync as rmSync3, writeFileSync as writeFileSync10 } from "fs";
-import { basename as basename13, join as join40 } from "path";
+import { existsSync as existsSync33, mkdirSync as mkdirSync17, readFileSync as readFileSync29, renameSync as renameSync7, rmSync as rmSync3, writeFileSync as writeFileSync10 } from "fs";
+import { basename as basename13, join as join41 } from "path";
 var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
 function vmFolder(path) {
   return `${VM_SHARE_ROOT}/${basename13(path)}`;
 }
 function readServerEntry(projectRoot, name) {
-  const file = join40(projectRoot, ".mcp.json");
-  if (!existsSync32(file)) return null;
+  const file = join41(projectRoot, ".mcp.json");
+  if (!existsSync33(file)) return null;
   try {
     const entry = (JSON.parse(readFileSync29(file, "utf8")).mcpServers ?? {})[name];
     return entry && typeof entry.command === "string" ? entry : null;
@@ -15875,13 +15998,17 @@ var VmFiles = class {
   stateDir;
   vm;
   get lockPath() {
-    return join40(this.stateDir, `vm-${this.vm.name}.json`);
+    return join41(this.stateDir, `vm-${this.vm.name}.json`);
   }
   get toolsPath() {
-    return join40(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`);
+    return join41(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`);
+  }
+  /** t107 Q.39: a marker file the broker writes when it started the VM; without it the VM is treated as externally used. */
+  get startedByScriptPath() {
+    return join41(this.stateDir, `vm-${this.vm.name}-gestartet-von-skript.json`);
   }
   reportPath(project, ticket) {
-    return join40(this.stateDir, `vm-meldung-${project}-${ticket}.json`);
+    return join41(this.stateDir, `vm-meldung-${project}-${ticket}.json`);
   }
   lock() {
     const lock = readJson(this.lockPath);
@@ -15903,6 +16030,16 @@ var VmFiles = class {
   }
   free() {
     rmSync3(this.lockPath, { force: true });
+  }
+  markStartedByScript() {
+    mkdirSync17(this.stateDir, { recursive: true });
+    writeJson2(this.startedByScriptPath, { since: (/* @__PURE__ */ new Date()).toISOString() });
+  }
+  forgetStartedByScript() {
+    rmSync3(this.startedByScriptPath, { force: true });
+  }
+  startedByScript() {
+    return existsSync33(this.startedByScriptPath);
   }
 };
 var VmResource = class {
@@ -15945,7 +16082,7 @@ var VmResource = class {
     const working = folders.filter((f) => !f.readOnly);
     const shown = (working.length ? working : folders).map((f) => vmFolder(f.path));
     return [
-      `VM (Werkzeuge des Servers \u201E${this.vm.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`
+      `VM (Werkzeuge des Servers \u201E${this.vm.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C, \u201EVM in Benutzung\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`
     ];
   }
   /** At the end of a run: what the VM block noted for it; frees the VM if the run had it. */
@@ -15953,7 +16090,7 @@ var VmResource = class {
     const reportPath = this.files.reportPath(this.project, ticket);
     const report = readJson(reportPath);
     rmSync3(reportPath, { force: true });
-    let end = report && (report.kind === "busy" || report.kind === "crashed") ? report : null;
+    let end = report && (report.kind === "busy" || report.kind === "crashed" || report.kind === "inUse") ? report : null;
     if (this.crashed.delete(ticket)) end = { kind: "crashed" };
     const lock = this.owner();
     if (lock && lock.ticket === ticket && lock.project === this.project) {
@@ -15961,8 +16098,9 @@ var VmResource = class {
       this.idleSince = this.deps.now().getTime();
       this.deps.log(`VM ${this.vm.name} wieder frei (Lauf von ${ticket} beendet)`);
     }
-    if (end?.kind === "crashed") {
+    if (end?.kind === "crashed" && this.files.startedByScript()) {
       this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
       this.idleSince = null;
     }
     return end;
@@ -15996,6 +16134,11 @@ var VmResource = class {
     }
     if (!this.deps.isVmRunning(this.vm.name)) {
       this.idleSince = null;
+      this.files.forgetStartedByScript();
+      return;
+    }
+    if (!this.files.startedByScript()) {
+      this.idleSince = null;
       return;
     }
     if (this.idleSince === null) {
@@ -16005,6 +16148,7 @@ var VmResource = class {
     if (now - this.idleSince >= this.vm.idleMinutes * 6e4) {
       this.deps.log(`VM ${this.vm.name} seit ${this.vm.idleMinutes} Minuten ohne Lauf, wird heruntergefahren`);
       this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
       this.idleSince = null;
     }
   }
@@ -16098,6 +16242,7 @@ var VmBroker = class {
         const dirs = [`projekt:${this.input.projectRoot}`, `ki:${this.input.worktreeRoot}`, ...this.vm.dirs];
         this.deps.log(`${this.input.ticket}: VM ${this.vm.name} wird gestartet`);
         this.deps.startVm(this.vm.name, dirs);
+        this.files.markStartedByScript();
       }
       const until = this.deps.now().getTime() + (this.input.startWaitSeconds ?? 180) * 1e3;
       while (!client && this.deps.now().getTime() < until) {
@@ -16157,6 +16302,10 @@ var VmBroker = class {
     }
   }
   async call(params) {
+    if (this.deps.isVmRunning(this.vm.name) && !this.files.startedByScript() && !this.files.lock()) {
+      this.report({ kind: "inUse" });
+      return textResult("VM in Benutzung (von Hand oder einem anderen Skript gestartet). Beende diesen Lauf jetzt, ohne das Ticket zu verschieben; das Skript setzt ihn fort, sobald die VM wieder frei ist.");
+    }
     const holder = this.take();
     if (holder) {
       this.report({ kind: "busy", holder });
@@ -16269,6 +16418,9 @@ var KiRunner = class {
   /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
   async launch(task, column, stopAt, usedBefore, source, slot) {
     const config = this.board.config();
+    const model = task.model ?? this.settings.model;
+    const effort = task.effort ?? this.settings.effort;
+    const eurPerUsd = config.agent?.eurPerUsd;
     const active = this.board.roleOf(column) === "active";
     const sessions2 = parseSessions(task.sessions);
     const latest = sessions2[sessions2.length - 1];
@@ -16302,7 +16454,7 @@ var KiRunner = class {
       replace: this.vm ? { [this.vm.vm.server]: { ...this.vm.brokerEntry({ ticket: task.id, sessionId, kandownDir: this.kandownDir }) } } : void 0
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
-    this.deps.log(`${task.id}: ${resume ? "setze Session fort" : "starte neue Session"} ${sessionId.slice(0, 8)}\u2026 in ${cwdLabel} (Modus ${this.mode})`);
+    this.deps.log(`${task.id}: ${resume ? "setze Session fort" : "starte neue Session"} ${sessionId.slice(0, 8)}\u2026 in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} \u20AC von ${(stopAt / 2).toFixed(2)} \u20AC)`);
     const since = this.deps.now().toISOString();
     const started = startRun({
       ticket: task.id,
@@ -16314,7 +16466,14 @@ var KiRunner = class {
       fallbackCwd: this.settings.worktreeRoot,
       mcpConfig,
       usedBefore,
-      stopAt
+      stopAt,
+      eurPerUsd,
+      spentFromLog: (id) => {
+        const row = readSessionRecord(this.settings.claudeProjectsDir, id, { eurPerUsd });
+        return row ? usedEur([...sessions2.filter((s) => s.id !== id), row], eurPerUsd) : null;
+      },
+      model,
+      effort
     }, {
       onUsagePause: (current, until) => {
         this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
@@ -16339,6 +16498,9 @@ var KiRunner = class {
         const previous = parseSessions(this.board.readTask(task.id)?.sessions).find((r) => r.id === end.sessionId) ?? startRow;
         if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
+        if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
+          await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+        }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
         this.deps.log(`${task.id}: ${outcome.note}`);
@@ -16363,12 +16525,12 @@ var KiRunner = class {
     const pick = pickNext(tasks, this.board.config(), (id) => live.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
     if (!pick.task || !pick.column) return { kind: "idle" };
     const task = pick.task;
-    const check2 = checkStart(task, this.settings.defaultOutputLimit);
+    const check2 = checkStart(task, this.settings.eurLimit, this.board.config().agent?.eurPerUsd);
     if (!check2.ok) {
       const sessions2 = parseSessions(task.sessions);
       await this.board.applyState(task.id, check2.outcome, sessions2[sessions2.length - 1] ?? null, true);
       this.follow(task.id, check2.outcome, source);
-      this.deps.log(`${task.id}: Token-Grenze \xFCberschritten (${check2.used} von ${check2.limit} Output-Tokens) \u2192 Todo`);
+      this.deps.log(`${task.id}: \u20AC-Grenze \xFCberschritten (${check2.used.toFixed(2)} \u20AC von ${check2.limit.toFixed(2)} \u20AC) \u2192 Todo`);
       return { kind: "done", outcome: check2.outcome };
     }
     return this.launch(task, pick.column, check2.stopAt, check2.used, source, this.freeSlot(source));
@@ -16424,12 +16586,12 @@ var KiRunner = class {
 
 // src/cli/lib/ki/instance.ts
 init_atomic_write();
-import { existsSync as existsSync33, mkdirSync as mkdirSync18, readFileSync as readFileSync30, rmSync as rmSync4, writeFileSync as writeFileSync11 } from "fs";
-import { join as join41 } from "path";
+import { existsSync as existsSync34, mkdirSync as mkdirSync18, readFileSync as readFileSync30, rmSync as rmSync4, writeFileSync as writeFileSync11 } from "fs";
+import { join as join42 } from "path";
 var Instance = class {
   constructor(stateDir, projectRoot, deps) {
     this.deps = deps;
-    this.path = join41(stateDir, `instanz-${claudeProjectKey(projectRoot)}.json`);
+    this.path = join42(stateDir, `instanz-${claudeProjectKey(projectRoot)}.json`);
   }
   deps;
   path;
@@ -16446,7 +16608,7 @@ var Instance = class {
     return { pid: this.deps.pid, started: now, mode, status, updated: now };
   }
   acquire(mode) {
-    mkdirSync18(join41(this.path, ".."), { recursive: true });
+    mkdirSync18(join42(this.path, ".."), { recursive: true });
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         writeFileSync11(this.path, JSON.stringify(this.record(mode, { activity: "startet" })), { flag: "wx" });
@@ -16468,7 +16630,7 @@ var Instance = class {
     this.deps.sendStop(first.other.pid);
     for (let waited = 0; waited < timeoutMs; waited += 500) {
       await this.deps.sleep(500);
-      if (!existsSync33(this.path) || !this.deps.isScriptAlive(first.other.pid)) {
+      if (!existsSync34(this.path) || !this.deps.isScriptAlive(first.other.pid)) {
         const next = this.acquire(mode);
         if (next.ok) return next;
       }
@@ -16529,7 +16691,7 @@ function realKiDeps(claudeBin) {
     now: () => /* @__PURE__ */ new Date(),
     sleep,
     spawnClaude(args, cwd, env, onLine) {
-      if (!existsSync34(claudeBin)) claudeBin = findClaudeBin(resolveBinPath("claude"), void 0, claudeVersion) ?? claudeBin;
+      if (!existsSync35(claudeBin)) claudeBin = findClaudeBin(resolveBinPath("claude"), void 0, claudeVersion) ?? claudeBin;
       const child = spawn11(claudeBin, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
       createInterface({ input: child.stdout }).on("line", onLine);
       child.stderr.on("data", (chunk) => process.stderr.write(chunk));
@@ -16627,13 +16789,16 @@ async function spawnMcpClient(entry, timeoutMs) {
     return null;
   }
 }
+function tartRunArgs(name, dirs) {
+  return ["run", name, "--no-audio", ...dirs.map((d) => `--dir=${d}`)];
+}
 function realVmDeps(log2) {
   const tart = resolveBinPath("tart") ?? "/opt/homebrew/bin/tart";
   return {
     now: () => /* @__PURE__ */ new Date(),
     log: log2,
     startVm(name, dirs) {
-      const child = spawn11(tart, ["run", name, ...dirs.map((d) => `--dir=${d}`)], { detached: true, stdio: "ignore" });
+      const child = spawn11(tart, tartRunArgs(name, dirs), { detached: true, stdio: "ignore" });
       child.on("error", (e) => log2(`VM ${name} nicht gestartet: ${e.message}`));
       child.unref();
     },
@@ -16756,6 +16921,10 @@ async function cmdKi(rawArgs) {
   if (settings.vm && !readServerEntry(resolve14(kandownDir, ".."), settings.vm.server)) {
     err(`VM: Server \u201E${settings.vm.server}\u201C steht nicht in der .mcp.json des Projekts; die L\xE4ufe bekommen keine VM.`);
   }
+  info(`\u20AC-Grenze je Ticket: ${settings.eurLimit.toFixed(2)} \u20AC (ki.json "euroGrenze"), Modell ${settings.model}, Aufwand ${settings.effort}; ein Ticket kann eigene Werte haben.`);
+  if (loadConfig(kandownDir).agent?.eurPerUsd === void 0) {
+    info("\u201EEuro per US dollar\u201C fehlt in den Settings: 1 $ z\xE4hlt als 1 \u20AC.");
+  }
   const kiDeps = realKiDeps(claudeBin);
   const vmOk = settings.vm && readServerEntry(resolve14(kandownDir, ".."), settings.vm.server);
   const runner = new KiRunner(kandownDir, mode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : void 0);
@@ -16788,20 +16957,20 @@ async function cmdKi(rawArgs) {
 
 // src/cli/lib/plugin-cli.ts
 import { spawn as spawn12 } from "child_process";
-import { existsSync as existsSync39, readFileSync as readFileSync33 } from "fs";
-import { basename as basename17, join as join46 } from "path";
+import { existsSync as existsSync40, readFileSync as readFileSync33 } from "fs";
+import { basename as basename17, join as join47 } from "path";
 
 // src/lib/extensions/agent-brief.ts
 var EXTENSION_AGENT_BRIEF = "# Kandown plugin brief (for coding agents)\n\n<!-- Generated by scripts/build-extension-brief.js from src/lib/extensions/types.ts.\n     Do not edit by hand: run `pnpm extension-brief`. -->\n\nYou are writing a **kandown plugin**. This document is the complete contract.\nEverything below is extracted from the shipped type definitions, so it matches\nthe runtime you will be loaded into. Read it once, write the code, then run the\nloop at the bottom until it is green.\n\n## 1. What a plugin is\n\nA directory under `.kandown/extensions/<id>/` containing:\n\n| File | Required | Purpose |\n|---|---|---|\n| `manifest.json` | yes | identity, permissions, display hints |\n| `index.ts` | yes | the Node entry, loaded with jiti (no build step in dev) |\n| `index.js` | to ship | bundled entry, the only thing the browser can execute |\n| `web.tsx` / `web.js` | panels only | the panel module, bundled the same way |\n| `README.md` | no | human documentation |\n\n`index.ts` default-exports a factory. It is called once at load, it registers\ncontributions, and it must not do slow or throwing work at module scope.\n\n```typescript\nimport type { KandownExtensionAPI } from 'kandown';\n\nexport default function (kd: KandownExtensionAPI) {\n  // register here\n}\n```\n\n## 2. The API you are handed\n\n```typescript\nexport interface KandownExtensionAPI {\n  readonly id: string;\n  contributeField(def: FieldContribution): void;\n  contributeWebPanel(def: WebPanelContribution): void;\n  contributeCommand(name: string, def: CommandContribution): void;\n  contributeGate(def: GateContribution): void;\n  contributeSync(def: SyncContribution): void;\n  on(event: 'task:afterCreate' | 'task:afterMove' | 'task:afterArchive' | 'board:load', handler: LifecycleHandler): void;\n}\n```\n\nContribution shapes, verbatim:\n\n```typescript\nexport interface FieldContribution {\n  key: string;\n  label: string;\n  type: FieldType;\n  options?: { value: string; label: string }[];\n  badge?: (value: unknown, task: TaskLike) => string | null;\n  editorComponentId?: string;\n}\n\nexport interface WebPanelContribution {\n  id: string;\n  title: string;\n  entry: string;\n  icon?: string;\n}\n\nexport interface CommandContribution {\n  name: string;\n  description?: string;\n  handler: (args: string, ctx: ExtensionCommandContext) => void | Promise<void>;\n}\n\nexport interface GateContribution {\n  id?: string;\n  on: 'task:beforeMove' | 'task:beforeCreate' | 'task:beforeArchive' | 'task:beforeDelete';\n  to?: string;\n  handler: (event: GateEvent, ctx: ExtensionContext) => void | Promise<void | GateVerdict>;\n}\n\nexport interface SyncContribution {\n  id?: string;\n  on: 'task:afterMove' | 'task:afterCreate' | 'task:afterArchive';\n  to?: string;\n  handler: (event: TaskEvent, ctx: ExtensionContext) => void | Promise<void>;\n}\n\nexport interface GateVerdict {\n  block?: boolean;\n  reason?: string;\n}\n```\n\n## 3. The context handlers receive\n\n```typescript\nexport interface ExtensionContext {\n  extId: string;\n  signal?: AbortSignal;\n  board: {\n    readAll(): Promise<TaskLike[]>;\n    read(taskId: string): Promise<TaskLike | null>;\n  };\n  setField(taskId: string, key: string, value: unknown): Promise<void>;\n  log: {\n    info(msg: string): void;\n    warn(msg: string): void;\n    error(msg: string): void;\n  };\n  fetch?: typeof fetch;\n}\n\nexport interface TaskLike {\n  id: string;\n  frontmatter: Record<string, unknown>;\n  plugins?: Record<string, unknown>;\n}\n```\n\n`ctx.fetch` is present **only** when a `net:` permission is declared. `ctx.board`\nthrows without `read:tasks`. `ctx.setField` throws without\n`write:field:plugins.<id>.<key>` (a trailing `*` covers every key).\n\n## 4. Events\n\n| Kind | Names | Semantics |\n|---|---|---|\n| Gates (`contributeGate`) | `task:beforeMove`, `task:beforeCreate`, `task:beforeArchive`, `task:beforeDelete` | may veto by returning `{ block: true, reason }`; a throw is treated as no objection |\n| Syncs (`contributeSync`) | `task:afterMove`, `task:afterCreate`, `task:afterArchive` | fire and forget, after the file is written |\n| Lifecycle (`kd.on`) | `task:afterCreate`, `task:afterMove`, `task:afterArchive`, `board:load` | observation only, never blocks |\n\nBoth gates and syncs accept an optional `to` to restrict them to one target\ncolumn. A move is allowed only when **every** gate abstains or permits.\n\n## 5. Field types\n\n`string`, `number`, `boolean`, `date`, `select`. Scalars are persisted as strings and coerced back on read,\nso a `number` field reads back as a number. A `select` field must declare\n`options: [{ value, label }]`, and a value outside that list is rejected.\n\n## 6. Where your data lives\n\nOnly under `plugins.<id>.*` in the task frontmatter, opaque to the core:\n\n```yaml\n---\ntitle: Ship the thing\nstatus: Done\nplugins:\n  my-plugin:\n    points: 5\n---\n```\n\nRead it from `event.task.plugins`, write it with `ctx.setField(taskId, key, value)`.\n**Never** write a core field (`title`, `status`, `depends_on`, `created`, ...),\nnever write a second file, never call the serializer.\n\n## 7. Permissions\n\n| Declare | Unlocks |\n|---|---|\n| `read:tasks` | `ctx.board.readAll()`, `ctx.board.read(id)` |\n| `write:field:plugins.<id>.*` | `ctx.setField(...)` for your namespace |\n| `net:*` or `net:<url-prefix>` | `ctx.fetch` |\n| `*` | everything, avoid it |\n\nUndeclared calls throw at runtime. Declare exactly what you use, nothing more:\n`kandown plugin check` reports both missing and unused permissions.\n\n## 8. Web panels\n\nDeclare the panel in `index.ts`, implement it in `web.tsx`:\n\n```typescript\nkd.contributeWebPanel({ id: 'chart', title: 'Burndown', entry: './web.js' });\n```\n\n```javascript\nfunction Chart({ task, api, ui }) {\n  const [tasks, setTasks] = ui.useState([]);\n  ui.useEffect(() => { void api.readAllTasks().then(setTasks); }, [api]);\n  return ui.createElement('div', null, tasks.length + ' tasks');\n}\n\nexport const panels = { chart: Chart };\n```\n\nHard rules for panel modules:\n\n- **Never import React.** The host React runtime arrives as the `ui` prop\n  (`ui.createElement`, `ui.useState`, `ui.useEffect`, `ui.Fragment`). A second\n  React copy in the bundle breaks hooks.\n- The module must be self-contained: it is imported through a Blob URL and\n  cannot resolve sibling files. `kandown plugin build` bundles it for you.\n- Props are exactly `{ task, api, ui }` where `api` is\n  `{ readField(key), readAllTasks(), setField(key, value), refresh() }`.\n- Three consecutive render failures quarantine the plugin.\n\n## 9. The build and verify loop\n\n```bash\nkandown plugin build <id>          # index.ts -> index.js, web.tsx -> web.js\nkandown plugin check <id> --json   # structured verdict, exit code 1 on failure\nkandown plugin enable <id>         # trust + enable\nkandown plugin dev <id>            # watch: rebuild, recheck, hot reload the web UI\n```\n\n`check --json` returns `{ ok, id, checks: [{ id, status, message, fix }] }`.\nRead `fix` on any failing check, apply it, run again. Do not stop until `ok`\nis `true`.\n\n## 10. Failure table\n\n| Symptom from `plugin check` | Fix |\n|---|---|\n| `manifest` invalid id | id must match `^[a-z][a-z0-9-]{0,63}$` |\n| `entry` default export is not a function | export the factory as `export default function (kd) {}` |\n| `permissions` missing | add the exact permission string the check names to `manifest.json` |\n| `bundle` missing index.js | run `kandown plugin build <id>` |\n| `panel` module exports nothing | export `panels` (a map) or a `default` component |\n| `panel` imports react | drop the import, use the `ui` prop |\n| `namespace` write outside plugins.\\<id\\> | only `ctx.setField` may write, and only your own keys |\n| `roundtrip` frontmatter drift | store plain JSON values, no class instances, no `undefined` |\n| quarantined | fix the throw, then `kandown plugin enable <id>` clears the counter |\n\n## 11. Style rules for this codebase\n\n- Never use an em dash or an en dash in any string, comment or document you write.\n- Comment the why, not the what, and open explanatory comments with `\u{1F4D6}`.\n- Keep the factory synchronous unless you genuinely need to await something.\n- Handle your own errors: a throw inside a gate is silently fail-open, which\n  hides bugs. Log with `ctx.log.warn` instead of throwing.\n";
 
 // src/cli/lib/plugin-build.ts
-import { existsSync as existsSync35, readdirSync as readdirSync15, readFileSync as readFileSync31 } from "fs";
-import { basename as basename14, extname as extname3, join as join42 } from "path";
+import { existsSync as existsSync36, readdirSync as readdirSync15, readFileSync as readFileSync31 } from "fs";
+import { basename as basename14, extname as extname3, join as join43 } from "path";
 var SOURCE_EXTENSIONS = [".ts", ".tsx", ".jsx", ".mts"];
 function findSource(dir, stem) {
   for (const extension of SOURCE_EXTENSIONS) {
-    const candidate = join42(dir, `${stem}${extension}`);
-    if (existsSync35(candidate)) return candidate;
+    const candidate = join43(dir, `${stem}${extension}`);
+    if (existsSync36(candidate)) return candidate;
   }
   return null;
 }
@@ -16821,7 +16990,7 @@ function discoverEntries(dir) {
     const stem = basename14(name, extension);
     if (!stem.startsWith("web")) continue;
     if (entries.some((entry) => entry.stem === stem)) continue;
-    entries.push({ stem, source: join42(dir, name) });
+    entries.push({ stem, source: join43(dir, name) });
   }
   return entries;
 }
@@ -16847,7 +17016,7 @@ async function buildPlugin(dir) {
     };
   }
   for (const entry of entries) {
-    const out = join42(dir, `${entry.stem}.js`);
+    const out = join43(dir, `${entry.stem}.js`);
     try {
       const built = await esbuild.build({
         entryPoints: [entry.source],
@@ -16883,8 +17052,8 @@ async function buildPlugin(dir) {
 }
 
 // src/cli/lib/plugin-check.ts
-import { existsSync as existsSync36, readFileSync as readFileSync32, statSync as statSync12 } from "fs";
-import { basename as basename15, extname as extname4, join as join43 } from "path";
+import { existsSync as existsSync37, readFileSync as readFileSync32, statSync as statSync12 } from "fs";
+import { basename as basename15, extname as extname4, join as join44 } from "path";
 init_parser();
 init_serializer();
 init_updater();
@@ -17049,7 +17218,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
       `${counts.fields} field(s), ${counts.panels} panel(s), ${counts.commands} command(s), ${counts.gates} gate(s), ${counts.syncs} sync(s)`
     ));
   }
-  const sources = ["index.ts", "index.tsx", "index.js", "index.mjs"].map((name) => join43(dir, name)).filter((path) => existsSync36(path));
+  const sources = ["index.ts", "index.tsx", "index.js", "index.mjs"].map((name) => join44(dir, name)).filter((path) => existsSync37(path));
   const sourceText = sources.map((path) => readFileSync32(path, "utf8")).join("\n");
   const declared = manifest.permissions ?? [];
   const usage = scanPermissionUsage(sourceText);
@@ -17098,14 +17267,14 @@ async function checkPlugin(kandownDir, projectDir, id) {
     if (bundleTargets.some((target) => target.stem === stem)) continue;
     bundleTargets.push({
       stem,
-      sources: [".tsx", ".ts", ".jsx"].map((extension) => join43(dir, `${stem}${extension}`)).filter((path) => existsSync36(path))
+      sources: [".tsx", ".ts", ".jsx"].map((extension) => join44(dir, `${stem}${extension}`)).filter((path) => existsSync37(path))
     });
   }
   const staleBundles = [];
   const missingBundles = [];
   for (const target of bundleTargets) {
-    const out = join43(dir, `${target.stem}.js`);
-    if (!existsSync36(out)) {
+    const out = join44(dir, `${target.stem}.js`);
+    if (!existsSync37(out)) {
       if (target.sources.length > 0 || target.stem !== "index") missingBundles.push(`${target.stem}.js`);
       continue;
     }
@@ -17135,8 +17304,8 @@ async function checkPlugin(kandownDir, projectDir, id) {
   } else {
     for (const panel of summary?.panels ?? []) {
       const entry = panel.entry.replace(/^\.\//, "");
-      const out = join43(dir, entry);
-      if (!existsSync36(out)) {
+      const out = join44(dir, entry);
+      if (!existsSync37(out)) {
         checks.push(check(
           `panel:${panel.id}`,
           "fail",
@@ -17289,14 +17458,14 @@ function formatCheckReport(report) {
 }
 
 // src/cli/lib/plugin-dev.ts
-import { existsSync as existsSync37 } from "fs";
-import { basename as basename16, dirname as dirname8, extname as extname5, join as join44, sep as sep3 } from "path";
+import { existsSync as existsSync38 } from "fs";
+import { basename as basename16, dirname as dirname8, extname as extname5, join as join45, sep as sep3 } from "path";
 init_cli_shared();
 function isGeneratedBundle(dir, path) {
   if (path.includes(`${sep3}node_modules${sep3}`) || basename16(path).startsWith(".")) return true;
   if (extname5(path) !== ".js") return false;
   const stem = basename16(path, ".js");
-  return [".ts", ".tsx", ".jsx", ".mts"].some((extension) => existsSync37(join44(dirname8(path) || dir, `${stem}${extension}`)));
+  return [".ts", ".tsx", ".jsx", ".mts"].some((extension) => existsSync38(join45(dirname8(path) || dir, `${stem}${extension}`)));
 }
 async function requestDaemonReload(kandownDir) {
   try {
@@ -17377,8 +17546,8 @@ async function runPluginDev(kandownDir, projectDir, id, dir) {
 }
 
 // src/cli/lib/plugin-scaffold.ts
-import { existsSync as existsSync38, mkdirSync as mkdirSync19, writeFileSync as writeFileSync12 } from "fs";
-import { join as join45 } from "path";
+import { existsSync as existsSync39, mkdirSync as mkdirSync19, writeFileSync as writeFileSync12 } from "fs";
+import { join as join46 } from "path";
 var PLUGIN_KINDS = ["field", "panel", "gate", "sync", "command", "full"];
 function isValidPluginId(id) {
   return /^[a-z][a-z0-9-]{0,63}$/.test(id);
@@ -17619,8 +17788,8 @@ function scaffoldPlugin(projectDir, id, kind) {
   if (!isValidPluginId(id)) {
     throw new Error("plugin id must be kebab-case (lowercase letters, digits, hyphens)");
   }
-  const dir = join45(projectDir, ".kandown", "extensions", id);
-  if (existsSync38(dir)) throw new Error(`already exists: ${dir}`);
+  const dir = join46(projectDir, ".kandown", "extensions", id);
+  if (existsSync39(dir)) throw new Error(`already exists: ${dir}`);
   const parts = partsFor(kind, id);
   mkdirSync19(dir, { recursive: true });
   const manifest = {
@@ -17638,7 +17807,7 @@ function scaffoldPlugin(projectDir, id, kind) {
   };
   const files = [];
   const write = (name, content) => {
-    writeFileSync12(join45(dir, name), content, "utf8");
+    writeFileSync12(join46(dir, name), content, "utf8");
     files.push(name);
   };
   write("manifest.json", `${JSON.stringify(manifest, null, 2)}
@@ -17781,7 +17950,7 @@ async function cmdPlugin(rawArgs) {
         for (const file of created.files) log(`  ${c.dim}+${c.reset} ${file}`);
         log("");
         log(`${c.bold}Next${c.reset}`);
-        log(`  1. edit ${join46(created.dir, "index.ts")}`);
+        log(`  1. edit ${join47(created.dir, "index.ts")}`);
         log(`  2. ${c.cyan}kandown plugin build ${id}${c.reset}`);
         log(`  3. ${c.cyan}kandown plugin check ${id} --json${c.reset}   ${c.dim}fix every "fail", repeat${c.reset}`);
         log(`  4. ${c.cyan}kandown plugin dev ${id}${c.reset}            ${c.dim}watch and hot reload the board${c.reset}`);
@@ -17869,8 +18038,8 @@ async function cmdPlugin(rawArgs) {
         process.exitCode = 1;
         return;
       }
-      const manifestPath = join46(dir, "manifest.json");
-      const manifest = existsSync39(manifestPath) ? JSON.parse(readFileSync33(manifestPath, "utf8")) : {};
+      const manifestPath = join47(dir, "manifest.json");
+      const manifest = existsSync40(manifestPath) ? JSON.parse(readFileSync33(manifestPath, "utf8")) : {};
       const entry = {
         id: manifest.id ?? id,
         name: manifest.name ?? id,
@@ -17903,8 +18072,8 @@ async function cmdPlugin(rawArgs) {
 }
 
 // src/cli/lib/themes-cli.ts
-import { existsSync as existsSync40, mkdirSync as mkdirSync20, readFileSync as readFileSync34, readdirSync as readdirSync16, writeFileSync as writeFileSync13 } from "fs";
-import { join as join47, resolve as resolve15 } from "path";
+import { existsSync as existsSync41, mkdirSync as mkdirSync20, readFileSync as readFileSync34, readdirSync as readdirSync16, writeFileSync as writeFileSync13 } from "fs";
+import { join as join48, resolve as resolve15 } from "path";
 init_board_reader();
 init_cli_shared();
 
@@ -17984,25 +18153,25 @@ async function cmdTheme(rawArgs) {
 }
 async function installFromTarget(projectDir, target) {
   const src = resolve15(target);
-  if (existsSync40(src) && src.endsWith(".json")) {
+  if (existsSync41(src) && src.endsWith(".json")) {
     const text = readFileSync34(src, "utf8");
     const parsed = JSON.parse(text);
     if (!parsed.id) return { ok: false, error: "theme JSON is missing id" };
-    const destDir = join47(projectDir, ".kandown", "themes");
+    const destDir = join48(projectDir, ".kandown", "themes");
     mkdirSync20(destDir, { recursive: true });
-    writeFileSync13(join47(destDir, `${parsed.id}.json`), text, "utf8");
+    writeFileSync13(join48(destDir, `${parsed.id}.json`), text, "utf8");
     return { ok: true, id: parsed.id };
   }
   return installTheme(projectDir, { url: target });
 }
 function listInstalledThemesForCli(projectDir) {
-  const dir = join47(projectDir, ".kandown", "themes");
-  if (!existsSync40(dir)) return [];
+  const dir = join48(projectDir, ".kandown", "themes");
+  if (!existsSync41(dir)) return [];
   const out = [];
   for (const file of readdirSync16(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync34(join47(dir, file), "utf8");
+      const raw = readFileSync34(join48(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed.id) out.push({ id: parsed.id, name: parsed.name ?? parsed.id, author: parsed.author, description: parsed.description, version: parsed.version });
     } catch {
@@ -18011,10 +18180,10 @@ function listInstalledThemesForCli(projectDir) {
   return out;
 }
 function scaffoldTheme(projectDir, name) {
-  const destDir = join47(projectDir, ".kandown", "themes");
+  const destDir = join48(projectDir, ".kandown", "themes");
   mkdirSync20(destDir, { recursive: true });
-  const dest = join47(destDir, `${name}.json`);
-  if (existsSync40(dest)) {
+  const dest = join48(destDir, `${name}.json`);
+  if (existsSync41(dest)) {
     err(`Already exists: ${dest}`);
     process.exit(1);
   }
@@ -18096,7 +18265,7 @@ function scaffoldTheme(projectDir, name) {
 }
 function publishTheme(file, githubUser) {
   const resolved = resolve15(file);
-  if (!existsSync40(resolved)) {
+  if (!existsSync41(resolved)) {
     err(`Theme file not found: ${file}`);
     process.exit(1);
   }
@@ -18123,7 +18292,7 @@ function publishTheme(file, githubUser) {
     } catch {
     }
   }
-  const json = existsSync40(resolved) ? readFileSync34(resolved, "utf8") : raw;
+  const json = existsSync41(resolved) ? readFileSync34(resolved, "utf8") : raw;
   const url = buildProposeUrl({
     githubOwner: KANDOWN_THEME_REPO_OWNER,
     githubRepo: KANDOWN_THEME_REPO_NAME,
@@ -18269,13 +18438,13 @@ async function main() {
     case void 0: {
       const parsed = parseArgs(rest);
       const kandownDir = resolveKandownDir(parsed.path, process.cwd());
-      if (existsSync41(join48(kandownDir, "kandown.json"))) {
+      if (existsSync42(join49(kandownDir, "kandown.json"))) {
         let status = await getDaemonStatus(kandownDir);
         if (!status.running) {
           status = await startProjectDaemon(kandownDir);
         }
         if (!parsed.flags["no-open"]) {
-          const urlToOpen = status.metadata?.url || join48(kandownDir, "kandown.html");
+          const urlToOpen = status.metadata?.url || join49(kandownDir, "kandown.html");
           openBrowser(urlToOpen);
         }
       } else if (!process.stdin.isTTY) {
@@ -18292,7 +18461,7 @@ async function main() {
       }
       const parsed = parseArgs(rest);
       const kandownDir = resolveKandownDir(parsed.path, process.cwd());
-      if (existsSync41(join48(kandownDir, "kandown.json"))) {
+      if (existsSync42(join49(kandownDir, "kandown.json"))) {
         const positional = rest.filter((a) => !a.startsWith("-") && !a.startsWith("--path"));
         const ran = await dispatchContributedCommand(kandownDir, cmd, positional.join(" "));
         if (ran) break;

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseSessions } from '../../../lib/sessions';
 import { parseTaskFile } from '../../../lib/parser';
 import { moveTaskToColumnDetailed } from '../board-reader';
+import { tartRunArgs } from '../../commands/ki';
 import { KiRunner, type RunnerStatus } from '../ki/control';
 import { describeInstance } from '../ki/instance';
 import { loadKiSettings, type KiSettings, type KiVm } from '../ki/settings';
@@ -44,10 +45,12 @@ function settings(extra: Partial<KiSettings> = {}): KiSettings {
     worktreeRoot: join(root, 'ki'),
     stateDir: join(root, 'ki', '.laeufe'),
     repos: [{ key: 'beatcut', path: board, mainBranch: 'main', elements: '*' }],
-    defaultOutputLimit: 50000,
+    eurLimit: 2,
     pollSeconds: 60,
     claudeProjectsDir: join(root, 'cp'),
     mcpServer: 'kandown',
+    model: 'claude-opus-5-5',
+    effort: 'high',
     ...extra,
   };
 }
@@ -140,6 +143,11 @@ function readLock(): VmLock | null { return existsSync(lockPath()) ? JSON.parse(
 function writeLock(lock: Partial<VmLock>) {
   mkdirSync(join(root, 'ki', '.laeufe'), { recursive: true });
   writeFileSync(lockPath(), JSON.stringify({ sessionId: 'x', project: claudeProjectKey(board), pid: 1, since: '', ready: true, ...lock }));
+}
+/** t107 Q.39: marks the VM as "started by the script", so it may be shut down on idle. */
+function markStartedByScript() {
+  mkdirSync(join(root, 'ki', '.laeufe'), { recursive: true });
+  writeFileSync(join(root, 'ki', '.laeufe', 'vm-beatcut-gestartet-von-skript.json'), JSON.stringify({ since: '' }));
 }
 
 beforeEach(() => {
@@ -384,6 +392,7 @@ describe('the VM in the script (Q.24 D, Q.25 D, Q.26 A)', () => {
     writeTask('t1', { status: 'In Progress', rank: 'b1' });
     const vm = new FakeVm();
     vm.running = true;
+    markStartedByScript();
     const runs: Pending[] = [];
     const runner = new KiRunner(kandownDir, 'auto', settings({ vm: VM }), heldDeps(runs), vm.deps());
     const step = runner.step();
@@ -420,9 +429,10 @@ describe('the VM in the script (Q.24 D, Q.25 D, Q.26 A)', () => {
     expect(readLock()).toBeNull();
   });
 
-  it('a VM without owner is shut down after 10 minutes, not before', async () => {
+  it('a VM without owner the script started itself is shut down after 10 minutes, not before (Q.26 A)', async () => {
     const vm = new FakeVm();
     vm.running = true;
+    markStartedByScript();
     const runner = new KiRunner(kandownDir, 'auto', settings({ vm: VM }), heldDeps([]), vm.deps());
     await runner.vmTick();
     vm.clock += 9 * 60_000;
@@ -433,6 +443,31 @@ describe('the VM in the script (Q.24 D, Q.25 D, Q.26 A)', () => {
     expect(vm.stops).toBe(1);
   });
 
+  it('a VM the script did not start itself is left alone (Q.39 A)', async () => {
+    const vm = new FakeVm();
+    vm.running = true;
+    // 📖 No markStartedByScript(): the user or another script started it.
+    const runner = new KiRunner(kandownDir, 'auto', settings({ vm: VM }), heldDeps([]), vm.deps());
+    await runner.vmTick();
+    vm.clock += 60 * 60_000;
+    await runner.vmTick();
+    expect(vm.stops).toBe(0);
+  });
+
+  it('a ticket that calls the VM while it is externally used is paused with "VM in Benutzung" (Q.39 A)', async () => {
+    const vm = new FakeVm();
+    vm.running = true;
+    // No lock, no marker: the VM is up but neither this session nor another session of the script owns it.
+    const reply = await broker(vm, 't96', 10).handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'Bash', arguments: {} } }) as { result: { isError: boolean; content: { text: string }[] } };
+    expect(reply.result.isError).toBe(true);
+    expect(reply.result.content[0].text).toContain('VM in Benutzung');
+    expect(vm.calls).toHaveLength(0);
+    expect(vm.stops).toBe(0);
+    expect(readLock()).toBeNull();
+    const report = join(root, 'ki', '.laeufe', `vm-meldung-${claudeProjectKey(board)}-t96.json`);
+    expect(JSON.parse(readFileSync(report, 'utf8'))).toEqual({ kind: 'inUse' });
+  });
+
   it('a VM left to a session of this project that no longer runs is freed', async () => {
     const vm = new FakeVm();
     vm.running = true;
@@ -440,6 +475,13 @@ describe('the VM in the script (Q.24 D, Q.25 D, Q.26 A)', () => {
     const runner = new KiRunner(kandownDir, 'auto', settings({ vm: VM }), heldDeps([]), vm.deps());
     await runner.vmTick();
     expect(readLock()).toBeNull();
+  });
+});
+
+describe('the VM is silent (t122)', () => {
+  it('tart run always gets --no-audio, and the folders stay', () => {
+    expect(tartRunArgs('beatcut', ['ki:/x/ki', 'apps:/Applications:ro']))
+      .toEqual(['run', 'beatcut', '--no-audio', '--dir=ki:/x/ki', '--dir=apps:/Applications:ro']);
   });
 });
 

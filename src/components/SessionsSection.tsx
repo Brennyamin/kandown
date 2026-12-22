@@ -14,43 +14,16 @@
  */
 
 import { useTranslation } from 'react-i18next';
-import { useEffect, useState } from 'react';
-import { formatModelName, formatTokenCount, parseSessions, parseTokenLimit, sumSessions } from '../lib/sessions';
+import { parseEurLimit, sessionEur, usedEur } from '../lib/ki-limit';
+import { formatModelName, formatTokenCount, parseSessions, sumSessions } from '../lib/sessions';
 
 interface SessionsSectionProps {
   /** The `sessions` frontmatter value. */
   value: unknown;
-  /** The `token_limit` frontmatter value (t107 Q.20 A). */
+  /** The `eur_limit` frontmatter value (t121), shown in the sum row. */
   limit?: unknown;
-  /** Writes the new own limit; undefined = general limit. Without it the field is read-only. */
-  onLimitChange?: (limit: number | undefined) => void;
-}
-
-/** 📖 t107 Q.20 A: own output-token limit of the ticket, above the table; empty = general limit of the script. */
-function TokenLimitField({ limit, onLimitChange }: { limit: number | undefined; onLimitChange?: (limit: number | undefined) => void }) {
-  const [text, setText] = useState(limit !== undefined ? String(limit) : '');
-  useEffect(() => { setText(limit !== undefined ? String(limit) : ''); }, [limit]);
-  const commit = () => {
-    const next = parseTokenLimit(text);
-    if (next !== limit) onLimitChange?.(next);
-    setText(next !== undefined ? String(next) : '');
-  };
-  return (
-    <label data-session-limit className="mb-2 flex items-center gap-2 text-[12px] text-fg-muted">
-      Token limit (output)
-      <input
-        type="text"
-        inputMode="numeric"
-        value={text}
-        readOnly={!onLimitChange}
-        placeholder="general limit"
-        onChange={event => setText(event.target.value)}
-        onBlur={commit}
-        onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur(); }}
-        className="w-28 rounded border border-border bg-bg-2 px-2 py-1 text-[12px] text-fg tabular-nums"
-      />
-    </label>
-  );
+  /** "Euro per US dollar" from Settings. */
+  eurPerUsd?: number;
 }
 
 function formatWhen(iso: string, language: string): string {
@@ -61,18 +34,21 @@ function formatWhen(iso: string, language: string): string {
   }).format(date);
 }
 
-function formatEuro(value: number | undefined, language: string): string {
-  if (value === undefined) return '–';
+function formatEuro(value: number, language: string): string {
   return new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(value);
 }
 
-export function SessionsSection({ value, limit, onLimitChange }: SessionsSectionProps) {
+export function SessionsSection({ value, limit, eurPerUsd }: SessionsSectionProps) {
   const { t, i18n } = useTranslation();
   const sessions = parseSessions(value);
   if (sessions.length === 0) return null;
   const language = i18n.language || 'en';
   const totals = sumSessions(sessions);
   const tokens = (n: number) => formatTokenCount(n, language);
+  const ownLimit = parseEurLimit(limit);
+  // 📖 t121: the same amounts the script's limit counts; "≈" when the session was written without a € amount.
+  const estimated = sessions.some(s => s.eur === undefined);
+  const total = `${estimated ? '≈ ' : ''}${formatEuro(usedEur(sessions, eurPerUsd), language)}`;
   const cell = 'px-2 py-1.5 whitespace-nowrap';
   const num = `${cell} text-right tabular-nums`;
 
@@ -84,7 +60,6 @@ export function SessionsSection({ value, limit, onLimitChange }: SessionsSection
         </div>
         <span className="font-mono text-[11px] text-fg-muted tabular-nums">{sessions.length}</span>
       </div>
-      <TokenLimitField limit={parseTokenLimit(limit)} onLimitChange={onLimitChange} />
       <div className="overflow-x-auto" data-sessions-scroll>
         <table className="min-w-full border-collapse text-[12.5px] text-fg" data-sessions-table>
           <thead>
@@ -123,7 +98,7 @@ export function SessionsSection({ value, limit, onLimitChange }: SessionsSection
                   <td className={cell} title={s.model}>{formatModelName(s.model)}</td>
                   <td className={cell}>{s.effort ?? ''}</td>
                   <td className={cell}>{s.source ?? ''}</td>
-                  <td className={num}>{formatEuro(s.eur, language)}</td>
+                  <td className={num}>{s.eur === undefined ? '≈ ' : ''}{formatEuro(sessionEur(s, eurPerUsd), language)}</td>
                   <td className={`${cell} ${paused ? 'font-semibold text-amber-700 dark:text-amber-400' : ''}`}>{s.note ?? ''}</td>
                 </tr>
               );
@@ -137,11 +112,11 @@ export function SessionsSection({ value, limit, onLimitChange }: SessionsSection
               <td className={num}>{tokens(totals.input)}</td>
               <td className={num}>{tokens(totals.cacheWrite)}</td>
               <td className={num}>{tokens(totals.cacheRead)}</td>
-              <td className={num}>{parseTokenLimit(limit) !== undefined ? `${tokens(totals.output)} of ${tokens(parseTokenLimit(limit)!)}` : tokens(totals.output)}</td>
+              <td className={num}>{tokens(totals.output)}</td>
               <td className={cell} />
               <td className={cell} />
               <td className={cell} />
-              <td className={num}>{formatEuro(totals.eur, language)}</td>
+              <td className={num}>{ownLimit !== undefined ? t('sessions.ofLimit', { defaultValue: '{{used}} of {{limit}}', used: total, limit: formatEuro(ownLimit, language) }) : total}</td>
               <td className={cell} />
             </tr>
           </tfoot>

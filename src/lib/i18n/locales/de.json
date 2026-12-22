@@ -75,6 +75,8 @@
     "remove": "Entfernen"
   },
   "attachments": {
+    "openInXcode": "In Xcode öffnen",
+    "openProject": "{{name}} öffnen",
     "addLatestDownload": "Neueste aus Downloads",
     "addFile": "Anhang",
     "badLink": "Das ist keine Web-Adresse (z. B. www.beispiel.de).",

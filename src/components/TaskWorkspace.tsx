@@ -62,6 +62,7 @@ import { ElementsPicker } from './ElementsPicker';
 import { ColumnPicker } from './ColumnPicker';
 import { elementsValue, taskElements } from '../lib/elements';
 import { AttachmentsSection } from './AttachmentsSection';
+import { KiRunSettings } from './KiRunSettings';
 import { SessionsSection } from './SessionsSection';
 import { parseSessions } from '../lib/sessions';
 import { useTaskAttachments } from './useTaskAttachments';
@@ -1025,13 +1026,22 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
 
             <div className="h-px bg-border -mx-5" />
 
+            {/* 📖 t121: € limit, model and effort of this ticket for the KI script. */}
+            <KiRunSettings
+              frontmatter={drawerData.frontmatter}
+              eurPerUsd={config.agent.eurPerUsd}
+              disabled={editLocked}
+              onChange={updateField}
+            />
+            <div className="h-px bg-border -mx-5" />
+
             {/* 📖 t102/t107: KI sessions of the task, only when there are any. */}
             {parseSessions(drawerData.frontmatter.sessions).length > 0 && (
               <>
                 <SessionsSection
                   value={drawerData.frontmatter.sessions}
-                  limit={drawerData.frontmatter.token_limit}
-                  onLimitChange={next => updateField('token_limit', next)}
+                  limit={drawerData.frontmatter.eur_limit}
+                  eurPerUsd={config.agent.eurPerUsd}
                 />
                 <div className="h-px bg-border -mx-5" />
               </>
