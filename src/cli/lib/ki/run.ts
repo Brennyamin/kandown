@@ -73,13 +73,23 @@ export function findClaudeBin(
   return unique.reduce((best, bin) => compareVersions(versions.get(bin)!, versions.get(best)!) > 0 ? bin : best);
 }
 
-/** 📖 t127: the steps of the merge run, as the user wrote them in the ticket. Account and token: CLAUDE.md of the project. */
-function mergeLines(folders: KiFolder[], projectRoot = ''): string[] {
+/**
+ * 📖 t127: the steps of the merge, as the user wrote them in the ticket. Account and token: CLAUDE.md of the project.
+ * t132: the same steps end a run from In Progress when everything is checked; only the first lines differ.
+ */
+function mergeLines(folders: KiFolder[], projectRoot = '', sameRun = false): string[] {
   const mains = folders.map(f => `${f.key}: ${f.mainBranch}`).join('; ');
+  const start = sameRun
+    ? [
+        'Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und prüfe die Bedingungen für „Done“: mindestens ein DOD, alle DODs abgehakt ([KI] mit Beleg, [Human] nur vom Nutzer, nie von dir) und alle Fragen abgehakt.',
+        'Fehlt eine Bedingung (z. B. ein [Human]-DOD offen, eine Frage offen, kein DOD): nicht zusammenführen, pushen, PR erstellen, Ticket nach „Review“.',
+        `Sind alle erfüllt: nicht nach „Review“ schieben, sondern in diesem Lauf direkt zusammenführen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}):`,
+      ]
+    : [`Das Ticket liegt in „Review“, alle DODs und Fragen sind abgehakt. Führe es jetzt fertig zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`];
   return [
-    `Das Ticket liegt in „Review“, alle DODs und Fragen sind abgehakt. Führe es jetzt fertig zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
+    ...start,
     '1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinführen, Konflikte lösen, committen), dann alle Tests. Hat ein Repo keine Änderungen für das Ticket, überspringe es.',
-    '2. Nur wenn alles grün ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR über die GitHub-Schnittstelle zusammenführen. Bei mehreren Repos erst zusammenführen, wenn die Probe in allen grün ist.',
+    '2. Nur wenn alles grün ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR über die GitHub-Schnittstelle zusammenführen. Bei mehreren Repos erst zusammenführen, wenn die Probe in allen grün ist. Direkt vor dem Zusammenführen den Hauptzweig noch einmal holen: Ist er seit der Probe weitergegangen (ein anderer Lauf hat zusammengeführt), Schritt 1 wiederholen.',
     '3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit „git merge --ff-only“ nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch „vite build“.',
     '4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach „Done“ schieben.',
     'Test rot oder Konflikt nicht lösbar: nicht zusammenführen, Bericht mit add_report, Ticket nach „Todo“. Wird erst der Hauptzweig nach dem Zusammenführen rot: ebenso Bericht und „Todo“, nicht „Done“.',
@@ -97,6 +107,8 @@ export function buildPrompt(input: {
   extra?: string[];
   /** t127: ticket in Review with everything checked; the run merges it. */
   merge?: boolean;
+  /** t132: run from In Progress that merges by itself when everything is checked at its end. */
+  mergeWhenComplete?: boolean;
   /** Project folder with the CLAUDE.md that names the AI's GitHub account (a run in the fork does not load it). */
   projectRoot?: string;
 }): string {
@@ -121,6 +133,11 @@ export function buildPrompt(input: {
   for (const line of input.extra ?? []) lines.push(line);
   if (input.merge) {
     lines.push(...mergeLines(input.folders, input.projectRoot));
+    return lines.join('\n');
+  }
+  if (input.mergeWhenComplete) {
+    lines.push('Am Ende schiebst du das Ticket selbst weiter (Regeln in CLAUDE.md). Rückfragen → „Todo“.');
+    lines.push(...mergeLines(input.folders, input.projectRoot, true));
     return lines.join('\n');
   }
   lines.push('Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“ (Regeln in CLAUDE.md).');

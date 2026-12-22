@@ -456,8 +456,8 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-merge-t127.spec.ts",
-      "lines": 290,
-      "title": "Merge run of `kandown ki` and the gate for Done (t127)",
+      "lines": 351,
+      "title": "Merge run of `kandown ki` and the gate for Done (t127, t132)",
       "summary": "Real board files, real git with a bare repo as \"GitHub\" and the shipped extension examples/extensions/nur-mensch-erledigt over the real MCP path."
     },
     {
@@ -1397,7 +1397,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 371,
+      "lines": 378,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1418,7 +1418,7 @@
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 379,
+      "lines": 396,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
