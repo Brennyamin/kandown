@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseSessions } from '../../../lib/sessions';
 import { parseTaskFile } from '../../../lib/parser';
 import { moveTaskToColumnDetailed } from '../board-reader';
+import { tartRunArgs } from '../../commands/ki';
 import { KiRunner, type RunnerStatus } from '../ki/control';
 import { describeInstance } from '../ki/instance';
 import { loadKiSettings, type KiSettings, type KiVm } from '../ki/settings';
@@ -474,6 +475,13 @@ describe('the VM in the script (Q.24 D, Q.25 D, Q.26 A)', () => {
     const runner = new KiRunner(kandownDir, 'auto', settings({ vm: VM }), heldDeps([]), vm.deps());
     await runner.vmTick();
     expect(readLock()).toBeNull();
+  });
+});
+
+describe('the VM is silent (t122)', () => {
+  it('tart run always gets --no-audio, and the folders stay', () => {
+    expect(tartRunArgs('beatcut', ['ki:/x/ki', 'apps:/Applications:ro']))
+      .toEqual(['run', 'beatcut', '--no-audio', '--dir=ki:/x/ki', '--dir=apps:/Applications:ro']);
   });
 });
 

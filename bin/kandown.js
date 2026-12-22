@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.61";
+    KANDOWN_VERSION = "0.59.62";
   }
 });
 
@@ -16709,13 +16709,16 @@ async function spawnMcpClient(entry, timeoutMs) {
     return null;
   }
 }
+function tartRunArgs(name, dirs) {
+  return ["run", name, "--no-audio", ...dirs.map((d) => `--dir=${d}`)];
+}
 function realVmDeps(log2) {
   const tart = resolveBinPath("tart") ?? "/opt/homebrew/bin/tart";
   return {
     now: () => /* @__PURE__ */ new Date(),
     log: log2,
     startVm(name, dirs) {
-      const child = spawn11(tart, ["run", name, ...dirs.map((d) => `--dir=${d}`)], { detached: true, stdio: "ignore" });
+      const child = spawn11(tart, tartRunArgs(name, dirs), { detached: true, stdio: "ignore" });
       child.on("error", (e) => log2(`VM ${name} nicht gestartet: ${e.message}`));
       child.unref();
     },
