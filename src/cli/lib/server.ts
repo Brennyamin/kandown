@@ -12,6 +12,7 @@ import { homedir } from 'node:os';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { attachmentFile, cleanupAttachments, contentTypeFor, isRunnableFile, latestDownload, openAttachment, storeAttachment } from './attachments-server';
+import { openTicketProject, ticketProjects } from './ki/workspace';
 import { attachmentPath } from '../../lib/attachments';
 import { getProjectRoot, getTasksDir, findTaskPath, listTaskFilenames, newTaskFilePath, readTask, listTaskIds, writeTaskContent } from './board-reader';
 import { resolveTaskFilename } from '../../lib/task-filename';
@@ -1341,6 +1342,30 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
         : message.startsWith('extension is not enabled') ? 409
           : 400;
       return writeJson(res, status, { error: message });
+    }
+  }
+
+  // 📖 t124: the ticket's project files ("Open in Xcode"). GET lists them,
+  // POST { key } opens one on this computer (src/cli/lib/ki/workspace.ts).
+  const projectRoute = path.match(/^\/api\/tasks\/([a-zA-Z0-9_-]+)\/projects$/);
+  if (projectRoute && (method === 'GET' || method === 'POST')) {
+    try {
+      const projects = ticketProjects(kandownDir, projectRoute[1]);
+      if (method === 'GET') {
+        return writeJson(res, 200, { projects: projects.map(({ key, name }) => ({ key, name })) });
+      }
+      let input: { key?: unknown } | null;
+      try {
+        input = JSON.parse(await readRequestBody(req)) as { key?: unknown } | null;
+      } catch {
+        return writeJson(res, 400, { ok: false, error: 'Invalid JSON' });
+      }
+      const project = projects.find(entry => entry.key === input?.key);
+      if (!project) return writeJson(res, 404, { ok: false, error: 'No project to open' });
+      openTicketProject(project);
+      return writeJson(res, 200, { ok: true });
+    } catch (error) {
+      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
 

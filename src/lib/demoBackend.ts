@@ -192,6 +192,8 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
   }
 
   /* ── tasks ── */
+  // 📖 t124: opening a project needs a program on this computer.
+  if (resource === 'tasks' && sub === 'projects') return notImplemented('Opening a project');
   if (resource === 'tasks') {
     // 📖 The list includes archived ids, matching the CLI: the board filters
     // them out by reading the `archived:` frontmatter, not by their absence.

@@ -6,6 +6,9 @@
  * optional name. × removes an entry; a file no other task uses is deleted when
  * the task closes (src/lib/attachments.ts, store.runAttachmentCleanup).
  *
+ * 📖 t124: "Open in Xcode" stands first and opens the ticket's project on this
+ * computer. It comes from .kandown/ki.json, not from the task, so it has no ×.
+ *
  * 📖 Files and browser links are dropped anywhere on the open task (the task
  * window handles the drop); while something is dragged over the task, this
  * section is framed in Kandown green with "Drop to attach".
@@ -18,16 +21,20 @@
 import { forwardRef, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { attachmentName, linkAddress, type LinkEntry } from '../lib/attachments';
+import { opensInXcode, type ProjectLink } from '../lib/project-link';
 
 interface AttachmentsSectionProps {
   attachments: string[];
   links: LinkEntry[];
+  /** t124: project files this ticket can open. */
+  projects: ProjectLink[];
   /** Names still being uploaded (shown greyed). */
   uploading: string[];
   dropActive: boolean;
   readOnly?: boolean;
   onRemoveAttachment: (path: string) => void;
   onOpenAttachment: (path: string) => void;
+  onOpenProject: (key: string) => void;
   onAddFiles: (files: File[]) => void;
   onAddLatestDownload: () => void;
   onAddLink: (link: LinkEntry) => void;
@@ -43,7 +50,7 @@ function hostOf(url: string): string {
 }
 
 export const AttachmentsSection = forwardRef<HTMLDivElement, AttachmentsSectionProps>(function AttachmentsSection(
-  { attachments, links, uploading, dropActive, readOnly, onRemoveAttachment, onOpenAttachment, onAddFiles, onAddLatestDownload, onAddLink, onRemoveLink },
+  { attachments, links, projects, uploading, dropActive, readOnly, onRemoveAttachment, onOpenAttachment, onOpenProject, onAddFiles, onAddLatestDownload, onAddLink, onRemoveLink },
   ref,
 ) {
   const { t } = useTranslation();
@@ -51,7 +58,7 @@ export const AttachmentsSection = forwardRef<HTMLDivElement, AttachmentsSectionP
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
-  const count = attachments.length + links.length;
+  const count = attachments.length + links.length + projects.length;
 
   const [linkError, setLinkError] = useState(false);
   const submitLink = () => {
@@ -174,6 +181,24 @@ export const AttachmentsSection = forwardRef<HTMLDivElement, AttachmentsSectionP
         </div>
       ) : (
         <ul className="flex flex-col gap-1">
+          {projects.map(project => {
+            const label = opensInXcode(project.name)
+              ? t('attachments.openInXcode', 'Open in Xcode')
+              : t('attachments.openProject', 'Open {{name}}', { name: project.name });
+            return (
+              <li key={`project-${project.key}`} data-project={project.key} className="group flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]">
+                <span aria-hidden>🔗</span>
+                <button
+                  type="button"
+                  data-open-project
+                  onClick={() => onOpenProject(project.key)}
+                  className="min-w-0 flex-1 truncate text-left text-[13px] text-fg underline-offset-2 hover:underline"
+                >
+                  {projects.length > 1 ? `${label} (${project.key})` : label}
+                </button>
+              </li>
+            );
+          })}
           {attachments.map(path => {
             const name = attachmentName(path);
             return (

@@ -531,6 +531,12 @@
       "summary": "Vitest suite over the `kandown plugin` pipeline: every scaffold kind must bundle and validate clean out of the box, and the validator must catch the failures an author (human or agent) actually produces."
     },
     {
+      "path": "src/cli/lib/__tests__/project-link-t124.spec.ts",
+      "lines": 108,
+      "title": "Link \"Open in Xcode\": daemon side (t124)",
+      "summary": "The daemon opens the project file of the ticket's worktree, without a worktree the one in the main folder (Q.3 C)."
+    },
+    {
       "path": "src/cli/lib/__tests__/rank-board.spec.ts",
       "lines": 114,
       "title": "Global rank on a real board",
@@ -1435,7 +1441,7 @@
     },
     {
       "path": "src/cli/lib/ki/settings.ts",
-      "lines": 170,
+      "lines": 175,
       "title": "Settings of the script `kandown ki` (t107)",
       "summary": "Read from `.kandown/ki.json` next to kandown.json.",
       "exports": "KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, expandHome, loadKiSettings, reposForElements"
@@ -1460,6 +1466,23 @@
       "title": "Betriebsmittel VM (building block 4 of `kandown ki`, t107 Q.23 to Q.26, Q.32)",
       "summary": "The one VM the AI tests in.",
       "exports": "McpServerEntry, VmLock, VmDeps, McpClient, VmResource, VmBroker, readServerEntry, vmFolder, VM_SHARE_ROOT, BOOTSTRAP_TOOL"
+    },
+    {
+      "path": "src/cli/lib/ki/workspace.ts",
+      "lines": 53,
+      "title": "Link \"Open in Xcode\" in the ticket (t124)",
+      "summary": "Which project files the open ticket can open, and opening one.",
+      "functions": [
+        {
+          "name": "ticketProjects",
+          "summary": "the project files of a ticket, one per repo with \"open\""
+        },
+        {
+          "name": "openTicketProject",
+          "summary": "opens one with its usual program"
+        }
+      ],
+      "exports": "TicketProject, ticketProjects, openTicketProject"
     },
     {
       "path": "src/cli/lib/launcher.ts",
@@ -1727,7 +1750,7 @@
     },
     {
       "path": "src/cli/lib/server.ts",
-      "lines": 1722,
+      "lines": 1747,
       "title": "Kandown Daemon HTTP Server & API Router",
       "summary": "Provides the REST API, SSE live reload, auto-html bundling refresh, and remote auto-updater routes (/api/update/check & /api/update/apply) for the Web application."
     },
@@ -2146,7 +2169,7 @@
     },
     {
       "path": "src/components/AttachmentsSection.tsx",
-      "lines": 240,
+      "lines": 265,
       "title": "Attachments and links of the open task",
       "summary": "The section below the subtasks: attached files (`attachments/<name>`, click opens the file in a new tab) and web links (click opens the address).",
       "functions": [
@@ -3792,7 +3815,7 @@
     },
     {
       "path": "src/components/useTaskAttachments.ts",
-      "lines": 158,
+      "lines": 178,
       "title": "Attachments of the open task: drop handling and list changes",
       "summary": "Files and browser links dropped anywhere on the open task are attached (src/lib/attachments.ts).",
       "functions": [
@@ -4069,6 +4092,12 @@
       "lines": 275,
       "title": "\"Pure text\" setting tests",
       "summary": "Setting \"Text fields in a task\" (config.ui.textEditor): 'plain' replaces the BlockNote editor (menus at the line start, toolbar on selection) with a plain text field that shows and saves the markdown as stored."
+    },
+    {
+      "path": "src/lib/__tests__/project-link-t124.spec.ts",
+      "lines": 94,
+      "title": "The link \"Open in Xcode\" in the open task (t124)",
+      "summary": "→ stands under \"Attachments and links\", a click sends only the repo key → is absent when the daemon names no project"
     },
     {
       "path": "src/lib/__tests__/questions-t101.spec.ts",
@@ -4562,7 +4591,7 @@
     },
     {
       "path": "src/lib/demoBackend.ts",
-      "lines": 397,
+      "lines": 399,
       "title": "In-memory backend for the website demo",
       "summary": "Implements the Kandown REST API against a `Map` instead of a disk, so the whole web UI can run in a browser tab with no CLI, no server and no storage.",
       "functions": [
@@ -5016,7 +5045,7 @@
     },
     {
       "path": "src/lib/filesystem.ts",
-      "lines": 1788,
+      "lines": 1808,
       "title": "Browser file-system adapter",
       "summary": "Wraps the File System Access API, project discovery, task reads and writes, project config persistence, and recent-project IndexedDB storage.",
       "functions": [
@@ -5486,6 +5515,19 @@
         }
       ],
       "exports": "canonicalizeProjectPath, RealpathFn, projectHash, sha256Hex"
+    },
+    {
+      "path": "src/lib/project-link.ts",
+      "lines": 22,
+      "title": "Project link of a ticket (t124)",
+      "summary": "What the daemon tells the browser about a project file that the ticket can open, and which program the link names.",
+      "functions": [
+        {
+          "name": "opensInXcode",
+          "summary": "does the file belong to Xcode (\"Open in Xcode\")"
+        }
+      ],
+      "exports": "ProjectLink, opensInXcode"
     },
     {
       "path": "src/lib/property-picker.ts",
