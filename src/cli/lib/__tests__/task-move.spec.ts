@@ -69,7 +69,7 @@ function writeTask(id: string, frontmatter: Partial<TaskFrontmatter>): void {
     title: id,
     status: 'In Progress',
     ...frontmatter,
-  }, `# ${id}\n`));
+  }, `# ${id}\n\n## Subtasks\n\n- [x] Tested\n`));
 }
 
 function columnIds(name: string): string[] {

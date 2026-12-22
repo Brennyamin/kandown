@@ -47,7 +47,8 @@
 
 import { registerDemoApi } from './filesystem';
 import { DependencyGateError, resolveDependencyStatus, resolveTransition } from './dependencies';
-import { buildColumnsFromTasks, parseTaskFile } from './parser';
+import { resolveDodGate, returnedFrontmatter } from './dod-gate';
+import { buildColumnsFromTasks, parseTaskFile, taskToBoardTask } from './parser';
 import { serializeTaskFile } from './serializer';
 import { stampUpdated } from './task-meta';
 import type { KandownConfig, MoveTaskResult, ParsedTask } from './types';
@@ -281,6 +282,23 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
           kind: 'dependency',
           reason: error.message,
           blockedBy: dependencyVerdict.blockedBy,
+        };
+        return json(result, 409);
+      }
+
+      const dodVerdict = resolveDodGate(
+        { id, status: from, progress: taskToBoardTask(parsed).progress, sessions: parsed.frontmatter.sessions },
+        targetColumn.name,
+        config,
+      );
+      if (!dodVerdict.allowed) {
+        const back = dodVerdict.kind === 'no-dods' ? dodVerdict : null;
+        if (back) store.tasks.set(id, serializeTaskFile(stampUpdated(returnedFrontmatter(parsed.frontmatter, id, back)), parsed.body));
+        const result: MoveTaskResult = {
+          ok: false,
+          kind: 'dod',
+          reason: dodVerdict.message,
+          ...(back ? { returnedTo: back.returnTo } : {}),
         };
         return json(result, 409);
       }

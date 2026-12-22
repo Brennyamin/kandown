@@ -15,8 +15,9 @@
  *  → parseEurLimit: reads "2", "2,50", "2.5 €"
  *  → sessionEur, usedEur: € of one session, of all sessions of a ticket
  *  → eurPerToken, eurToTokens, tokensToEur: conversion for the two fields
+ *  → formatEuro: "1,93 €" in the language of the UI
  *
- * @exports DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, eurPerToken, eurToTokens, tokensToEur
+ * @exports DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, LIMIT_NOTE, formatEuro, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, eurPerToken, eurToTokens, tokensToEur
  */
 
 import { costAt, priceOrHighest } from './pricing.js';
@@ -30,6 +31,13 @@ export const FALLBACK_EUR_PER_USD = 1;
 
 /** Values of Claude Code's `--effort`. */
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+/** Note of a session that ended at the ticket's € limit (states.ts); the gate in front of Done reads it (t126). */
+export const LIMIT_NOTE = 'own-token-limit-for-this-ticket-exceeded';
+
+export function formatEuro(value: number, language: string): string {
+  return new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(value);
+}
 
 export function parseEffort(value: unknown): string | undefined {
   const text = typeof value === 'string' ? value.trim().toLowerCase() : '';

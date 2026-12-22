@@ -40,6 +40,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChecklistCounts, EurBadge, showsEur } from './TaskCounts';
 import { Icon } from './Icons';
 import { AssigneeAvatar } from './agentIcons';
 import type { BoardTask, Density, SearchMatch } from '../lib/types';
@@ -228,8 +229,6 @@ export function ListRow({
   const selectedTaskIds = useStore(s => s.selectedTaskIds);
   const clickTaskSelection = useStore(s => s.clickTaskSelection);
   const resetTaskSelection = useStore(s => s.resetTaskSelection);
-  // 📖 Name of the checklist (Settings, t91): "Subtasks" or "DOD".
-  const checklistName = useStore(s => s.config.ui.checklistLabel === 'dod') ? 'DOD' : 'Subtasks';
 
   const [isRestoring, setIsRestoring] = useState(false);
   const isMountedRef = useRef(true);
@@ -409,7 +408,7 @@ export function ListRow({
           )}
 
           {/* Tags + subtask counter, wide layout only. */}
-          {!inline && ((task.progress && task.progress.total > 0) ||
+          {!inline && (task.progress || task.questions || showsEur(task.frontmatter) ||
             (task.tags && task.tags.length > 0)) && (
             <div className="flex items-center gap-1.5 flex-none">
               {/* Tags */}
@@ -426,22 +425,24 @@ export function ListRow({
                 </span>
               )}
 
-              {/* Subtasks counter — always LAST, always the same width. */}
-              {task.progress && task.progress.total > 0 && (
-                <div
-                  className="inline-flex items-center justify-center gap-1.5 px-2 py-0.5 rounded bg-black/[0.04] dark:bg-white/[0.06] border border-border/50 text-[10.5px] font-mono text-fg-muted w-[64px] flex-none"
-                  title={`${checklistName}: ${task.progress.done}/${task.progress.total}`}
-                >
-                  <div className="w-8 h-1 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${Math.round((task.progress.done / task.progress.total) * 100)}%`,
-                        backgroundColor: task.progress.done === task.progress.total ? '#22c55e' : 'var(--primary, #3b82f6)',
-                      }}
-                    />
-                  </div>
-                  <span className="tabular-nums font-semibold text-[10px] whitespace-nowrap">{task.progress.done}/{task.progress.total}</span>
+              {/* 📖 t126: used € / limit, then DODs and questions as two counts. */}
+              <EurBadge frontmatter={task.frontmatter} />
+              {(task.progress || task.questions) && (
+                <div className="inline-flex items-center justify-center gap-1.5 px-2 py-0.5 rounded bg-black/[0.04] dark:bg-white/[0.06] border border-border/50 text-[10.5px] font-mono text-fg-muted flex-none">
+                  {task.progress && (
+                    <div className="w-8 h-1 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.round((task.progress.done / task.progress.total) * 100)}%`,
+                          backgroundColor: task.progress.done === task.progress.total ? '#22c55e' : 'var(--primary, #3b82f6)',
+                        }}
+                      />
+                    </div>
+                  )}
+                  <span className="tabular-nums font-semibold text-[10px] whitespace-nowrap">
+                    <ChecklistCounts progress={task.progress} questions={task.questions} />
+                  </span>
                 </div>
               )}
             </div>
@@ -460,7 +461,7 @@ export function ListRow({
         task.frontmatter.due ||
         autopilotStatus ||
         (task.tags && task.tags.length > 0) ||
-        (task.progress && task.progress.total > 0)) && (
+        task.progress || task.questions) && (
         <div className={`mt-1 ${inline ? 'pl-0' : 'pl-[60px]'} flex items-center gap-1.5 flex-wrap`} onPointerDown={e => e.stopPropagation()}>
           {/* Status chip, first in the meta sub-row. Only rendered when the
               row sits in a category-mode section, where the status is not
@@ -488,14 +489,12 @@ export function ListRow({
           {/* Subtasks counter — only rendered in the sub-row when in inline
               mode (in wide layout it sits on the title line). Compact,
               no progress bar, just the digits. */}
-          {inline && task.progress && task.progress.total > 0 && (
-            <span
-              className="inline-flex items-center h-[16px] px-1.5 rounded bg-black/[0.04] dark:bg-white/[0.06] border border-border/50 text-[10.5px] font-mono text-fg-muted font-semibold tabular-nums"
-              title={`${checklistName}: ${task.progress.done}/${task.progress.total}`}
-            >
-              {task.progress.done}/{task.progress.total}
+          {inline && (task.progress || task.questions) && (
+            <span className="inline-flex items-center h-[16px] px-1.5 rounded bg-black/[0.04] dark:bg-white/[0.06] border border-border/50 text-[10.5px] font-mono text-fg-muted font-semibold tabular-nums">
+              <ChecklistCounts progress={task.progress} questions={task.questions} />
             </span>
           )}
+          {inline && <EurBadge frontmatter={task.frontmatter} />}
 
           {/* Epic badge */}
           {task.frontmatter.epic ? (

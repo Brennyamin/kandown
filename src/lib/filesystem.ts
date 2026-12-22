@@ -927,6 +927,14 @@ export async function openTicketProject(id: string, key: string): Promise<void> 
   if (!result.ok) throw new Error(String(result.error ?? `Error ${res.status}`));
 }
 
+/** 📖 t126: € limit of tickets without an own one (ki.json); undefined when the daemon does not know the route. */
+export async function fetchGeneralEurLimit(): Promise<number | undefined> {
+  const res = await rawApiFetch('/api/ki/limit');
+  if (!res.ok) return undefined;
+  const result = await res.json().catch(() => null) as { eur?: unknown } | null;
+  return typeof result?.eur === 'number' ? result.eur : undefined;
+}
+
 /** 📖 "+ Latest from Downloads": the daemon attaches the file added last to ~/Downloads. */
 export async function attachLatestDownload(): Promise<{ path: string; source: string }> {
   const res = await rawApiFetch('/api/attachments/from-downloads', { method: 'POST' });

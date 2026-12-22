@@ -431,6 +431,12 @@
       "summary": "The daemon restarts itself when the package on disk moves ahead of the code it is running, so a user with the web UI open never has to be told to run a command."
     },
     {
+      "path": "src/cli/lib/__tests__/dod-gate-t126.spec.ts",
+      "lines": 136,
+      "title": "Only tested tickets reach Done (t126): every write path of the Node side",
+      "summary": "The same rule for the browser route, MCP and the shared CLI/TUI move: open DODs keep the ticket where it is, a ticket without DODs goes back to Todo with \"Human\", or \"Money\" when its last run ended at the € limit."
+    },
+    {
       "path": "src/cli/lib/__tests__/home-workspace.spec.ts",
       "lines": 83,
       "title": "Regression tests for home-directory pnpm workspace detection",
@@ -1083,7 +1089,7 @@
     },
     {
       "path": "src/cli/lib/board-reader.ts",
-      "lines": 781,
+      "lines": 811,
       "title": "Node.js task reader and mutator",
       "summary": "Provides filesystem-based reading and writing of Kandown task files for the CLI.",
       "functions": [
@@ -1132,7 +1138,7 @@
           "summary": "writes a canonical agent id into `assignee:`"
         }
       ],
-      "exports": "getProjectRoot, getTasksDir, listTaskIds, listTaskFilenames, findTaskPath, newTaskFilePath, readBoard, readTask, moveTaskToColumn, moveTaskToColumnDetailed, MoveOutcome, MoveRefusal, assignTaskToAgent, undoLastAction, undoLastActionDetailed, UndoOutcome, UndoRefusal"
+      "exports": "getProjectRoot, getTasksDir, listTaskIds, listTaskFilenames, findTaskPath, newTaskFilePath, readBoard, readTask, moveTaskToColumn, moveTaskToColumnDetailed, writeReturnedTask, MoveOutcome, MoveRefusal, assignTaskToAgent, undoLastAction, undoLastActionDetailed, UndoOutcome, UndoRefusal"
     },
     {
       "path": "src/cli/lib/browser.ts",
@@ -1454,7 +1460,7 @@
     },
     {
       "path": "src/cli/lib/ki/states.ts",
-      "lines": 133,
+      "lines": 134,
       "title": "Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)",
       "summary": "Each end of a run (and each refusal before a start) is one state.",
       "exports": "NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
@@ -1756,7 +1762,7 @@
     },
     {
       "path": "src/cli/lib/server.ts",
-      "lines": 1747,
+      "lines": 1757,
       "title": "Kandown Daemon HTTP Server & API Router",
       "summary": "Provides the REST API, SSE live reload, auto-html bundling refresh, and remote auto-updater routes (/api/update/check & /api/update/apply) for the Web application."
     },
@@ -1787,9 +1793,9 @@
     },
     {
       "path": "src/cli/lib/task-move.ts",
-      "lines": 210,
+      "lines": 229,
       "title": "Authoritative Node task move coordinator",
-      "summary": "Runs the shared dependency policy and enabled extension gates before persisting a web move.",
+      "summary": "Runs the shared dependency policy, the DOD gate (t126) and enabled extension gates before persisting a web move.",
       "functions": [
         {
           "name": "moveTaskWithGates - validate, gate, persist, and dispatch one task move",
@@ -1955,7 +1961,7 @@
     },
     {
       "path": "src/cli/screens/board.tsx",
-      "lines": 1710,
+      "lines": 1723,
       "title": "TUI Board Screen",
       "summary": "The Kandown CLI's main screen.",
       "functions": [
@@ -1974,7 +1980,7 @@
     },
     {
       "path": "src/cli/screens/board/components.tsx",
-      "lines": 376,
+      "lines": 377,
       "title": "Board screen — presentational sub-components",
       "summary": "Stateless render pieces for the Kanban board: task rows, the move placeholder, a column (with its own scroll window), the header, the status bar, and the full-screen task detail view. board.tsx composes these around its stateful…",
       "functions": [
@@ -2097,7 +2103,7 @@
     },
     {
       "path": "src/cli/screens/board/list-view.tsx",
-      "lines": 549,
+      "lines": 554,
       "title": "List view — presentational components",
       "summary": "The flat, one-task-per-line view that the TUI opens on, plus the Name/Value detail pane pinned beneath it.",
       "functions": [
@@ -2226,7 +2232,7 @@
     },
     {
       "path": "src/components/Card.tsx",
-      "lines": 606,
+      "lines": 613,
       "title": "Task card",
       "summary": "Displays one board task as a clean, rounded card inside a column.",
       "functions": [
@@ -2422,7 +2428,7 @@
     },
     {
       "path": "src/components/Drawer.tsx",
-      "lines": 614,
+      "lines": 616,
       "title": "Task drawer editor",
       "summary": "Full-height task detail editor for title, description, subtasks, report, save/close, autosave, and deletion.",
       "functions": [
@@ -2572,7 +2578,7 @@
     },
     {
       "path": "src/components/ListRow.tsx",
-      "lines": 596,
+      "lines": 595,
       "title": "List row component",
       "summary": "Renders a single task as a compact, Linear-style list item for the list view, with priority indicators, title, status, metadata badges, inline subtask progress slider, and hover quick actions.",
       "functions": [
@@ -2652,7 +2658,7 @@
     },
     {
       "path": "src/components/SessionsSection.tsx",
-      "lines": 128,
+      "lines": 124,
       "title": "Sessions of the open task (t102, t107)",
       "summary": "The section between attachments and report: one row per KI session (oldest first), all twelve columns side by side (t102 Q.11 B), and a sum row.",
       "functions": [
@@ -2761,6 +2767,27 @@
       "exports": "TaskAgentRunControls, AgentRunBadge"
     },
     {
+      "path": "src/components/TaskCounts.tsx",
+      "lines": 63,
+      "title": "The two counts and the € amount of a ticket (t126)",
+      "summary": "DODs and questions are counted apart everywhere a ticket shows a number.",
+      "functions": [
+        {
+          "name": "showsEur: has the ticket an amount to show",
+          "summary": null
+        },
+        {
+          "name": "EurBadge: used € / limit, red from the limit on",
+          "summary": null
+        },
+        {
+          "name": "ChecklistCounts: \"DOD 3/5 · Q 1/2\" as text",
+          "summary": null
+        }
+      ],
+      "exports": "showsEur, EurBadge, ChecklistCounts"
+    },
+    {
       "path": "src/components/TaskExtensionSurface.tsx",
       "lines": 384,
       "title": "Task extension surface",
@@ -2782,7 +2809,7 @@
     },
     {
       "path": "src/components/TaskWorkspace.tsx",
-      "lines": 1137,
+      "lines": 1139,
       "title": "Desktop opened-task workspace",
       "summary": "Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…",
       "functions": [
@@ -3939,6 +3966,12 @@
       "summary": "Right click on a board card: the menu opens with rank top, rank bottom, clone, (un)select and open in new tab."
     },
     {
+      "path": "src/lib/__tests__/card-counts-t126.spec.ts",
+      "lines": 75,
+      "title": "Card and list row: DODs, questions and € apart (t126)",
+      "summary": "Two counts instead of one sum, and \"used / limit\" as the last line of the card."
+    },
+    {
       "path": "src/lib/__tests__/card-selection.spec.ts",
       "lines": 112,
       "title": "Cmd+click deselects a selected card, visibly",
@@ -4126,7 +4159,7 @@
     },
     {
       "path": "src/lib/__tests__/questions-t101.spec.ts",
-      "lines": 215,
+      "lines": 216,
       "title": "Questions in a task (t101)",
       "summary": "→ own section \"Questions\" above the DOD (R2 A), rows \"Q.1: …\" (R1 B) → in the file `## Questions` with `- [ ] Q.1: …` and `[DESC]` lines, before `## Subtasks` → check / uncheck, new ones unchecked; description only, no report (R3 A) →…"
     },
@@ -4616,7 +4649,7 @@
     },
     {
       "path": "src/lib/demoBackend.ts",
-      "lines": 399,
+      "lines": 417,
       "title": "In-memory backend for the website demo",
       "summary": "Implements the Kandown REST API against a `Map` instead of a disk, so the whole web UI can run in a browser tab with no CLI, no server and no storage.",
       "functions": [
@@ -4699,6 +4732,27 @@
         }
       ],
       "exports": "formatDependencyChip, DEPENDENCY_TITLE_PREVIEW"
+    },
+    {
+      "path": "src/lib/dod-gate.ts",
+      "lines": 80,
+      "title": "Gate in front of the Done column: only tested tickets pass (t126)",
+      "summary": "One rule for every way a ticket moves (web, daemon, MCP, CLI, TUI, demo), next to the dependency gate (dependencies.ts): - open DODs: the move is refused, the ticket stays in its column; - no DODs at all: there is nothing to test…",
+      "functions": [
+        {
+          "name": "resolveDodGate: verdict for one move",
+          "summary": null
+        },
+        {
+          "name": "returnedFrontmatter: frontmatter of a ticket that goes back",
+          "summary": null
+        },
+        {
+          "name": "returnAssignee: \"Money\" or \"Human\"",
+          "summary": null
+        }
+      ],
+      "exports": "DodGateVerdict, DodGateTask, resolveDodGate, returnedFrontmatter, returnAssignee"
     },
     {
       "path": "src/lib/drag-autoscroll.ts",
@@ -5070,7 +5124,7 @@
     },
     {
       "path": "src/lib/filesystem.ts",
-      "lines": 1808,
+      "lines": 1816,
       "title": "Browser file-system adapter",
       "summary": "Wraps the File System Access API, project discovery, task reads and writes, project config persistence, and recent-project IndexedDB storage.",
       "functions": [
@@ -5223,6 +5277,23 @@
       "exports": "FilterGroup, FILTER_GROUPS, FILTER_GROUPS_STORAGE_KEY, readFilterGroups, writeFilterGroups"
     },
     {
+      "path": "src/lib/general-eur-limit.ts",
+      "lines": 30,
+      "title": "General € limit per ticket in the browser (t126)",
+      "summary": "The limit of tickets without an own one is in ki.json, which the browser cannot read: the daemon tells it (GET /api/ki/limit).",
+      "functions": [
+        {
+          "name": "useGeneralEurLimit: store with the amount",
+          "summary": null
+        },
+        {
+          "name": "loadGeneralEurLimit: loads it once per project",
+          "summary": null
+        }
+      ],
+      "exports": "useGeneralEurLimit, loadGeneralEurLimit"
+    },
+    {
       "path": "src/lib/githubStars.ts",
       "lines": 122,
       "title": "src/lib/githubStars.ts",
@@ -5341,7 +5412,7 @@
     },
     {
       "path": "src/lib/ki-limit.ts",
-      "lines": 90,
+      "lines": 98,
       "title": "€ limit of a ticket for the KI script (t121)",
       "summary": "One calculation for three places: the € column of the Sessions table, the check before a run and the stop during a run.",
       "functions": [
@@ -5356,9 +5427,13 @@
         {
           "name": "eurPerToken, eurToTokens, tokensToEur: conversion for the two fields",
           "summary": null
+        },
+        {
+          "name": "formatEuro: \"1,93 €\" in the language of the UI",
+          "summary": null
         }
       ],
-      "exports": "DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, eurPerToken, eurToTokens, tokensToEur"
+      "exports": "DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, LIMIT_NOTE, formatEuro, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, eurPerToken, eurToTokens, tokensToEur"
     },
     {
       "path": "src/lib/minimized-tasks.ts",
@@ -5464,7 +5539,7 @@
     },
     {
       "path": "src/lib/parser.ts",
-      "lines": 550,
+      "lines": 559,
       "title": "Markdown parser utilities",
       "summary": "Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.",
       "functions": [
@@ -5475,6 +5550,10 @@
         {
           "name": "parseTaskFile",
           "summary": "parses a task markdown file and frontmatter"
+        },
+        {
+          "name": "countChecklist: DODs and questions, counted apart (t126)",
+          "summary": null
         },
         {
           "name": "taskToBoardTask",
@@ -5505,7 +5584,7 @@
           "summary": "true when the task carries the archived frontmatter flag"
         }
       ],
-      "exports": "parseSimpleYaml, parseTaskFile, taskToBoardTask, buildColumnsFromTasks, extractSubtasks, injectSubtasks, nextQuestionNumber, searchTaskContent, isArchived"
+      "exports": "parseSimpleYaml, parseTaskFile, countChecklist, taskToBoardTask, buildColumnsFromTasks, extractSubtasks, injectSubtasks, nextQuestionNumber, searchTaskContent, isArchived"
     },
     {
       "path": "src/lib/plain-text-sync.ts",
@@ -5761,7 +5840,7 @@
     },
     {
       "path": "src/lib/store.ts",
-      "lines": 2496,
+      "lines": 2523,
       "title": "Kandown Zustand store",
       "summary": "Central state container for project handles, task-derived board data, config, filters, task drawer editing, content-search cache, recent projects, toast notifications, and watcher-driven browser/audio notifications.",
       "functions": [
@@ -5937,7 +6016,7 @@
     },
     {
       "path": "src/lib/store/boardSlice.ts",
-      "lines": 593,
+      "lines": 617,
       "title": "Zustand store slice — board mutations",
       "summary": "Column CRUD, task move/reorder/create/delete/archive, task selection, and bulk operations."
     },
@@ -6281,7 +6360,7 @@
     },
     {
       "path": "src/lib/types.ts",
-      "lines": 701,
+      "lines": 706,
       "title": "Shared domain types",
       "summary": "Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.",
       "exports": "Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, TaskFilenameMode, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload"

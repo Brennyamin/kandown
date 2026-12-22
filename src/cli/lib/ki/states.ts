@@ -15,6 +15,7 @@
  * @exports NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES
  */
 
+import { LIMIT_NOTE } from '../../../lib/ki-limit.js';
 import { hhmm } from './types.js';
 
 export const NOTES = {
@@ -22,7 +23,7 @@ export const NOTES = {
   aborted: 'abgebrochen',
   questions: 'beendet: Rückfragen → Todo',
   review: 'beendet: fertig → Review',
-  limit: 'own-token-limit-for-this-ticket-exceeded',
+  limit: LIMIT_NOTE,
   noMove: 'beendet: ohne Spaltenwechsel',
   vmCrashed: 'pausiert: VM abgestürzt',
   vmInUse: 'pausiert: VM in Benutzung',

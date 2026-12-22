@@ -47,6 +47,8 @@ import { Icon } from './Icons';
 import { KbdButton } from './KbdButton';
 import { ListRow } from './ListRow';
 import { SubtaskEditor } from './SubtaskEditor';
+import { ChecklistCounts } from './TaskCounts';
+import { countChecklist } from '../lib/parser';
 import { BlockNoteMarkdownEditor } from './ui/BlockNoteMarkdownEditor';
 import { DependenciesHeaderMenu } from './DependenciesHeaderMenu';
 import { TaskExtensionSurface } from './TaskExtensionSurface';
@@ -950,7 +952,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
             )}
             {drawerData.subtasks.length > 0 && (
               <span className="text-[12px] text-fg-muted tabular-nums">
-                {drawerData.subtasks.filter(subtask => subtask.done).length}/{drawerData.subtasks.length} {t('drawer.doneSubtasks')}
+                <ChecklistCounts {...countChecklist(drawerData.subtasks)} />
               </span>
             )}
             <button

@@ -79,6 +79,7 @@
     "deleteAllConfirm": "Permanently delete all {{count}} tasks in \"{{column}}\"? This cannot be undone."
   },
   "card": {
+    "eurUsed": "Used by KI runs / limit of this ticket",
     "delete": "Delete task",
     "confirmDelete": "Click again to delete",
     "archive": "Archive task",

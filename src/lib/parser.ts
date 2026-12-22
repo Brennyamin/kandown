@@ -10,6 +10,7 @@
  * @functions
  *  → parseSimpleYaml — parses the limited frontmatter shape used by Kandown
  *  → parseTaskFile — parses a task markdown file and frontmatter
+ *  → countChecklist: DODs and questions, counted apart (t126)
  *  → taskToBoardTask — converts a parsed task into compact board metadata
  *  → buildColumnsFromTasks — groups parsed task files by configured columns
  *  → extractSubtasks — separates editable subtasks from task body content
@@ -18,7 +19,7 @@
  *  → searchTaskContent — returns contextual matches for cached task content
  *  → isArchived — true when the task carries the archived frontmatter flag
  *
- * @exports parseSimpleYaml, parseTaskFile, taskToBoardTask, buildColumnsFromTasks, extractSubtasks, injectSubtasks, nextQuestionNumber, searchTaskContent, isArchived
+ * @exports parseSimpleYaml, parseTaskFile, countChecklist, taskToBoardTask, buildColumnsFromTasks, extractSubtasks, injectSubtasks, nextQuestionNumber, searchTaskContent, isArchived
  * @see src/lib/types.ts
  */
 
@@ -30,6 +31,7 @@ import type {
   Column,
   Priority,
   TaskFrontmatter,
+  TaskProgress,
   OwnerType,
   SearchMatch,
   SearchMatchSection,
@@ -197,11 +199,18 @@ function taskOrder(task: ParsedTask): number {
   return Number.MAX_SAFE_INTEGER;
 }
 
+/** 📖 t126: DODs and questions are two counts; null when the ticket has none of the kind. */
+export function countChecklist(items: Subtask[]): { progress: TaskProgress | null; questions: TaskProgress | null } {
+  const count = (list: Subtask[]) => list.length > 0 ? { done: list.filter(item => item.done).length, total: list.length } : null;
+  return {
+    progress: count(items.filter(item => typeof item.question !== 'number')),
+    questions: count(items.filter(item => typeof item.question === 'number')),
+  };
+}
+
 export function taskToBoardTask(task: ParsedTask, defaultStatus = 'Backlog'): BoardTask {
   const { frontmatter, body } = task;
   const { subtasks } = extractSubtasks(body);
-  const done = subtasks.filter(s => s.done).length;
-  const total = subtasks.length;
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags)
     ? frontmatter.tags.filter((tag): tag is string => typeof tag === 'string' && tag.trim().length > 0)
@@ -234,7 +243,7 @@ export function taskToBoardTask(task: ParsedTask, defaultStatus = 'Backlog'): Bo
     priority: normalizePriority(frontmatter.priority),
     rank: isValidRank(frontmatter.rank) ? frontmatter.rank : null,
     ownerType: normalizeOwnerType(frontmatter.ownerType),
-    progress: total > 0 ? { done, total } : null,
+    ...countChecklist(subtasks),
     // 📖 Effective last-activity epoch ms — `updated` when present, `created`
     // otherwise, null on a task carrying neither. Resolved once here so every
     // consumer (Age column, age sort) agrees on the same fallback chain.
