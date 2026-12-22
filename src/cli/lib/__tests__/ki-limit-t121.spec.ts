@@ -122,13 +122,33 @@ describe('t121 check before the start', () => {
     expect(usedEur(parseSessions(JSON.stringify(row(1_000_000, { model: 'claude-future-9' }))), undefined)).toBe(1);
   });
 
-  it('refused start: Todo, Human, note, no run', async () => {
+  it('refused start: Todo, Money (t125), note, no run', async () => {
     writeTask({}, T107);
     const { runner, calls } = setup(() => {});
     expect(await runner.step()).toBe('limit');
     expect(calls).toHaveLength(0);
-    expect(fm()).toMatchObject({ status: 'Todo', assignee: 'Human' });
+    expect(fm()).toMatchObject({ status: 'Todo', assignee: 'Money' });
     expect(parseSessions(fm().sessions)[0]!.note).toBe(NOTES.limit);
+  });
+});
+
+describe('t125 a ticket with assignee Money', () => {
+  it('back in In Progress with a higher limit it runs like any other, afterwards it is with Human', async () => {
+    writeTask({ assignee: 'Money', eur_limit: '5' }, row(READ_1_EUR * 3));
+    let during: unknown;
+    const { runner, calls } = setup(() => { during = fm().assignee; });
+    expect(await runner.step()).toBe('noMove');
+    expect(calls).toHaveLength(1);
+    expect(during).toBe('KI');
+    expect(fm().assignee).toBe('Human');
+  });
+
+  it('back in In Progress with the limit still used up it goes to Todo and Money again', async () => {
+    writeTask({ assignee: 'Money' }, row(READ_1_EUR * 3));
+    const { runner, calls } = setup(() => {});
+    expect(await runner.step()).toBe('limit');
+    expect(calls).toHaveLength(0);
+    expect(fm()).toMatchObject({ status: 'Todo', assignee: 'Money' });
   });
 });
 
@@ -144,7 +164,7 @@ describe('t121 during the run', () => {
     expect(await runner.step()).toBe('limit');
     expect(seen.stops).toBe(1);
     expect(calls[0]).toContain('--resume');
-    expect(fm()).toMatchObject({ status: 'Todo', assignee: 'Human' });
+    expect(fm()).toMatchObject({ status: 'Todo', assignee: 'Money' });
     expect(parseSessions(fm().sessions)[0]).toMatchObject({ id: 'old', note: NOTES.limit });
   });
 

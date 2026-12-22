@@ -4,9 +4,9 @@
  * state. The table says, for every state: the note in the session row, who
  * the ticket belongs to afterwards, whether the script moves it to Todo, and
  * when the script takes it again. Green states give the ticket back to the
- * user ("Human"); yellow states keep "KI" and are taken again later.
+ * user ("Human", or "Money" when its € limit is used up, t125); yellow states keep "KI" and are taken again later.
  *
- * Decisions: Q.5 A and Q.22 (€ limit, t121 → Todo, Human), Q.21 (ended in In
+ * Decisions: Q.5 A and Q.22 (€ limit, t121 → Todo; t125 Q.1 A: Money), Q.21 (ended in In
  * Progress without moving → Todo), Q.29 A (limit stays as it is), usage
  * limit → all runs of the source wait until the time (Q.30), crash → resumed
  * after one poll, VM busy → paused until the VM is free (Q.25 D, Q.32 A), VM
@@ -58,7 +58,7 @@ export interface Outcome {
 
 export interface StateRule {
   /** Who the ticket belongs to afterwards; null = unchanged (stays "KI"). */
-  assignee: 'KI' | 'Human' | null;
+  assignee: 'KI' | 'Human' | 'Money' | null;
   /** The script moves the ticket to the ready column (Todo): always, only from the active column, or never. */
   toReady: 'always' | 'fromActive' | 'never';
   /** When the script takes the ticket again. */
@@ -67,13 +67,13 @@ export interface StateRule {
   colour: 'yellow' | 'green';
 }
 
-/** The one table. `byChoice` = only when the selection picks it again (Human: not outside In Progress). */
+/** The one table. `byChoice` = only when the selection picks it again (Human, Money: not outside In Progress). */
 export const STATES: Record<OutcomeKind, StateRule> = {
   questions: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
   review: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
   moved: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
   noMove: { assignee: 'Human', toReady: 'fromActive', again: 'byChoice', colour: 'green' },
-  limit: { assignee: 'Human', toReady: 'always', again: 'byChoice', colour: 'green' },
+  limit: { assignee: 'Money', toReady: 'always', again: 'byChoice', colour: 'green' },
   error: { assignee: 'Human', toReady: 'never', again: 'afterRestart', colour: 'green' },
   paused: { assignee: null, toReady: 'never', again: 'afterWait', colour: 'yellow' },
   aborted: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },

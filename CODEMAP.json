@@ -450,13 +450,13 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-limit-t121.spec.ts",
-      "lines": 197,
+      "lines": 217,
       "title": "€ limit, model and effort per ticket in the script `kandown ki` (t121)",
       "summary": "Real board files and real git in a temp folder; Claude Code is replaced by a function that prints stream-json lines and writes a session log."
     },
     {
       "path": "src/cli/lib/__tests__/ki-runner-t107.spec.ts",
-      "lines": 469,
+      "lines": 476,
       "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
       "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
     },
@@ -1377,9 +1377,9 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 164,
+      "lines": 165,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
-      "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in states.ts).",
+      "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
       "exports": "Board"
     },
     {
@@ -1419,10 +1419,10 @@
     },
     {
       "path": "src/cli/lib/ki/selection.ts",
-      "lines": 62,
+      "lines": 64,
       "title": "Auswahl (building block 2 of `kandown ki`, t107): which ticket next",
       "summary": "Columns with the checkbox \"AI works in this column\" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.",
-      "exports": "PickResult, pickNext, isHuman"
+      "exports": "PickResult, pickNext, isUsersTicket"
     },
     {
       "path": "src/cli/lib/ki/session-log.ts",
@@ -1461,10 +1461,10 @@
     },
     {
       "path": "src/cli/lib/ki/types.ts",
-      "lines": 84,
+      "lines": 86,
       "title": "Shared types of the script `kandown ki` (t107)",
       "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
-      "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
+      "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
     },
     {
       "path": "src/cli/lib/ki/vm.ts",
