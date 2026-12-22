@@ -798,5 +798,9 @@
     "label": "Minimized tasks",
     "open": "Open {{id}}",
     "remove": "Remove from the bar"
+  },
+  "sessions": {
+    "running": "Running: show what is happening",
+    "noLines": "Nothing to show yet"
   }
 }

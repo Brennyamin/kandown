@@ -21,7 +21,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FALLBACK_EUR_PER_USD } from '../../../lib/ki-limit.js';
 import { costAt, priceOrHighest } from '../../../lib/pricing.js';
-import { progressLine } from './progress.js';
+import { progressLine, type ProgressLine } from './progress.js';
 import { messageUsage } from './session-log.js';
 import type { RunEnd } from './states.js';
 import { PERMISSION_MODE, type KiDeps, type KiFolder, type KiMode, type SpawnedRun } from './types.js';
@@ -234,6 +234,8 @@ export interface RunEvents {
   onUsagePause?(sessionId: string, until: Date): Promise<void> | void;
   /** The first answer after such a pause. */
   onUsageResume?(sessionId: string): Promise<void> | void;
+  /** t128: a message of the AI or one step, already without secrets. */
+  onProgress?(line: ProgressLine): void;
 }
 
 export interface RunResult extends RunEnd {
@@ -310,7 +312,10 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
       if (Array.isArray(message?.content)) {
         for (const block of message!.content as unknown[]) {
           const line = progressLine(block);
-          if (line) deps.log(`${request.ticket}${line.kind === 'message' ? ':' : ''} ${line.text}`, line.kind);
+          if (line) {
+            deps.log(`${request.ticket}${line.kind === 'message' ? ':' : ''} ${line.text}`, line.kind);
+            events.onProgress?.(line);
+          }
           if (block && typeof block === 'object') {
             const b = block as Record<string, unknown>;
             if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {

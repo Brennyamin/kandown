@@ -10,13 +10,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { liveRun } from '../ki/live-run';
+import { ProgressFile } from '../ki/progress';
 import { normalizeKandownConfig } from '../../../lib/config';
 import { parseSessions } from '../../../lib/sessions';
 import { parseTaskFile } from '../../../lib/parser';
 import { moveTaskToColumnDetailed } from '../board-reader';
 import { KiRunner } from '../ki/control';
 import { NOTES } from '../ki/states';
-import { buildPrompt, parseLimitReset } from '../ki/run';
+import { buildPrompt, parseLimitReset, RunRegistry } from '../ki/run';
 import { pickNext } from '../ki/selection';
 import { claudeProjectKey, type KiDeps, type KiTask } from '../ki/types';
 import { loadKiSettings, reposForElements, type KiSettings } from '../ki/settings';
@@ -418,6 +420,50 @@ describe('a run of the script', () => {
     const runner = new KiRunner(kandownDir, 'auto', settings(), deps);
     await runner.step();
     expect(logs.some(l => l === 't1 liest Ticket')).toBe(true);
+  });
+});
+
+describe('live progress of a run (t128)', () => {
+  const say = (text: string) => ({ type: 'assistant', message: { id: text, content: [{ type: 'text', text }] } });
+  const doing = { type: 'assistant', message: { id: 'x', content: [{ type: 'tool_use', name: 'Bash', input: { description: 'Logik-Tests ausführen TOKEN=geheim123' } }] } };
+
+  it('is readable during the run; at the end the messages are in the report and the file is gone', async () => {
+    writeTask('t1', { status: 'In Progress', rank: 'b1' });
+    writeFileSync(join(kandownDir, 'ki.json'), JSON.stringify({ stateDir: settings().stateDir }));
+    const progress = new ProgressFile(settings().stateDir, claudeProjectKey(board));
+    let during: unknown;
+    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
+      emit(say('Sperre eingebaut, jetzt Tests.'));
+      emit(doing);
+      new RunRegistry(settings().stateDir, claudeProjectKey(board)).write({ pid: process.pid, ticket: 't1', sessionId: 'x', kandownDir, started: '2026-12-18T09:00:00.000Z' });
+      during = liveRun(kandownDir, 't1');
+      expect(liveRun(kandownDir, 't2')).toBeNull();
+      moveTaskToColumnDetailed(kandownDir, 't1', 'Review');
+      return 0;
+    }, []));
+    await runner.step();
+    expect(during).toMatchObject({ since: '2026-12-18T09:00:00.000Z', lines: [
+      { kind: 'message', text: 'Sperre eingebaut, jetzt Tests.' },
+      { kind: 'step', text: 'Logik-Tests ausführen TOKEN=•••' },
+    ] });
+    const report = String(readFm('t1').report);
+    expect(report).toContain('- 10:00 Sperre eingebaut, jetzt Tests.');
+    expect(report).not.toContain('Logik-Tests');
+    expect(liveRun(kandownDir, 't1')).toBeNull();
+    expect(progress.read('t1')).toEqual([]);
+  });
+
+  it('a killed run is not shown as live; its messages reach the report at the next start', async () => {
+    writeTask('t1', { status: 'Backlog', sessions: '{"id":"aaa","last":"2026-12-17T09:00:00Z","note":"läuft"}' });
+    writeFileSync(join(kandownDir, 'ki.json'), JSON.stringify({ stateDir: settings().stateDir }));
+    const registry = new RunRegistry(settings().stateDir, claudeProjectKey(board));
+    registry.write({ pid: 2 ** 30, ticket: 't1', sessionId: 'aaa', kandownDir, started: '2026-12-18T09:00:00.000Z' });
+    const progress = new ProgressFile(settings().stateDir, claudeProjectKey(board));
+    progress.add('t1', { at: '2026-12-18T09:00:00.000Z', kind: 'message', text: 'Mitten in der Arbeit.' });
+    expect(liveRun(kandownDir, 't1')).toBeNull();
+    await new KiRunner(kandownDir, 'auto', settings(), fakeDeps(() => 0, [])).recoverAborted();
+    expect(String(readFm('t1').report)).toContain('Mitten in der Arbeit.');
+    expect(progress.read('t1')).toEqual([]);
   });
 });
 

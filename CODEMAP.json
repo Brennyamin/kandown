@@ -462,7 +462,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-runner-t107.spec.ts",
-      "lines": 469,
+      "lines": 515,
       "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
       "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
     },
@@ -1397,7 +1397,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 341,
+      "lines": 355,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1417,15 +1417,28 @@
       "exports": "InstanceRecord, InstanceDeps, Instance, describeInstance"
     },
     {
+      "path": "src/cli/lib/ki/live-run.ts",
+      "lines": 35,
+      "title": "The live run of a ticket, for the board (t128)",
+      "summary": "Answers `GET /api/tasks/<id>/run`: is a run of `kandown ki` on for this ticket, and what has it done so far.",
+      "functions": [
+        {
+          "name": "liveRun: the run of a ticket, or null",
+          "summary": null
+        }
+      ],
+      "exports": "liveRun"
+    },
+    {
       "path": "src/cli/lib/ki/progress.ts",
-      "lines": 137,
+      "lines": 187,
       "title": "Progress lines of a run (t128)",
       "summary": "Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages (\"message\") and one line per tool (\"step\") with the description of the command or the name of the file instead of the bare…",
-      "exports": "ProgressKind, ProgressLine, hideSecrets, describeTool, progressLine"
+      "exports": "ProgressLine, hideSecrets, describeTool, progressLine, ProgressFile, reportOfRun"
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 360,
+      "lines": 365,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
@@ -1769,7 +1782,7 @@
     },
     {
       "path": "src/cli/lib/server.ts",
-      "lines": 1747,
+      "lines": 1758,
       "title": "Kandown Daemon HTTP Server & API Router",
       "summary": "Provides the REST API, SSE live reload, auto-html bundling refresh, and remote auto-updater routes (/api/update/check & /api/update/apply) for the Web application."
     },
@@ -2665,13 +2678,17 @@
     },
     {
       "path": "src/components/SessionsSection.tsx",
-      "lines": 128,
+      "lines": 211,
       "title": "Sessions of the open task (t102, t107)",
       "summary": "The section between attachments and report: one row per KI session (oldest first), all twelve columns side by side (t102 Q.11 B), and a sum row.",
       "functions": [
         {
           "name": "SessionsSection",
           "summary": "table with sum row"
+        },
+        {
+          "name": "useLiveRun: asks the daemon for the live run every two seconds",
+          "summary": null
         }
       ],
       "exports": "SessionsSection"
@@ -2795,7 +2812,7 @@
     },
     {
       "path": "src/components/TaskWorkspace.tsx",
-      "lines": 1137,
+      "lines": 1142,
       "title": "Desktop opened-task workspace",
       "summary": "Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…",
       "functions": [
@@ -4096,6 +4113,12 @@
       "summary": "→ typing € computes the tokens at once and the other way round; only € is stored → the token number follows the model's price → the € column and the limit use the same amounts"
     },
     {
+      "path": "src/lib/__tests__/live-run-t128.spec.ts",
+      "lines": 74,
+      "title": "The hourglass of a live run in the open ticket (t128)",
+      "summary": "→ turns only in the row of the running session, a click shows the lines live → goes away when the run ends; without \"läuft\" the daemon is not asked"
+    },
+    {
       "path": "src/lib/__tests__/markdown-stream.spec.ts",
       "lines": 77,
       "title": "Tests for the streaming markdown helpers",
@@ -4163,7 +4186,7 @@
     },
     {
       "path": "src/lib/__tests__/sessions-workspace-t102.spec.ts",
-      "lines": 88,
+      "lines": 95,
       "title": "The Sessions section in the open task (t102, t107)",
       "summary": "→ between \"Attachments and links\" and \"Report\", only when the task has sessions"
     },
@@ -5083,7 +5106,7 @@
     },
     {
       "path": "src/lib/filesystem.ts",
-      "lines": 1808,
+      "lines": 1817,
       "title": "Browser file-system adapter",
       "summary": "Wraps the File System Access API, project discovery, task reads and writes, project config persistence, and recent-project IndexedDB storage.",
       "functions": [
@@ -5372,6 +5395,13 @@
         }
       ],
       "exports": "DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, eurPerToken, eurToTokens, tokensToEur"
+    },
+    {
+      "path": "src/lib/live-run.ts",
+      "lines": 21,
+      "title": "Shape of a live run of `kandown ki` (t128)",
+      "summary": "Shared by the daemon (src/cli/lib/ki/live-run.ts) and the open ticket (src/components/SessionsSection.tsx).",
+      "exports": "LiveRunLine, LiveRun"
     },
     {
       "path": "src/lib/minimized-tasks.ts",

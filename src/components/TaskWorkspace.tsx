@@ -228,6 +228,10 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   const drawerData = useStore(s => s.drawerData);
   const columns = useStore(s => s.columns);
   const config = useStore(s => s.config);
+  // 📖 t128: the open task keeps the state it was opened with, the board behind it reloads. The sessions are only
+  // shown, never edited here, so they come from the board: a run that starts now is visible at once.
+  const boardTask = columns.flatMap(c => c.tasks).find(task => task.id === drawerTaskId);
+  const sessions = boardTask?.frontmatter?.sessions ?? drawerData?.frontmatter.sessions;
   const projectName = useStore(s => s.projectName);
   const toast = useStore(s => s.toast);
   const openDrawer = useStore(s => s.openDrawer);
@@ -1036,10 +1040,11 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
             <div className="h-px bg-border -mx-5" />
 
             {/* 📖 t102/t107: KI sessions of the task, only when there are any. */}
-            {parseSessions(drawerData.frontmatter.sessions).length > 0 && (
+            {parseSessions(sessions).length > 0 && (
               <>
                 <SessionsSection
-                  value={drawerData.frontmatter.sessions}
+                  taskId={drawerData.frontmatter.id}
+                  value={sessions}
                   limit={drawerData.frontmatter.eur_limit}
                   eurPerUsd={config.agent.eurPerUsd}
                 />

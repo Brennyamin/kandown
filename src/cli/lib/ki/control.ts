@@ -23,6 +23,7 @@ import { parseSessions, type SessionRecord } from '../../../lib/sessions.js';
 import { Board } from './board.js';
 import { checkStart } from './checks.js';
 import { Folders } from './folders.js';
+import { ProgressFile, reportOfRun } from './progress.js';
 import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
 import { pickNext } from './selection.js';
@@ -70,6 +71,7 @@ export class KiRunner {
   readonly board: Board;
   readonly folders: Folders;
   readonly registry: RunRegistry;
+  readonly progress: ProgressFile;
   readonly vm: VmResource | null;
   /** Runs at the same time per source (t107 Q.31). */
   readonly sources: Record<string, number>;
@@ -95,6 +97,7 @@ export class KiRunner {
     this.board = new Board(kandownDir, settings.claudeProjectsDir, deps);
     this.folders = new Folders(this.projectRoot, settings, deps);
     this.registry = new RunRegistry(settings.stateDir, claudeProjectKey(this.projectRoot));
+    this.progress = new ProgressFile(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.vm = settings.vm && vmDeps ? new VmResource(settings.vm, settings.stateDir, this.projectRoot, vmDeps) : null;
     this.sources = settings.sources ?? { claude: 1 };
   }
@@ -131,11 +134,19 @@ export class KiRunner {
       }
       const previous = parseSessions(this.board.readTask(file.ticket)?.sessions).find(r => r.id === file.sessionId);
       await this.board.writeSession(file.ticket, this.board.sessionRecord(file.sessionId, NOTES.aborted, previous));
+      await this.reportProgress(file.ticket);
       this.registry.remove(file.ticket);
       this.vm?.endOfRun(file.ticket);
       this.deps.log(`${file.ticket}: letzter Lauf wurde abgebrochen (Prozess ${file.pid} läuft nicht mehr), wird fortgesetzt`);
     }
     return live;
+  }
+
+  /** t128 Q.2: at the end of a run its messages go into the report; the live file goes away. */
+  private async reportProgress(id: string): Promise<void> {
+    const entry = reportOfRun(this.progress.read(id));
+    if (entry) await this.board.appendReport(id, entry);
+    this.progress.remove(id);
   }
 
   /** What follows a state, from the table: skip, retry later, the source waits, wait for the VM. */
@@ -199,6 +210,7 @@ export class KiRunner {
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
     this.deps.log(`${task.id}: ${resume ? 'setze Session fort' : 'starte neue Session'} ${sessionId.slice(0, 8)}… in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} € von ${(stopAt / 2).toFixed(2)} €)`);
     const since = this.deps.now().toISOString();
+    this.progress.start(task.id);
 
     const started = startRun({
       ticket: task.id,
@@ -224,6 +236,7 @@ export class KiRunner {
         return this.board.noteSession(task.id, current, pausedNote(until), startRow);
       },
       onUsageResume: current => this.board.noteSession(task.id, current, NOTES.running, startRow),
+      onProgress: line => this.progress.add(task.id, { ...line, at: this.deps.now().toISOString() }),
     }, this.deps);
     this.registry.write({ pid: started.handle.pid, ticket: task.id, sessionId, kandownDir: this.kandownDir, started: since });
 
@@ -243,6 +256,7 @@ export class KiRunner {
         const previous: SessionRecord = parseSessions(this.board.readTask(task.id)?.sessions).find(r => r.id === end.sessionId) ?? startRow;
         if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
+        await this.reportProgress(task.id);
         // 📖 t107 Q.34: when the AI ends a run without moving the ticket, its last text goes into the report so the user sees why.
         if (end.lastAssistantText && (outcome.kind === 'noMove' || outcome.kind === 'aborted' || outcome.kind === 'error')) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);

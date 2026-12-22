@@ -8,16 +8,26 @@
  * (src/lib/sessions.ts, src/cli/lib/ki/session-log.ts). Hidden when the task
  * has no sessions.
  *
+ * While a run of the KI script is on, an hourglass turns in the row of its
+ * session; a click shows live what the run does (t128 Q.1). The daemon is only
+ * asked while the note says that a run may be on.
+ *
  * @functions
  *  → SessionsSection — table with sum row
+ *  → useLiveRun: asks the daemon for the live run every two seconds
  * @exports SessionsSection
  */
 
+import { useEffect, useRef, useState } from 'react';
+import { IconHourglass } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
+import { readLiveRun } from '../lib/filesystem';
+import type { LiveRun } from '../lib/live-run';
 import { parseEurLimit, sessionEur, usedEur } from '../lib/ki-limit';
 import { formatModelName, formatTokenCount, parseSessions, sumSessions } from '../lib/sessions';
 
 interface SessionsSectionProps {
+  taskId: string;
   /** The `sessions` frontmatter value. */
   value: unknown;
   /** The `eur_limit` frontmatter value (t121), shown in the sum row. */
@@ -34,13 +44,53 @@ function formatWhen(iso: string, language: string): string {
   }).format(date);
 }
 
+function formatTime(iso: string, language: string): string {
+  return new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+}
+
 function formatEuro(value: number, language: string): string {
   return new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(value);
 }
 
-export function SessionsSection({ value, limit, eurPerUsd }: SessionsSectionProps) {
+const POLL_MS = 2000;
+
+/** The run that is on for this ticket; null when none is. Asks only while `maybe` is true. */
+function useLiveRun(taskId: string, maybe: boolean): LiveRun | null {
+  const [run, setRun] = useState<LiveRun | null>(null);
+  useEffect(() => {
+    setRun(null);
+    if (!maybe) return;
+    let ended = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async () => {
+      const next = await readLiveRun(taskId).catch(() => null);
+      if (ended) return;
+      setRun(next);
+      timer = setTimeout(ask, POLL_MS);
+    };
+    void ask();
+    return () => { ended = true; clearTimeout(timer); };
+  }, [taskId, maybe]);
+  return run;
+}
+
+export function SessionsSection({ taskId, value, limit, eurPerUsd }: SessionsSectionProps) {
   const { t, i18n } = useTranslation();
   const sessions = parseSessions(value);
+  // 📖 The script works on the newest session; "läuft" and "pausiert" are its notes during a run (states.ts).
+  const newest = sessions[sessions.length - 1];
+  const run = useLiveRun(taskId, /^(läuft|pausiert)/.test(newest?.note ?? ''));
+  const [open, setOpen] = useState(false);
+  const running = run !== null;
+  useEffect(() => { if (!running) setOpen(false); }, [running, taskId]);
+  const lines = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const count = run?.lines.length ?? 0;
+  useEffect(() => {
+    // 📖 Follow the newest line, unless the reader scrolled up.
+    if (!open) atEnd.current = true;
+    else if (lines.current && atEnd.current) lines.current.scrollTop = lines.current.scrollHeight;
+  }, [open, count]);
   if (sessions.length === 0) return null;
   const language = i18n.language || 'en';
   const totals = sumSessions(sessions);
@@ -88,7 +138,22 @@ export function SessionsSection({ value, limit, eurPerUsd }: SessionsSectionProp
                   data-session-paused={paused || undefined}
                   className={`border-b border-border ${paused ? 'bg-amber-500/10' : ''}`}
                 >
-                  <td className={`${cell} font-mono`} title={s.id}>{s.id.slice(0, 4)}…</td>
+                  <td className={`${cell} font-mono`} title={s.id}>
+                    {s.id.slice(0, 4)}…
+                    {run && s === newest && (
+                      <button
+                        type="button"
+                        data-session-running
+                        aria-expanded={open}
+                        aria-label={t('sessions.running', 'Running: show what is happening')}
+                        title={t('sessions.running', 'Running: show what is happening')}
+                        onClick={() => setOpen(o => !o)}
+                        className="ml-1.5 inline-flex h-[20px] w-[20px] items-center justify-center rounded align-middle text-fg hover:bg-fg/10"
+                      >
+                        <IconHourglass size={16} stroke={2} className="animate-spin [animation-duration:2.5s]" aria-hidden />
+                      </button>
+                    )}
+                  </td>
                   <td className={cell}>{formatWhen(s.last, language)}</td>
                   <td className={num}>{s.kb !== undefined ? `${s.kb} kB` : ''}</td>
                   <td className={num}>{tokens(s.input)}</td>
@@ -122,6 +187,24 @@ export function SessionsSection({ value, limit, eurPerUsd }: SessionsSectionProp
           </tfoot>
         </table>
       </div>
+      {run && open && (
+        <div
+          ref={lines}
+          data-session-live
+          onScroll={e => {
+            const el = e.currentTarget;
+            atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+          }}
+          className="mt-2 max-h-[280px] overflow-y-auto rounded border border-border bg-bg-2 px-3 py-2 font-mono text-[12px] leading-relaxed"
+        >
+          {count === 0 && <div className="text-fg-muted">{t('sessions.noLines', 'Nothing to show yet')}</div>}
+          {run.lines.map((line, i) => (
+            <div key={i} className={`break-words ${line.kind === 'message' ? 'font-semibold text-fg' : 'pl-4 text-fg-muted'}`}>
+              {formatTime(line.at, language)} {line.text}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -628,5 +628,9 @@
     "label": "Minimierte Tickets",
     "open": "{{id}} öffnen",
     "remove": "Aus der Leiste entfernen"
+  },
+  "sessions": {
+    "running": "Läuft: zeigen, was gerade passiert",
+    "noLines": "Noch nichts zu sehen"
   }
 }

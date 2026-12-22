@@ -79,6 +79,13 @@ describe('t102 Sessions in the open task', () => {
     expect(order.indexOf('report')).toBe(order.indexOf('sessions') + 1);
   });
 
+  it('shows a session that began after the task was opened (t128)', () => {
+    open();
+    const fresh = { ...task, frontmatter: { ...task.frontmatter, sessions: SESSION } };
+    act(() => useStore.setState({ columns: [{ name: 'Backlog', tasks: [fresh] }] } as never));
+    expect(sectionOrder()).toContain('sessions');
+  });
+
   it('is absent when the task has no sessions', () => {
     open();
     expect(sectionOrder()).not.toContain('sessions');

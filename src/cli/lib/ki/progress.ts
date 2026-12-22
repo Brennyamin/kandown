@@ -11,17 +11,14 @@
  * first line only: what follows (heredocs, scripts) is long and is the place
  * where secrets are most likely.
  *
- * @exports ProgressKind, ProgressLine, hideSecrets, describeTool, progressLine
+ * @exports ProgressLine, hideSecrets, describeTool, progressLine, ProgressFile, reportOfRun
  */
 
-import { basename } from 'node:path';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import type { LiveRunLine } from '../../../lib/live-run.js';
 
-export type ProgressKind = 'message' | 'step';
-
-export interface ProgressLine {
-  kind: ProgressKind;
-  text: string;
-}
+export type ProgressLine = Omit<LiveRunLine, 'at'>;
 
 const HIDDEN = '•••';
 const MESSAGE_LENGTH = 400;
@@ -133,4 +130,57 @@ export function progressLine(block: unknown): ProgressLine | null {
     return text ? { kind: 'message', text } : null;
   }
   return null;
+}
+
+/**
+ * The progress of the live run of each ticket: `<stateDir>/verlauf-<project>-<ticket>.jsonl`,
+ * next to the PID files and outside the repos. The script writes it, the
+ * daemon reads it for the open ticket. It lives as long as the run: at the end
+ * the messages move into the report and the file goes away (t128 Q.2).
+ */
+export class ProgressFile {
+  constructor(readonly stateDir: string, readonly projectKey: string) {}
+
+  private path(ticket: string): string {
+    return join(this.stateDir, `verlauf-${this.projectKey}-${ticket}.jsonl`);
+  }
+
+  /** Empties the file for a new run. */
+  start(ticket: string): void {
+    mkdirSync(this.stateDir, { recursive: true });
+    writeFileSync(this.path(ticket), '', { mode: 0o600 });
+  }
+
+  add(ticket: string, line: LiveRunLine): void {
+    // 📖 The display must never end a run (disk full, folder gone).
+    try { appendFileSync(this.path(ticket), `${JSON.stringify(line)}\n`, { mode: 0o600 }); } catch { /* shown in the terminal anyway */ }
+  }
+
+  read(ticket: string): LiveRunLine[] {
+    let text: string;
+    try { text = readFileSync(this.path(ticket), 'utf8'); } catch { return []; }
+    return text.split('\n').flatMap(raw => {
+      // 📖 The last line may be half written while the daemon reads.
+      try {
+        const line = JSON.parse(raw) as LiveRunLine;
+        return typeof line?.text === 'string' && typeof line.at === 'string' ? [line] : [];
+      } catch { return []; }
+    });
+  }
+
+  remove(ticket: string): void {
+    rmSync(this.path(ticket), { force: true });
+  }
+}
+
+/**
+ * The entry for the ticket's report after a run (t128 Q.2): what the AI
+ * wrote, without the single commands. The AI reads the whole report again in
+ * every later run, hundreds of command lines would use up the ticket's €.
+ */
+export function reportOfRun(lines: LiveRunLine[]): string | null {
+  const messages = lines.filter(l => l.kind === 'message');
+  if (!messages.length) return null;
+  const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return ['Verlauf des Laufs:', '', ...messages.map(l => `- ${time(l.at)} ${l.text}`)].join('\n');
 }
