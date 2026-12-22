@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.67";
+    KANDOWN_VERSION = "0.59.70";
   }
 });
 
@@ -6264,7 +6264,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "add_subtask",
-            description: "Add a checklist item to the task's ## Subtasks section (shown as Subtasks or DOD in the browser).",
+            description: `Add a checklist item to the task's ## Subtasks section (shown as Subtasks or DOD in the browser). Start the text with "HUMAN: " when only a human can do or test it, and say exactly what to check; an item without a human mark is yours to do.`,
             inputSchema: {
               type: "object",
               properties: {
@@ -6278,7 +6278,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "check_subtask",
-            description: "Check or uncheck one checklist item. get_task lists the items with their index.",
+            description: 'Check or uncheck one checklist item. get_task lists the items with their index. Never check an item marked for a human in any spelling ("HUMAN:", "human:", "[Human]", "(human)"): only the user does. Check any other item yourself once you have verified it.',
             inputSchema: {
               type: "object",
               properties: {
@@ -15778,6 +15778,14 @@ function mergeLines(folders, projectRoot = "") {
     `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
   ];
 }
+function dodOwnerLines() {
+  return [
+    "Zust\xE4ndigkeit der DODs (gilt vor \xE4lteren Regeln, auch vor \u201EDODs ohne Vorsilbe gelten als [Human]\u201C in CLAUDE.md):",
+    "- Steht am DOD oder in der Beschreibung \u201EHuman\u201C als Kennzeichnung, egal wie geschrieben (\u201EHUMAN:\u201C, \u201Ehuman:\u201C, \u201E[Human]\u201C, \u201E(human)\u201C), macht, pr\xFCft oder best\xE4tigt es der Nutzer. Solche DODs hakst du nie ab.",
+    "- Ohne diese Kennzeichnung entscheidest du selbst und machst es m\xF6glichst selbst: umsetzen, pr\xFCfen und mit Beleg (Test, VM, Foto) abhaken.",
+    "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD \u201EHUMAN: \u2026\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
+  ];
+}
 function buildPrompt2(input) {
   const lines = [];
   lines.push(input.resume ? `Weiter mit Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task neu: Neue Antworten stehen im Feld \u201Eanswer\u201C der Fragen.` : `Du arbeitest an Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task; Antworten stehen im Feld \u201Eanswer\u201C der Fragen.`);
@@ -15800,6 +15808,7 @@ function buildPrompt2(input) {
     lines.push(...mergeLines(input.folders, input.projectRoot));
     return lines.join("\n");
   }
+  lines.push(...dodOwnerLines());
   lines.push("Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C (Regeln in CLAUDE.md).");
   return lines.join("\n");
 }
