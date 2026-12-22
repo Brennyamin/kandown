@@ -1,7 +1,7 @@
 /**
  * @file Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket
  * @description Reads the tickets and writes what the script itself is
- * responsible for: the assignee ("KI"/"Human"), the session row with its note
+ * responsible for: the assignee ("KI"/"Human"/"Money"), the session row with its note
  * (numbers from the Claude Code log, t102) and the column, only in the
  * script's own cases (table in states.ts). Everything else in a ticket
  * (questions, report, checks, attachments, the AI's own moves) the AI writes
@@ -23,7 +23,7 @@ import { readTaskFile } from '../cli-shared.js';
 import { loadConfig } from '../config.js';
 import { readSessionRecord } from './session-log.js';
 import { STATES, NOTES, type Outcome } from './states.js';
-import { ASSIGNEE_HUMAN, ASSIGNEE_KI, type KiDeps, type KiTask } from './types.js';
+import { ASSIGNEE_HUMAN, ASSIGNEE_KI, ASSIGNEE_MONEY, type KiDeps, type KiTask } from './types.js';
 
 export class Board {
   constructor(
@@ -151,7 +151,8 @@ export class Board {
    */
   async applyState(id: string, outcome: Outcome, row: SessionRecord | null, fromActiveColumn: boolean): Promise<void> {
     const rule = STATES[outcome.kind];
-    const assignee = rule.assignee === 'Human' ? ASSIGNEE_HUMAN : rule.assignee === 'KI' ? ASSIGNEE_KI : undefined;
+    const names = { KI: ASSIGNEE_KI, Human: ASSIGNEE_HUMAN, Money: ASSIGNEE_MONEY };
+    const assignee = rule.assignee ? names[rule.assignee] : undefined;
     if (row) await this.writeSession(id, { ...row, note: outcome.note }, assignee);
     else if (assignee) await this.changeTask(id, fm => { fm.assignee = assignee; });
     const move = rule.toReady === 'always' || (rule.toReady === 'fromActive' && fromActiveColumn);

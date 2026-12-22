@@ -8447,6 +8447,7 @@ var PERMISSION_MODE = {
 };
 var ASSIGNEE_KI = "KI";
 var ASSIGNEE_HUMAN = "Human";
+var ASSIGNEE_MONEY = "Money";
 function claudeProjectKey(path) {
   return path.replace(/[^a-zA-Z0-9]/g, "-");
 }
@@ -15809,7 +15810,7 @@ var STATES = {
   review: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
   moved: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
   noMove: { assignee: "Human", toReady: "fromActive", again: "byChoice", colour: "green" },
-  limit: { assignee: "Human", toReady: "always", again: "byChoice", colour: "green" },
+  limit: { assignee: "Money", toReady: "always", again: "byChoice", colour: "green" },
   error: { assignee: "Human", toReady: "never", again: "afterRestart", colour: "green" },
   paused: { assignee: null, toReady: "never", again: "afterWait", colour: "yellow" },
   aborted: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
@@ -15958,7 +15959,8 @@ ${entry}` : entry;
    */
   async applyState(id, outcome, row, fromActiveColumn) {
     const rule = STATES[outcome.kind];
-    const assignee = rule.assignee === "Human" ? ASSIGNEE_HUMAN : rule.assignee === "KI" ? ASSIGNEE_KI : void 0;
+    const names = { KI: ASSIGNEE_KI, Human: ASSIGNEE_HUMAN, Money: ASSIGNEE_MONEY };
+    const assignee = rule.assignee ? names[rule.assignee] : void 0;
     if (row) await this.writeSession(id, { ...row, note: outcome.note }, assignee);
     else if (assignee) await this.changeTask(id, (fm) => {
       fm.assignee = assignee;
@@ -16123,8 +16125,9 @@ function byRank(a, b) {
   if (!ra && rb) return 1;
   return taskNumber(a.id) - taskNumber(b.id);
 }
-function isHuman(assignee) {
-  return (assignee ?? "").trim().toLowerCase() === ASSIGNEE_HUMAN.toLowerCase();
+function isUsersTicket(assignee) {
+  const name = (assignee ?? "").trim().toLowerCase();
+  return name === ASSIGNEE_HUMAN.toLowerCase() || name === ASSIGNEE_MONEY.toLowerCase();
 }
 function pickNext(tasks, config, skip) {
   const columns = [...config.board.columns].reverse();
@@ -16134,7 +16137,7 @@ function pickNext(tasks, config, skip) {
     const role = resolveColumnRole(config, column);
     const candidates = tasks.filter((t) => !t.archived && t.status.toLowerCase() === column.toLowerCase()).filter((t) => !skip(t.id)).sort(byRank);
     for (const task of candidates) {
-      if (isHuman(task.assignee) && role !== "active") continue;
+      if (isUsersTicket(task.assignee) && role !== "active") continue;
       return { task, column };
     }
   }
