@@ -87,6 +87,19 @@ function mergeLines(folders: KiFolder[], projectRoot = ''): string[] {
   ];
 }
 
+/**
+ * 📖 t133: whose DOD is it? Only an explicit "Human" makes it the user's; the AI judges the wording itself,
+ * so free spellings ("ich (human) habe gesehen ...") work without a parser. A DOD without a mark is the AI's.
+ */
+function dodOwnerLines(): string[] {
+  return [
+    'Zuständigkeit der DODs (gilt vor älteren Regeln, auch vor „DODs ohne Vorsilbe gelten als [Human]“ in CLAUDE.md):',
+    '- Steht am DOD oder in der Beschreibung „Human“ als Kennzeichnung, egal wie geschrieben („HUMAN:“, „human:“, „[Human]“, „(human)“), macht, prüft oder bestätigt es der Nutzer. Solche DODs hakst du nie ab.',
+    '- Ohne diese Kennzeichnung entscheidest du selbst und machst es möglichst selbst: umsetzen, prüfen und mit Beleg (Test, VM, Foto) abhaken.',
+    '- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege dafür mit add_subtask einen DOD „HUMAN: …“ an und schreib hinein, was genau zu prüfen ist. Hake nichts ab, was du nicht geprüft hast.',
+  ];
+}
+
 export function buildPrompt(input: {
   id: string;
   column: string;
@@ -123,6 +136,7 @@ export function buildPrompt(input: {
     lines.push(...mergeLines(input.folders, input.projectRoot));
     return lines.join('\n');
   }
+  lines.push(...dodOwnerLines());
   lines.push('Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“ (Regeln in CLAUDE.md).');
   return lines.join('\n');
 }

@@ -467,6 +467,18 @@ describe('pieces', () => {
     expect(c.board.columnMeta.Todo.aiWorks).toBeUndefined();
   });
 
+  it('t133: the prompt says whose DOD it is; the merge run does not need it', () => {
+    const input = { id: 't3', column: 'In Progress', folders: [] };
+    for (const resume of [false, true]) {
+      const p = buildPrompt({ ...input, resume });
+      for (const spelling of ['„HUMAN:“', '„human:“', '„[Human]“', '„(human)“']) expect(p).toContain(spelling);
+      expect(p).toContain('Solche DODs hakst du nie ab');
+      expect(p).toContain('Ohne diese Kennzeichnung entscheidest du selbst');
+      expect(p).toContain('mit add_subtask einen DOD „HUMAN: …“ an');
+    }
+    expect(buildPrompt({ ...input, resume: false, merge: true })).not.toContain('Zuständigkeit der DODs');
+  });
+
   it('prompt names the rebase conflict', () => {
     const p = buildPrompt({ id: 't3', column: 'In Progress', resume: false, folders: [{ key: 'beatcut', path: '/k/beatcut-t3', mainBranch: 'main', conflict: true }] });
     expect(p).toContain('Konflikte');
