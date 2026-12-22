@@ -12,7 +12,8 @@
 
 import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.js';
 import { taskElements } from '../../../lib/elements.js';
-import { parseSessions, parseTokenLimit, upsertSession, type SessionRecord } from '../../../lib/sessions.js';
+import { parseEffort, parseEurLimit } from '../../../lib/ki-limit.js';
+import { parseSessions, upsertSession, type SessionRecord } from '../../../lib/sessions.js';
 import { serializeTaskFile } from '../../../lib/serializer.js';
 import { stampUpdated } from '../../../lib/task-meta.js';
 import type { KandownConfig, TaskFrontmatter } from '../../../lib/types.js';
@@ -54,7 +55,9 @@ export class Board {
           archived: fm.archived === true,
           elements: taskElements(fm.element),
           sessions: typeof fm.sessions === 'string' ? fm.sessions : undefined,
-          tokenLimit: parseTokenLimit(fm.token_limit),
+          eurLimit: parseEurLimit(fm.eur_limit),
+          model: typeof fm.model === 'string' && fm.model.trim() ? fm.model.trim() : undefined,
+          effort: parseEffort(fm.effort),
         });
       } catch { /* a broken file is skipped, as everywhere on the board */ }
     }

@@ -116,7 +116,7 @@ describe('stopping the runs (--ersetzen, Q.30)', () => {
     const runner = new KiRunner(kandownDir, 'auto', {
       worktreeRoot: join(root, 'ki'), stateDir: join(root, 'ki', '.laeufe'),
       repos: [{ key: 'beatcut', path: board, mainBranch: 'main', elements: '*' }],
-      defaultOutputLimit: 50000, pollSeconds: 60, claudeProjectsDir: join(root, 'cp'), mcpServer: 'kandown',
+      eurLimit: 2, pollSeconds: 60, claudeProjectsDir: join(root, 'cp'), mcpServer: 'kandown',
       model: 'claude-opus-5-5', effort: 'high',
     }, deps);
     const statuses: string[] = [];

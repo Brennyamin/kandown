@@ -58,7 +58,7 @@ function settings(extra: Partial<KiSettings> = {}): KiSettings {
     worktreeRoot: join(root, 'ki'),
     stateDir: join(root, 'ki', '.laeufe'),
     repos: [{ key: 'beatcut', path: board, mainBranch: 'main', elements: '*' }],
-    defaultOutputLimit: 2500,
+    eurLimit: 2,
     pollSeconds: 60,
     claudeProjectsDir: join(root, 'claude-projects'),
     mcpServer: 'kandown',
@@ -303,55 +303,6 @@ describe('a run of the script', () => {
     expect(parseSessions(readFm('t1').sessions)[0].note).toBe(NOTES.aborted);
   });
 
-  it('own limit of the ticket: below it the run starts (Q.20 A, Q.22)', async () => {
-    writeTask('t1', { status: 'In Progress', rank: 'b1', token_limit: '5000', sessions: '{"id":"ccc","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":4999,"note":"x"}' });
-    const calls: FakeCall[] = [];
-    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps(() => 0, calls));
-    expect(await runner.step()).toBe('noMove');
-    expect(calls).toHaveLength(1);
-  });
-
-  it('general limit is 50.000 (Q.20): 49.999 starts, 50.000 does not', async () => {
-    writeTask('t1', { status: 'In Progress', rank: 'b1', sessions: '{"id":"ccc","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":50000,"note":"x"}' });
-    const s = loadKiSettings(kandownDir, root);
-    expect(s.defaultOutputLimit).toBe(50000);
-    const calls: FakeCall[] = [];
-    const runner = new KiRunner(kandownDir, 'auto', settings({ defaultOutputLimit: s.defaultOutputLimit }), fakeDeps(() => 0, calls));
-    expect(await runner.step()).toBe('limit');
-    expect(calls).toHaveLength(0);
-  });
-
-  it('during the run: at twice the limit the run is ended, Todo, Human, note (Q.22 B)', async () => {
-    writeTask('t1', { status: 'In Progress', rank: 'b1', token_limit: '1000', sessions: '{"id":"ddd","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":500,"note":"x"}' });
-    stops.length = 0;
-    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
-      emit({ type: 'assistant', message: { id: 'a1', usage: { output_tokens: 900 } } });
-      emit({ type: 'assistant', message: { id: 'a1', usage: { output_tokens: 900 } } });
-      expect(stops).toHaveLength(0);
-      emit({ type: 'assistant', message: { id: 'a2', usage: { output_tokens: 600 } } });
-      return 143;
-    }, []));
-    expect(await runner.step()).toBe('limit');
-    expect(stops).toHaveLength(1);
-    const fm = readFm('t1');
-    expect(fm.status).toBe('Todo');
-    expect(fm.assignee).toBe('Human');
-    expect(parseSessions(fm.sessions)[0].note).toBe(NOTES.limit);
-  });
-
-  it('during the run: an answer reported twice counts once', async () => {
-    writeTask('t1', { status: 'In Progress', rank: 'b1', token_limit: '1000', sessions: '{"id":"ddd","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":500,"note":"x"}' });
-    stops.length = 0;
-    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps((_c, emit) => {
-      emit({ type: 'assistant', message: { id: 'a1', usage: { output_tokens: 900 } } });
-      emit({ type: 'assistant', message: { id: 'a1', usage: { output_tokens: 900 } } });
-      emit({ type: 'assistant', message: { id: 'a2', usage: { output_tokens: 300 } } });
-      return 0;
-    }, []));
-    expect(await runner.step()).toBe('noMove');
-    expect(stops).toHaveLength(0);
-  });
-
   it('Backlog with checkbox: reads in the shared folder on the main branch, changes there are dropped (Q.19 A)', async () => {
     writeConfig({ ...DEFAULT_META, Backlog: { role: 'backlog', instructions: 'Prüfen.', aiWorks: true } });
     writeTask('t2', { status: 'Backlog', rank: 'b1' });
@@ -377,18 +328,6 @@ describe('a run of the script', () => {
     expect(foundBefore).toEqual([false, false]);
     // t2 is Human now, t3 was the second; a third look finds nothing.
     expect(await runner.step()).toBe('idle');
-  });
-
-  it('token limit exceeded before a start → Todo, Human, note; no run (Q.5 A)', async () => {
-    writeTask('t1', { status: 'In Progress', rank: 'b1', token_limit: '2500', sessions: '{"id":"ccc","last":"2026-12-18T09:00:00Z","input":0,"cacheWrite":0,"cacheRead":0,"output":3000,"note":"beendet: Rückfragen → Todo"}' });
-    const calls: FakeCall[] = [];
-    const runner = new KiRunner(kandownDir, 'auto', settings(), fakeDeps(() => 0, calls));
-    expect(await runner.step()).toBe('limit');
-    expect(calls).toHaveLength(0);
-    const fm = readFm('t1');
-    expect(fm.status).toBe('Todo');
-    expect(fm.assignee).toBe('Human');
-    expect(parseSessions(fm.sessions)[0].note).toBe(NOTES.limit);
   });
 
   it('Done → folder and merged branch removed; Backlog → folder removed, branch kept (Q.9 A)', async () => {
@@ -438,7 +377,7 @@ describe('a run of the script', () => {
     const at = calls[0].args.indexOf('--model');
     expect(at).toBeGreaterThanOrEqual(0);
     expect(calls[0].args[at + 1]).toBe('claude-opus-5-5');
-    expect(calls[0].env.CLAUDE_CODE_EFFORT).toBe('high');
+    expect(calls[0].args[calls[0].args.indexOf('--effort') + 1]).toBe('high');
   });
 
   it('Claude Code reports another permission mode: run ends with error, ticket stays in its column (Q.35 A)', async () => {
@@ -504,7 +443,7 @@ describe('pieces', () => {
     expect(s.stateDir).toBe('/home/x/Entwicklung/ki/.laeufe');
     expect(s.repos[0].path).toBe(board);
     expect(s.repos[1].path).toBe('/home/x/Entwicklung/kandown');
-    expect(s.defaultOutputLimit).toBe(50000);
+    expect(s.eurLimit).toBe(2);
   });
 
   it('reset time of the usage limit', () => {

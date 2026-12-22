@@ -13,12 +13,12 @@
  *  → findSessionLogFiles — main log and subagent logs of a session id
  *  → readSessionRecord — reads the files and builds the SessionRecord (€ with the given rate)
  *
- * @exports SessionLogSummary, summarizeSessionLog, findSessionLogFiles, readSessionRecord
+ * @exports SessionLogSummary, messageUsage, summarizeSessionLog, findSessionLogFiles, readSessionRecord
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { messageCostUsd } from '../../../lib/pricing.js';
+import { costAt, messageCostUsd, priceOrHighest, type MessageUsage } from '../../../lib/pricing.js';
 import type { SessionRecord } from '../../../lib/sessions.js';
 
 export interface SessionLogSummary {
@@ -34,23 +34,34 @@ export interface SessionLogSummary {
   last?: string;
   /** API-equivalent cost in $; absent when an answer used a model without price. */
   usd?: number;
+  /** The same, with the highest price for models without one (t121: the limit must not miss them). */
+  limitUsd: number;
   /** Models without a price in src/lib/pricing.ts. */
   unpricedModels: string[];
 }
 
-interface Answer {
+interface Answer extends MessageUsage {
   model?: string;
   effort?: string;
   time?: string;
-  input: number;
-  cacheWrite5m: number;
-  cacheWrite1h: number;
-  cacheRead: number;
-  output: number;
 }
 
 function n(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/** The token numbers of one answer (log line or stream-json event), cache writes split by duration. */
+export function messageUsage(usage: Record<string, unknown>): MessageUsage {
+  const write = n(usage.cache_creation_input_tokens);
+  const split = usage.cache_creation as Record<string, unknown> | undefined;
+  const write1h = split && typeof split === 'object' ? n(split.ephemeral_1h_input_tokens) : 0;
+  return {
+    input: n(usage.input_tokens),
+    cacheWrite5m: Math.max(0, write - write1h),
+    cacheWrite1h: write1h,
+    cacheRead: n(usage.cache_read_input_tokens),
+    output: n(usage.output_tokens),
+  };
 }
 
 function answerOf(entry: Record<string, unknown>): { key: string; answer: Answer } | null {
@@ -63,12 +74,6 @@ function answerOf(entry: Record<string, unknown>): { key: string; answer: Answer
     ? message.id
     : typeof entry.uuid === 'string' ? entry.uuid : '';
   if (!key) return null;
-  const write = n(usage.cache_creation_input_tokens);
-  const split = usage.cache_creation as Record<string, unknown> | undefined;
-  const write1h = split && typeof split === 'object' ? n(split.ephemeral_1h_input_tokens) : 0;
-  const write5m = split && typeof split === 'object'
-    ? n(split.ephemeral_5m_input_tokens) + Math.max(0, write - write1h - n(split.ephemeral_5m_input_tokens))
-    : write;
   const model = typeof message.model === 'string' && message.model && !message.model.startsWith('<')
     ? message.model
     : undefined;
@@ -78,11 +83,7 @@ function answerOf(entry: Record<string, unknown>): { key: string; answer: Answer
       model,
       effort: typeof entry.effort === 'string' && entry.effort ? entry.effort : undefined,
       time: typeof entry.timestamp === 'string' ? entry.timestamp : undefined,
-      input: n(usage.input_tokens),
-      cacheWrite5m: write5m,
-      cacheWrite1h: write1h,
-      cacheRead: n(usage.cache_read_input_tokens),
-      output: n(usage.output_tokens),
+      ...messageUsage(usage),
     },
   };
 }
@@ -101,7 +102,7 @@ export function summarizeSessionLog(texts: string[]): SessionLogSummary {
       if (found) answers.set(found.key, found.answer);
     }
   }
-  const summary: SessionLogSummary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, unpricedModels: [] };
+  const summary: SessionLogSummary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, limitUsd: 0, unpricedModels: [] };
   let usd = 0;
   let priced = true;
   let lastModelTime = '';
@@ -117,6 +118,7 @@ export function summarizeSessionLog(texts: string[]): SessionLogSummary {
     if (a.effort && time >= lastEffortTime) { summary.effort = a.effort; lastEffortTime = time; }
     const tokens = a.input + a.cacheWrite5m + a.cacheWrite1h + a.cacheRead + a.output;
     if (tokens === 0) continue;
+    summary.limitUsd += costAt(a, priceOrHighest(a.model));
     const cost = messageCostUsd(a, a.model);
     if (cost === null) {
       priced = false;
@@ -171,6 +173,7 @@ export function readSessionRecord(
   };
   if (summary.model) record.model = summary.model;
   if (summary.effort) record.effort = summary.effort;
+  if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 10_000) / 10_000;
   if (summary.usd !== undefined && options.eurPerUsd && options.eurPerUsd > 0) {
     record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
   }

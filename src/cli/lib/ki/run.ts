@@ -3,8 +3,9 @@
  * @description Starts or resumes the session of a ticket (`-p`, stream-json),
  * with the board's MCP server pointed at this board and the permission mode
  * of the script (Q.3). While it runs it
- *  - counts the output of every answer once and ends the run at twice the
- *    token limit (Q.22: the session stays and can be resumed),
+ *  - counts the € of every answer once (all four token kinds at the price of
+ *    its model, t121) and ends the run at twice the limit (Q.3 A: the session
+ *    stays and can be resumed),
  *  - reports the usage-limit pause Claude Code waits through itself
  *    (`api_retry` with CLAUDE_CODE_RETRY_WATCHDOG) and the end of that pause,
  *  - notices when Claude Code chose its own session id.
@@ -18,6 +19,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { FALLBACK_EUR_PER_USD } from '../../../lib/ki-limit.js';
+import { costAt, priceOrHighest } from '../../../lib/pricing.js';
+import { messageUsage } from './session-log.js';
 import type { RunEnd } from './states.js';
 import { PERMISSION_MODE, type KiDeps, type KiFolder, type KiMode, type SpawnedRun } from './types.js';
 
@@ -211,9 +215,12 @@ export interface RunRequest {
   /** Folder to run in when the ticket has no folder. */
   fallbackCwd: string;
   mcpConfig: string;
-  /** Output tokens of the ticket before this run, and where the run is ended (Q.22). */
+  /** € of the ticket before this run, and where the run is ended (t121 Q.3 A). */
   usedBefore: number;
   stopAt: number;
+  eurPerUsd?: number;
+  /** € of the whole ticket from the session logs; null when there is no log yet. */
+  spentFromLog?(sessionId: string): number | null;
   /** t107 Q.36 A: model and effort the script insists on; without them the run ends with "error". */
   model: string;
   effort: string;
@@ -246,6 +253,7 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
     '--verbose',
     '--permission-mode', expectedMode,
     '--model', request.model,
+    '--effort', request.effort,
     '--mcp-config', request.mcpConfig,
     ...(request.resume ? ['--resume', request.sessionId] : ['--session-id', request.sessionId]),
     ...request.folders.slice(1).flatMap(f => ['--add-dir', f.path]),
@@ -258,8 +266,8 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
   let pauseNoted = false;
   let currentSession = request.sessionId;
   const pending: Promise<void>[] = [];
-  // 📖 t107 Q.22: output of this run, counted once per answer.
-  const runOutput = new Map<string, number>();
+  // 📖 t121: € of this run, counted once per answer (the last report of an answer wins).
+  const runEur = new Map<string, number>();
   let limitStop = false;
   let modeMismatch: { expected: string; actual: string } | null = null;
   let handle: SpawnedRun | null = null;
@@ -308,12 +316,17 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
           }
         }
       }
-      if (message && typeof message.id === 'string' && typeof usage?.output_tokens === 'number') {
-        runOutput.set(message.id, usage.output_tokens);
-        const total = request.usedBefore + [...runOutput.values()].reduce((a, b) => a + b, 0);
+      if (message && typeof message.id === 'string' && usage && typeof usage === 'object') {
+        const model = typeof message.model === 'string' && message.model ? message.model : request.model;
+        const usd = costAt(messageUsage(usage), priceOrHighest(model));
+        runEur.set(message.id, usd * (request.eurPerUsd ?? FALLBACK_EUR_PER_USD));
+        // 📖 The stream names the output of an answer before it is finished (2 instead of 331 tokens);
+        // the session log has the final numbers and the subagents, so the higher amount counts.
+        const fromStream = request.usedBefore + [...runEur.values()].reduce((a, b) => a + b, 0);
+        const total = Math.max(fromStream, request.spentFromLog?.(currentSession) ?? 0);
         if (!limitStop && total >= request.stopAt) {
           limitStop = true;
-          deps.log(`${request.ticket}: ${total} Output-Tokens, doppelte Grenze (${request.stopAt}) erreicht, Lauf wird beendet`);
+          deps.log(`${request.ticket}: ${total.toFixed(2)} €, doppelte Grenze (${request.stopAt.toFixed(2)} €) erreicht, Lauf wird beendet`);
           handle?.stop();
         }
       }
@@ -323,8 +336,7 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
     }
   };
 
-  // 📖 t107 Q.36 A: the effort travels as an env var; Claude Code reads it when it starts the session.
-  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: '1', CLAUDE_CODE_EFFORT: request.effort };
+  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: '1' };
   handle = deps.spawnClaude(args, cwd, env, onLine);
   if (limitStop) handle.stop();
   const started = handle;

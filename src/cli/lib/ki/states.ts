@@ -6,8 +6,8 @@
  * when the script takes it again. Green states give the ticket back to the
  * user ("Human"); yellow states keep "KI" and are taken again later.
  *
- * Decisions: Q.5 A and Q.22 (token limit → Todo, Human), Q.21 (ended in In
- * Progress without moving → Todo), Q.29 A (token limit stays as it is), usage
+ * Decisions: Q.5 A and Q.22 (€ limit, t121 → Todo, Human), Q.21 (ended in In
+ * Progress without moving → Todo), Q.29 A (limit stays as it is), usage
  * limit → all runs of the source wait until the time (Q.30), crash → resumed
  * after one poll, VM busy → paused until the VM is free (Q.25 D, Q.32 A), VM
  * not answering → run stopped, resumed after one poll (Q.24 D).
@@ -90,7 +90,7 @@ export interface RunEnd {
   resultError: boolean;
   /** Set by the run when Claude Code ended because of the usage limit; `until` null = no time given. */
   usageLimit: { until: Date | null } | null;
-  /** The run was ended at twice the token limit (Q.22). */
+  /** The run was ended at twice the € limit (t121 Q.3 A). */
   limitStop: boolean;
   /** Set by the control block from the VM block: VM busy (go-between refused) or VM not answering (script stopped the run). */
   vm?: VmEnd | null;

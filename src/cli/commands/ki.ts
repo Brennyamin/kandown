@@ -19,6 +19,7 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { resolveBinPath } from '../lib/agents';
 import { c, err, ensureKandownDir, info, parseArgs } from '../lib/cli-shared';
+import { loadConfig } from '../lib/config';
 import { KiRunner } from '../lib/ki/control';
 import { describeInstance, Instance, type InstanceDeps } from '../lib/ki/instance';
 import { findClaudeBin } from '../lib/ki/run';
@@ -242,6 +243,10 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   }
   if (settings.vm && !readServerEntry(resolve(kandownDir, '..'), settings.vm.server)) {
     err(`VM: Server „${settings.vm.server}“ steht nicht in der .mcp.json des Projekts; die Läufe bekommen keine VM.`);
+  }
+  info(`€-Grenze je Ticket: ${settings.eurLimit.toFixed(2)} € (ki.json "euroGrenze"), Modell ${settings.model}, Aufwand ${settings.effort}; ein Ticket kann eigene Werte haben.`);
+  if (loadConfig(kandownDir).agent?.eurPerUsd === undefined) {
+    info('„Euro per US dollar“ fehlt in den Settings: 1 $ zählt als 1 €.');
   }
   const kiDeps = realKiDeps(claudeBin);
   const vmOk = settings.vm && readServerEntry(resolve(kandownDir, '..'), settings.vm.server);

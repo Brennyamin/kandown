@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.61";
+    KANDOWN_VERSION = "0.59.62";
   }
 });
 
@@ -14938,9 +14938,86 @@ import { randomUUID as randomUUID3 } from "crypto";
 import { resolve as resolve14 } from "path";
 import { createInterface } from "readline";
 init_cli_shared();
+init_config2();
 
 // src/cli/lib/ki/control.ts
 import { resolve as resolve13 } from "path";
+
+// src/lib/pricing.ts
+var PRICES = [
+  ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+  ["claude-mythos-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+  ["claude-fable-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+  ["claude-mythos-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+  ["claude-fable-5", { input: 10, output: 50, cacheRead: 1 }],
+  ["claude-mythos-5", { input: 10, output: 50, cacheRead: 1 }],
+  ["claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.2 }],
+  ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2 }],
+  ["claude-opus-5", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-opus-4-8", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-opus-4-7", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-opus-4-6", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-opus-4-5", { input: 5, output: 25, cacheRead: 0.5 }],
+  ["claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.1 }],
+  ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1 }],
+  ["claude-sonnet-5", { input: 2, output: 10, cacheRead: 0.2 }],
+  ["claude-sonnet-4-6", { input: 3, output: 15, cacheRead: 0.3 }],
+  ["claude-sonnet-4-5", { input: 3, output: 15, cacheRead: 0.3 }],
+  ["claude-haiku-4-5", { input: 1, output: 5, cacheRead: 0.1 }],
+  ["claude-haiku-5-5", {
+    input: 0.1,
+    output: 0.5,
+    cacheRead: 0.01,
+    above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
+  }]
+];
+function priceFor(model) {
+  if (!model) return null;
+  let best = null;
+  let bestLength = 0;
+  for (const [prefix, price] of PRICES) {
+    if ((model === prefix || model.startsWith(`${prefix}-`) || model.startsWith(`${prefix}[`)) && prefix.length > bestLength) {
+      best = price;
+      bestLength = prefix.length;
+    }
+  }
+  return best;
+}
+function priceOrHighest(model) {
+  return priceFor(model) ?? PRICES.reduce((best, [, p]) => p.output > best.output || p.output === best.output && p.cacheRead > best.cacheRead ? p : best, PRICES[0][1]);
+}
+function messageCostUsd(usage, model) {
+  const base = priceFor(model);
+  return base ? costAt(usage, base) : null;
+}
+function costAt(usage, base) {
+  const prompt = usage.input + usage.cacheWrite5m + usage.cacheWrite1h + usage.cacheRead;
+  const p = base.above100k && prompt > 1e5 ? base.above100k : base;
+  return (usage.input * p.input + usage.cacheWrite5m * p.input * 1.25 + usage.cacheWrite1h * p.input * 2 + usage.cacheRead * p.cacheRead + usage.output * p.output) / 1e6;
+}
+
+// src/lib/ki-limit.ts
+var DEFAULT_EUR_LIMIT = 2;
+var FALLBACK_EUR_PER_USD = 1;
+var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+function parseEffort(value) {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return EFFORT_LEVELS.includes(text) ? text : void 0;
+}
+function parseEurLimit(value) {
+  const n2 = typeof value === "number" ? value : typeof value === "string" && /^\d+([.,]\d+)?\s*€?$/.test(value.trim()) ? Number(value.replace("\u20AC", "").trim().replace(",", ".")) : NaN;
+  return Number.isFinite(n2) && n2 > 0 ? n2 : void 0;
+}
+function tokensUsd(t, model) {
+  const usage = { input: t.input, cacheWrite5m: 0, cacheWrite1h: t.cacheWrite, cacheRead: t.cacheRead, output: t.output };
+  return costAt(usage, priceOrHighest(model));
+}
+function sessionEur(record, eurPerUsd) {
+  return record.eur ?? (record.usd ?? tokensUsd(record, record.model)) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+}
+function usedEur(sessions2, eurPerUsd) {
+  return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
+}
 
 // src/lib/sessions.ts
 function num(value) {
@@ -14969,6 +15046,7 @@ function toRecord(raw) {
   if (effort) record.effort = effort;
   const source = str(o.source);
   if (source) record.source = source;
+  if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
   if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
   const note = str(o.note);
   if (note) record.note = note;
@@ -14998,28 +15076,6 @@ function upsertSession(value, record) {
   else list.push(record);
   return serializeSessions(list);
 }
-function sumSessions(records) {
-  const totals = { kb: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
-  let eur;
-  for (const r of records) {
-    totals.kb += r.kb ?? 0;
-    totals.input += r.input;
-    totals.cacheWrite += r.cacheWrite;
-    totals.cacheRead += r.cacheRead;
-    totals.output += r.output;
-    if (r.eur !== void 0) eur = (eur ?? 0) + r.eur;
-  }
-  if (eur !== void 0) totals.eur = Math.round(eur * 100) / 100;
-  return totals;
-}
-function parseTokenLimit(value) {
-  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? Math.round(value) : void 0;
-  if (typeof value !== "string") return void 0;
-  const m = value.trim().toLowerCase().replace(/[\s.,']/g, "").match(/^(\d+)(k?)$/);
-  if (!m) return void 0;
-  const n2 = Number(m[1]) * (m[2] ? 1e3 : 1);
-  return n2 > 0 ? n2 : void 0;
-}
 
 // src/cli/lib/ki/board.ts
 init_config();
@@ -15034,49 +15090,20 @@ init_config2();
 // src/cli/lib/ki/session-log.ts
 import { existsSync as existsSync28, readdirSync as readdirSync12, readFileSync as readFileSync26, statSync as statSync11 } from "fs";
 import { join as join36 } from "path";
-
-// src/lib/pricing.ts
-var PRICES = [
-  ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
-  ["claude-mythos-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
-  ["claude-fable-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
-  ["claude-mythos-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
-  ["claude-fable-5", { input: 10, output: 50, cacheRead: 1 }],
-  ["claude-mythos-5", { input: 10, output: 50, cacheRead: 1 }],
-  ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2 }],
-  ["claude-opus-5", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-8", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1 }],
-  ["claude-haiku-5-5", {
-    input: 0.1,
-    output: 0.5,
-    cacheRead: 0.01,
-    above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
-  }]
-];
-function priceFor(model) {
-  if (!model) return null;
-  let best = null;
-  let bestLength = 0;
-  for (const [prefix, price] of PRICES) {
-    if ((model === prefix || model.startsWith(`${prefix}-`) || model.startsWith(`${prefix}[`)) && prefix.length > bestLength) {
-      best = price;
-      bestLength = prefix.length;
-    }
-  }
-  return best;
-}
-function messageCostUsd(usage, model) {
-  const base = priceFor(model);
-  if (!base) return null;
-  const prompt = usage.input + usage.cacheWrite5m + usage.cacheWrite1h + usage.cacheRead;
-  const p = base.above100k && prompt > 1e5 ? base.above100k : base;
-  return (usage.input * p.input + usage.cacheWrite5m * p.input * 1.25 + usage.cacheWrite1h * p.input * 2 + usage.cacheRead * p.cacheRead + usage.output * p.output) / 1e6;
-}
-
-// src/cli/lib/ki/session-log.ts
 function n(value) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+function messageUsage(usage) {
+  const write = n(usage.cache_creation_input_tokens);
+  const split = usage.cache_creation;
+  const write1h = split && typeof split === "object" ? n(split.ephemeral_1h_input_tokens) : 0;
+  return {
+    input: n(usage.input_tokens),
+    cacheWrite5m: Math.max(0, write - write1h),
+    cacheWrite1h: write1h,
+    cacheRead: n(usage.cache_read_input_tokens),
+    output: n(usage.output_tokens)
+  };
 }
 function answerOf(entry) {
   if (entry.type !== "assistant") return null;
@@ -15086,10 +15113,6 @@ function answerOf(entry) {
   if (!usage || typeof usage !== "object") return null;
   const key = typeof message.id === "string" && message.id ? message.id : typeof entry.uuid === "string" ? entry.uuid : "";
   if (!key) return null;
-  const write = n(usage.cache_creation_input_tokens);
-  const split = usage.cache_creation;
-  const write1h = split && typeof split === "object" ? n(split.ephemeral_1h_input_tokens) : 0;
-  const write5m = split && typeof split === "object" ? n(split.ephemeral_5m_input_tokens) + Math.max(0, write - write1h - n(split.ephemeral_5m_input_tokens)) : write;
   const model = typeof message.model === "string" && message.model && !message.model.startsWith("<") ? message.model : void 0;
   return {
     key,
@@ -15097,11 +15120,7 @@ function answerOf(entry) {
       model,
       effort: typeof entry.effort === "string" && entry.effort ? entry.effort : void 0,
       time: typeof entry.timestamp === "string" ? entry.timestamp : void 0,
-      input: n(usage.input_tokens),
-      cacheWrite5m: write5m,
-      cacheWrite1h: write1h,
-      cacheRead: n(usage.cache_read_input_tokens),
-      output: n(usage.output_tokens)
+      ...messageUsage(usage)
     }
   };
 }
@@ -15121,7 +15140,7 @@ function summarizeSessionLog(texts) {
       if (found) answers.set(found.key, found.answer);
     }
   }
-  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, unpricedModels: [] };
+  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, limitUsd: 0, unpricedModels: [] };
   let usd = 0;
   let priced = true;
   let lastModelTime = "";
@@ -15143,6 +15162,7 @@ function summarizeSessionLog(texts) {
     }
     const tokens = a.input + a.cacheWrite5m + a.cacheWrite1h + a.cacheRead + a.output;
     if (tokens === 0) continue;
+    summary.limitUsd += costAt(a, priceOrHighest(a.model));
     const cost = messageCostUsd(a, a.model);
     if (cost === null) {
       priced = false;
@@ -15183,6 +15203,7 @@ function readSessionRecord(projectsDir, sessionId, options = {}) {
   };
   if (summary.model) record.model = summary.model;
   if (summary.effort) record.effort = summary.effort;
+  if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 1e4) / 1e4;
   if (summary.usd !== void 0 && options.eurPerUsd && options.eurPerUsd > 0) {
     record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
   }
@@ -15291,7 +15312,9 @@ var Board = class {
           archived: fm.archived === true,
           elements: taskElements(fm.element),
           sessions: typeof fm.sessions === "string" ? fm.sessions : void 0,
-          tokenLimit: parseTokenLimit(fm.token_limit)
+          eurLimit: parseEurLimit(fm.eur_limit),
+          model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
+          effort: parseEffort(fm.effort)
         });
       } catch {
       }
@@ -15392,15 +15415,9 @@ ${entry}` : entry;
 };
 
 // src/cli/lib/ki/checks.ts
-function outputLimit(task, defaultLimit) {
-  return task.tokenLimit ?? defaultLimit;
-}
-function usedOutput(task) {
-  return sumSessions(parseSessions(task.sessions)).output;
-}
-function checkStart(task, defaultLimit) {
-  const used = usedOutput(task);
-  const limit = outputLimit(task, defaultLimit);
+function checkStart(task, generalLimit, eurPerUsd) {
+  const used = usedEur(parseSessions(task.sessions), eurPerUsd);
+  const limit = task.eurLimit ?? generalLimit;
   if (used >= limit) return { ok: false, outcome: { kind: "limit", note: NOTES.limit }, used, limit };
   return { ok: true, used, limit, stopAt: 2 * limit };
 }
@@ -15440,7 +15457,6 @@ function loadKiSettings(kandownDir, home = homedir13()) {
     const elements = Array.isArray(r.elements) ? r.elements.filter((e) => typeof e === "string") : "*";
     return [{ key, path: toPath(path), mainBranch: asString2(r.mainBranch) ?? "main", elements }];
   }) : [{ key: "repo", path: projectRoot, mainBranch: "main", elements: "*" }];
-  const limit = typeof raw.defaultOutputLimit === "number" && raw.defaultOutputLimit > 0 ? raw.defaultOutputLimit : 5e4;
   const poll = typeof raw.pollSeconds === "number" && raw.pollSeconds > 0 ? raw.pollSeconds : 60;
   const sources = {};
   const unknownSources = [];
@@ -15465,7 +15481,7 @@ function loadKiSettings(kandownDir, home = homedir13()) {
     worktreeRoot,
     stateDir: toPath(asString2(raw.stateDir) ?? join37(worktreeRoot, ".laeufe")),
     repos,
-    defaultOutputLimit: limit,
+    eurLimit: parseEurLimit(raw.euroGrenze) ?? DEFAULT_EUR_LIMIT,
     pollSeconds: poll,
     claudeProjectsDir: toPath(asString2(raw.claudeProjectsDir) ?? "~/.claude/projects"),
     mcpServer: asString2(raw.mcpServer) ?? "kandown",
@@ -15765,6 +15781,8 @@ function startRun(request, events, deps) {
     expectedMode,
     "--model",
     request.model,
+    "--effort",
+    request.effort,
     "--mcp-config",
     request.mcpConfig,
     ...request.resume ? ["--resume", request.sessionId] : ["--session-id", request.sessionId],
@@ -15777,7 +15795,7 @@ function startRun(request, events, deps) {
   let pauseNoted = false;
   let currentSession = request.sessionId;
   const pending = [];
-  const runOutput = /* @__PURE__ */ new Map();
+  const runEur = /* @__PURE__ */ new Map();
   let limitStop = false;
   let modeMismatch = null;
   let handle = null;
@@ -15825,12 +15843,15 @@ function startRun(request, events, deps) {
           }
         }
       }
-      if (message && typeof message.id === "string" && typeof usage?.output_tokens === "number") {
-        runOutput.set(message.id, usage.output_tokens);
-        const total = request.usedBefore + [...runOutput.values()].reduce((a, b) => a + b, 0);
+      if (message && typeof message.id === "string" && usage && typeof usage === "object") {
+        const model = typeof message.model === "string" && message.model ? message.model : request.model;
+        const usd = costAt(messageUsage(usage), priceOrHighest(model));
+        runEur.set(message.id, usd * (request.eurPerUsd ?? FALLBACK_EUR_PER_USD));
+        const fromStream = request.usedBefore + [...runEur.values()].reduce((a, b) => a + b, 0);
+        const total = Math.max(fromStream, request.spentFromLog?.(currentSession) ?? 0);
         if (!limitStop && total >= request.stopAt) {
           limitStop = true;
-          deps.log(`${request.ticket}: ${total} Output-Tokens, doppelte Grenze (${request.stopAt}) erreicht, Lauf wird beendet`);
+          deps.log(`${request.ticket}: ${total.toFixed(2)} \u20AC, doppelte Grenze (${request.stopAt.toFixed(2)} \u20AC) erreicht, Lauf wird beendet`);
           handle?.stop();
         }
       }
@@ -15839,7 +15860,7 @@ function startRun(request, events, deps) {
       resultText = typeof event.result === "string" ? event.result : "";
     }
   };
-  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: "1", CLAUDE_CODE_EFFORT: request.effort };
+  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: "1" };
   handle = deps.spawnClaude(args, cwd, env, onLine);
   if (limitStop) handle.stop();
   const started = handle;
@@ -16346,6 +16367,9 @@ var KiRunner = class {
   /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
   async launch(task, column, stopAt, usedBefore, source, slot) {
     const config = this.board.config();
+    const model = task.model ?? this.settings.model;
+    const effort = task.effort ?? this.settings.effort;
+    const eurPerUsd = config.agent?.eurPerUsd;
     const active = this.board.roleOf(column) === "active";
     const sessions2 = parseSessions(task.sessions);
     const latest = sessions2[sessions2.length - 1];
@@ -16379,7 +16403,7 @@ var KiRunner = class {
       replace: this.vm ? { [this.vm.vm.server]: { ...this.vm.brokerEntry({ ticket: task.id, sessionId, kandownDir: this.kandownDir }) } } : void 0
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
-    this.deps.log(`${task.id}: ${resume ? "setze Session fort" : "starte neue Session"} ${sessionId.slice(0, 8)}\u2026 in ${cwdLabel} (Modus ${this.mode})`);
+    this.deps.log(`${task.id}: ${resume ? "setze Session fort" : "starte neue Session"} ${sessionId.slice(0, 8)}\u2026 in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} \u20AC von ${(stopAt / 2).toFixed(2)} \u20AC)`);
     const since = this.deps.now().toISOString();
     const started = startRun({
       ticket: task.id,
@@ -16392,8 +16416,13 @@ var KiRunner = class {
       mcpConfig,
       usedBefore,
       stopAt,
-      model: this.settings.model,
-      effort: this.settings.effort
+      eurPerUsd,
+      spentFromLog: (id) => {
+        const row = readSessionRecord(this.settings.claudeProjectsDir, id, { eurPerUsd });
+        return row ? usedEur([...sessions2.filter((s) => s.id !== id), row], eurPerUsd) : null;
+      },
+      model,
+      effort
     }, {
       onUsagePause: (current, until) => {
         this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
@@ -16445,12 +16474,12 @@ var KiRunner = class {
     const pick = pickNext(tasks, this.board.config(), (id) => live.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
     if (!pick.task || !pick.column) return { kind: "idle" };
     const task = pick.task;
-    const check2 = checkStart(task, this.settings.defaultOutputLimit);
+    const check2 = checkStart(task, this.settings.eurLimit, this.board.config().agent?.eurPerUsd);
     if (!check2.ok) {
       const sessions2 = parseSessions(task.sessions);
       await this.board.applyState(task.id, check2.outcome, sessions2[sessions2.length - 1] ?? null, true);
       this.follow(task.id, check2.outcome, source);
-      this.deps.log(`${task.id}: Token-Grenze \xFCberschritten (${check2.used} von ${check2.limit} Output-Tokens) \u2192 Todo`);
+      this.deps.log(`${task.id}: \u20AC-Grenze \xFCberschritten (${check2.used.toFixed(2)} \u20AC von ${check2.limit.toFixed(2)} \u20AC) \u2192 Todo`);
       return { kind: "done", outcome: check2.outcome };
     }
     return this.launch(task, pick.column, check2.stopAt, check2.used, source, this.freeSlot(source));
@@ -16837,6 +16866,10 @@ async function cmdKi(rawArgs) {
   }
   if (settings.vm && !readServerEntry(resolve14(kandownDir, ".."), settings.vm.server)) {
     err(`VM: Server \u201E${settings.vm.server}\u201C steht nicht in der .mcp.json des Projekts; die L\xE4ufe bekommen keine VM.`);
+  }
+  info(`\u20AC-Grenze je Ticket: ${settings.eurLimit.toFixed(2)} \u20AC (ki.json "euroGrenze"), Modell ${settings.model}, Aufwand ${settings.effort}; ein Ticket kann eigene Werte haben.`);
+  if (loadConfig(kandownDir).agent?.eurPerUsd === void 0) {
+    info("\u201EEuro per US dollar\u201C fehlt in den Settings: 1 $ z\xE4hlt als 1 \u20AC.");
   }
   const kiDeps = realKiDeps(claudeBin);
   const vmOk = settings.vm && readServerEntry(resolve14(kandownDir, ".."), settings.vm.server);

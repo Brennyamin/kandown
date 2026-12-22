@@ -44,7 +44,7 @@ function settings(extra: Partial<KiSettings> = {}): KiSettings {
     worktreeRoot: join(root, 'ki'),
     stateDir: join(root, 'ki', '.laeufe'),
     repos: [{ key: 'beatcut', path: board, mainBranch: 'main', elements: '*' }],
-    defaultOutputLimit: 50000,
+    eurLimit: 2,
     pollSeconds: 60,
     claudeProjectsDir: join(root, 'cp'),
     mcpServer: 'kandown',

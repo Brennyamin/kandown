@@ -44,7 +44,7 @@ source to edit instead.
 
 - **`agents.ts`** · 72 lines — Lists every agent in the merged catalog (built-ins + `.kandown/agents.json`) with a live `which`-installed checkmark, and can seed/refresh the committed catalog file.
 - **`daemon.ts`** · 97 lines — Handles `kandown daemon <run|start|stop|restart|status|refresh-all>`.
-- **`ki.ts`** · 273 lines — `kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.
+- **`ki.ts`** · 278 lines — `kandown ki --modus vorsichtig|auto|alles [--ersetzen] [--path .kandown]`.
 - **`project.ts`** · 140 lines — Handlers for `kandown init`, `update`/`upgrade`, `doctor`, and `work`.
 - **`rank.ts`** · 26 lines — `kandown rank init`: one-time switch to the global rank (Jira-style "Rank" by position, src/lib/rank.ts).
 - **`reslug.ts`** · 208 lines — Renames task files so their name says what they are: `tasks/t232.md` becomes `tasks/t232_remove_dead_code.md`.
@@ -122,7 +122,8 @@ source to edit instead.
 - **`home-workspace.spec.ts`** · 83 lines — Pins down `detectHomeWorkspace`: 1.
 - **`kandown-work-cli.spec.ts`** · 48 lines — Proves fresh projects print the exact shared compiler output on stdout and that an explicit task replaces the general board digest.
 - **`ki-blocks-t107.spec.ts`** · 191 lines — The state table, "only the board block writes into tickets", stopping the current run, and only one script per project.
-- **`ki-runner-t107.spec.ts`** · 530 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
+- **`ki-limit-t121.spec.ts`** · 197 lines — Real board files and real git in a temp folder; Claude Code is replaced by a function that prints stream-json lines and writes a session log.
+- **`ki-runner-t107.spec.ts`** · 469 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
 - **`ki-vm-t107.spec.ts`** · 527 lines — Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins.
 - **`mcp.spec.ts`** · 448 lines — Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension.
 - **`model-catalog.spec.ts`** · 116 lines — Locks the parts of listHarnessModels that must hold on every machine: harnesses that do not speak ACP (and unknown ids) answer the curated baseline with source "baseline", ids are normalized entries, and the cache reset clears state.
@@ -168,17 +169,17 @@ source to edit instead.
 
 ## `src/cli/lib/ki/`
 
-- **`board.ts`** · 161 lines — Reads the tickets and writes what the script itself is responsible for: the assignee ("KI"/"Human"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in states.ts).
-- **`checks.ts`** · 37 lines — Decides, without writing anything, whether a ticket may start now.
-- **`control.ts`** · 330 lines — The only block that knows the others (picture t107-bausteine.png).
+- **`board.ts`** · 164 lines — Reads the tickets and writes what the script itself is responsible for: the assignee ("KI"/"Human"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in states.ts).
+- **`checks.ts`** · 30 lines — Decides, without writing anything, whether a ticket may start now.
+- **`control.ts`** · 341 lines — The only block that knows the others (picture t107-bausteine.png).
 - **`folders.ts`** · 147 lines — - In Progress: one git worktree per repo of the ticket (Q.2, Q.9 A, Q.16 A), branch = ticket id, rebased on the main branch before every run.
 - **`instance.ts`** · 134 lines — One script reads the board and gives the tickets to the AI.
-- **`run.ts`** · 345 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
+- **`run.ts`** · 357 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
 - **`selection.ts`** · 62 lines — Columns with the checkbox "AI works in this column" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.
-- **`session-log.ts`** · 180 lines — Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.
-- **`settings.ts`** · 170 lines — Read from `.kandown/ki.json` next to kandown.json.
+- **`session-log.ts`** · 183 lines — Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.
+- **`settings.ts`** · 174 lines — Read from `.kandown/ki.json` next to kandown.json.
 - **`states.ts`** · 133 lines — Each end of a run (and each refusal before a start) is one state.
-- **`types.ts`** · 81 lines — Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…
+- **`types.ts`** · 84 lines — Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…
 - **`vm.ts`** · 453 lines — The one VM the AI tests in.
 
 ## `src/cli/lib/runner/`
@@ -227,7 +228,7 @@ source to edit instead.
 - **`ConflictModal.tsx`** · 177 lines — Shown when drawer has unsaved changes AND the underlying task file was modified externally with conflicting changes.
 - **`ConversationSection.tsx`** · 374 lines — The project's agent chat sessions under the rail's nav items: a header row with a "+ new chat" button, a compact filter input, recency groups (Today / Yesterday / Last 7 days / Older) and one row per conversation.
 - **`DependenciesHeaderMenu.tsx`** · 263 lines — Compact hoverable & clickable popover menu in the task header for managing dependencies with autocompletion.
-- **`Drawer.tsx`** · 603 lines — Full-height task detail editor for title, description, subtasks, report, save/close, autosave, and deletion.
+- **`Drawer.tsx`** · 614 lines — Full-height task detail editor for title, description, subtasks, report, save/close, autosave, and deletion.
 - **`ElementChip.tsx`** · 43 lines — An Element value as a colored chip without a symbol (the symbol marks Categories).
 - **`ElementsPicker.tsx`** · 222 lines — In the task header every Element of the task is a chip, and a dashed "+ Element" sits right of them.
 - **`EmptyState.tsx`** · 147 lines — Renders the first-run project picker, unsupported-browser copy, and recent project shortcuts before a `.kandown` folder is open.
@@ -237,13 +238,14 @@ source to edit instead.
 - **`Header.tsx`** · 513 lines — Top navigation bar for project switching, task search, filters (including the category dropdown next to the task count), view mode, density, settings, command palette, reload, and task creation.
 - **`Icons.tsx`** · 243 lines — Centralizes small stroke icons used by the Kandown web UI.
 - **`KbdButton.tsx`** · 109 lines — A unified button component that handles icons, labels, and keyboard shortcuts with consistent styling and improved visibility.
+- **`KiRunSettings.tsx`** · 131 lines — One row above the Sessions table (desktop) and above the report (mobile).
 - **`ListRow.tsx`** · 596 lines — Renders a single task as a compact, Linear-style list item for the list view, with priority indicators, title, status, metadata badges, inline subtask progress slider, and hover quick actions.
 - **`ListView.tsx`** · 510 lines — Renders board columns as vertically stacked horizontal sections, with dense task rows, filter/search previews, task drops between sections, and vertical section reordering.
 - **`LogoSvg.tsx`** · 54 lines — Renders the official Kandown vector logo from logo.svg.
 - **`MinimizedTaskBar.tsx`** · 203 lines — One-line bar at the bottom of the board frame with the tasks that were minimized from the open-task view.
 - **`OnboardingTour.tsx`** · 293 lines — Centered dialog that introduces Kandown the first time a user opens a project, then disappears for good on that project.
 - **`PropertyPicker.tsx`** · 176 lines — Closed: the current value (or a dashed "+ Category" / "+ Element").
-- **`SessionsSection.tsx`** · 153 lines — The section between attachments and report: one row per KI session (oldest first), all twelve columns side by side (t102 Q.11 B), and a sum row.
+- **`SessionsSection.tsx`** · 128 lines — The section between attachments and report: one row per KI session (oldest first), all twelve columns side by side (t102 Q.11 B), and a sum row.
 - **`SettingsPage.tsx`** · 393 lines — Dense settings workspace with an iOS-style sidebar, global option search, section navigation, and compact controls for kandown.json.
 - **`SideNav.tsx`** · 377 lines — Collapsed-by-default icon rail that expands to a full sidebar on click.
 - **`SubtaskEditor.tsx`** · 207 lines — Reusable checklist editor rendered below a task description in both the mobile drawer and desktop workspace.
@@ -251,7 +253,7 @@ source to edit instead.
 - **`TaskAgentRunControls.tsx`** · 363 lines — Shared launch-and-watch surface for agent runs, mounted by BOTH task editor shells (TaskWorkspace on desktop, Drawer on mobile), the same fan-out rule TaskExtensionSurface follows.
 - **`TaskExtensionSurface.tsx`** · 384 lines — Shared mobile and desktop task-editor section for contributed fields and web panels.
 - **`TaskTitleEditor.tsx`** · 148 lines — The task title is plain text until the pencil button left of it is clicked, the same pattern as the subtask names (SubtaskItem.tsx).
-- **`TaskWorkspace.tsx`** · 1127 lines — Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…
+- **`TaskWorkspace.tsx`** · 1137 lines — Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…
 - **`Toaster.tsx`** · 47 lines — Renders transient success, info, and error messages emitted by store actions such as saving, creating, deleting, and permission failures.
 - **`UpdateNotificationBanner.tsx`** · 234 lines — Non-intrusive, floating update notification banner and 1-click installer prompt for the Web UI.
 - **`agentIcons.tsx`** · 305 lines — Local, self-contained brand glyphs for the coding agents kandown can assign tasks to, plus the resolver that turns a task's `assignee` string into either a branded agent logo or a human fallback avatar.
@@ -399,6 +401,7 @@ source to edit instead.
 - **`hover-scroll-guard.ts`** · 59 lines — Subtasks, DODs and questions open when the pointer hovers them.
 - **`kandown-work.ts`** · 175 lines — Compiles the immutable Kandown safety core, project column semantics, extensions, workflow, tracking policy, skills, user instructions, and task or board context into one deterministic agent instruction document.
 - **`keep-scroll.ts`** · 63 lines — Switching a text field from "Write" to "Preview" mounted the read-only BlockNote view, which scrolled the task window by itself (about 27px).
+- **`ki-limit.ts`** · 90 lines — One calculation for three places: the € column of the Sessions table, the check before a run and the stop during a run.
 - **`minimized-tasks.ts`** · 103 lines — The bar of minimized tasks at the bottom of the board frame.
 - **`motion-presets.ts`** · 81 lines — Single source of truth for every `motion.*` and `AnimatePresence` in the project.
 - **`multi-select.ts`** · 120 lines — Selecting several tasks without checkboxes, and moving them together: → Cmd/Ctrl+click toggles one task (a selected one is deselected).
@@ -406,7 +409,7 @@ source to edit instead.
 - **`open-task-move.ts`** · 27 lines — In the open task, a click on the column name under the title ("· Backlog") lists all columns; a click on one moves the task there.
 - **`parser.ts`** · 550 lines — Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.
 - **`plain-text-sync.ts`** · 26 lines — The "Pure text" setting (config.ui.textEditor = 'plain') edits the task texts in a plain text field.
-- **`pricing.ts`** · 82 lines — Fixed list prices in US dollars per million tokens, as on Anthropic's price list on 2026-12-18.
+- **`pricing.ts`** · 107 lines — Fixed list prices in US dollars per million tokens, as on Anthropic's price list on 2026-12-21.
 - **`project-hash.ts`** · 172 lines — One canonical identity for "this project" across every piece of user-local state kandown keeps outside the repository: extension state under `~/.kandown/project-state/<hash>/` and the chat session index (t308) under…
 - **`property-picker.ts`** · 34 lines — Clicking "+ Category" / "+ Element" (or the current value) opens a list: a text field on top, the existing values of the board below.
 - **`quick-add-parser.ts`** · 94 lines — Parses inline metadata annotations in task title strings: - `p1` / `p2` / `p3` / `p4` → priority (`P1`, `P2`, `P3`, `P4`) - `#tag` → tags array (`['tag']`) - `@assignee` → assignee string (`'assignee'`) - `due:friday` / `due:today` /…
@@ -415,7 +418,7 @@ source to edit instead.
 - **`retry.ts`** · 65 lines — Small, dependency-free helper that retries a fallible async operation a bounded number of times, only when the error is transient.
 - **`rubber-band.ts`** · 84 lines — Pure math for the "pull, but nothing more comes" effect at the first and last column of the column strip in the open-task view: → Scrolling further at an edge does not scroll; it pulls the content a little, with growing resistance (the…
 - **`serializer.ts`** · 77 lines — Converts task frontmatter/body data back into Kandown's plain markdown task file format.
-- **`sessions.ts`** · 154 lines — One record per Claude session that worked on the task: when it last worked, how big its history is, the four token kinds, model, effort, source, the € amount (fixed when written, t102 Q.12 A) and a note such as "pausiert: Nutzungslimit…
+- **`sessions.ts`** · 159 lines — One record per Claude session that worked on the task: when it last worked, how big its history is, the four token kinds, model, effort, source, the € amount (fixed when written, t102 Q.12 A) and a note such as "pausiert: Nutzungslimit…
 - **`single-file-repair.ts`** · 48 lines — Repairs the one-file web bundle after vite-plugin-singlefile has inlined the JavaScript into `dist/index.html`.
 - **`single-line.ts`** · 14 lines — Task and subtask titles are one line.
 - **`store.ts`** · 2496 lines — Central state container for project handles, task-derived board data, config, filters, task drawer editing, content-search cache, recent projects, toast notifications, and watcher-driven browser/audio notifications.
@@ -431,7 +434,7 @@ source to edit instead.
 - **`text-view.ts`** · 36 lines — With "Pure text" (config.ui.textEditor = 'plain') every text field of the task window has two tabs, like GitHub: "Write" (plain text field) and "Preview" (the markdown rendered, read only).
 - **`theme.ts`** · 338 lines — Manages appearance tokens (--radius, --shadow-*, --font-display, --motion-scale), the single bundled `base` preset (t333), installed community themes, and dynamic inheritance.
 - **`token-refresh.ts`** · 70 lines — The board page holds the daemon token it was served with.
-- **`types.ts`** · 698 lines — Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.
+- **`types.ts`** · 701 lines — Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.
 - **`utils.ts`** · 24 lines — Provides `cn`, the single utility used across every web component to compose conditional class names.
 - **`version.ts`** · ⚠️ **GENERATED** by scripts/inject-version.js — edit `package.json` instead
 - **`watcher.ts`** · 536 lines — Watches project state through content-hashed File System Access polling or daemon SSE.
@@ -470,6 +473,7 @@ source to edit instead.
 - **`extensions-host.spec.ts`** · 275 lines — Vitest suite that loads real extensions from a temp project dir via jiti and locks the host contract: discovery, restricted mode + project trust, gate composition with block reasons, command dispatch, and the core invariant that a…
 - **`filter-row.spec.ts`** · 102 lines — An "×" appears right of a property (Category, Element, Priority) only while it has an active filter; it resets only that property.
 - **`kandown-work.spec.ts`** · 63 lines — Verifies immutable-core density, fixed nine-layer ordering, tracking cadence, semantic column placeholders, and structured diagnostics.
+- **`ki-limit-t121.spec.ts`** · 114 lines — → typing € computes the tokens at once and the other way round; only € is stored → the token number follows the model's price → the € column and the limit use the same amounts
 - **`markdown-stream.spec.ts`** · 77 lines — Locks the two pure helpers that keep a streaming assistant message presentable: `closeDanglingCodeFence` (an odd number of ``` markers means the stream cut a fenced block open, so a closing fence is appended before the parser sees the…
 - **`minimized-bar-selection-t98.spec.ts`** · 172 lines — → Cmd/Ctrl+click on an entry toggles it in the board's multi-selection (as on a card) and opens nothing; a plain click clears the selection and opens (as on a card).
 - **`multi-select.spec.ts`** · 250 lines — Checkboxes are gone: Cmd/Ctrl+click toggles, Shift+click adds the range from the last clicked task inside one column, a plain click clears the selection.
@@ -479,7 +483,7 @@ source to edit instead.
 - **`questions-t101.spec.ts`** · 215 lines — → own section "Questions" above the DOD (R2 A), rows "Q.1: …" (R1 B) → in the file `## Questions` with `- [ ] Q.1: …` and `[DESC]` lines, before `## Subtasks` → check / uncheck, new ones unchecked; description only, no report (R3 A) →…
 - **`quick-add-parser.spec.ts`** · 95 lines — `parseQuickAddInput` is what turns one typed line ("Fix login p1 #auth @vava due:2026-01-30 +t12") into task frontmatter, in both the web quick-add bar and the TUI.
 - **`rank.spec.ts`** · 83 lines — Jira-style "Rank" by position: ranks are unique, ordered as strings, and there is always room between two of them, so a move changes only the moved task.
-- **`sessions-t102.spec.ts`** · 249 lines — → `sessions: |` in the task file, one JSON line per session, survives read and write → the Claude Code log is read once per answer, subagent logs count, model and effort of the last answer → prices per model (5-minute / 1-hour cache…
+- **`sessions-t102.spec.ts`** · 231 lines — → `sessions: |` in the task file, one JSON line per session, survives read and write → the Claude Code log is read once per answer, subagent logs count, model and effort of the last answer → prices per model (5-minute / 1-hour cache…
 - **`sessions-workspace-t102.spec.ts`** · 88 lines — → between "Attachments and links" and "Report", only when the task has sessions
 - **`single-file-repair.spec.ts`** · 42 lines — The web bundle is inlined into one HTML file.
 - **`single-line.spec.ts`** · 26 lines — Titles of tasks and subtasks never contain line breaks.
@@ -568,6 +572,6 @@ source to edit instead.
 
 ## Coverage
 
-430 of 430 eligible files carry an `@description` header.
+434 of 434 eligible files carry an `@description` header.
 
 Every eligible file is documented. `scripts/build-codemap.js --check` keeps it that way.

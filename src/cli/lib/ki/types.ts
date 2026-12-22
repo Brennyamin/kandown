@@ -3,7 +3,7 @@
  * @description Used by every building block (t107 Q.27, picture t107-bausteine.png):
  *  1 control.ts    Steuerung: one pass after the other, the only block that knows the others
  *  2 selection.ts  Auswahl: which ticket next
- *  3 checks.ts     Prüfungen vor dem Start: token limit (later: resources such as the VM)
+ *  3 checks.ts     Prüfungen vor dem Start: € limit (later: resources such as the VM)
  *  4 (resources)   Betriebsmittel: not built yet (t107 Q.28, Q.31)
  *  5 folders.ts    Arbeitsordner: worktrees, reading folders, memory link, cleanup
  *  6 run.ts        Lauf: start or resume Claude Code, count tokens, detect limit and end
@@ -57,8 +57,11 @@ export interface KiTask {
   archived: boolean;
   elements: string[];
   sessions?: string;
-  /** Own output-token limit of the ticket (t107 Q.20 A). */
-  tokenLimit?: number;
+  /** Own € limit of the ticket (t121). */
+  eurLimit?: number;
+  /** Own model and effort of the ticket (t121 Q.5); otherwise ki.json. */
+  model?: string;
+  effort?: string;
 }
 
 export interface KiFolder {
