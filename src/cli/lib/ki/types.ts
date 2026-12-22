@@ -46,7 +46,8 @@ export interface KiDeps {
   /** True when a Claude Code process with this PID is still running. */
   isClaudeAlive(pid: number): boolean;
   newSessionId(): string;
-  log(message: string): void;
+  /** `kind` marks the progress of a run (t128): a message of the AI or one step; without it, the script itself speaks. */
+  log(message: string, kind?: 'message' | 'step'): void;
 }
 
 export interface KiTask {

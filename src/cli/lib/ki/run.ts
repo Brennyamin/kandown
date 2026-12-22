@@ -21,6 +21,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FALLBACK_EUR_PER_USD } from '../../../lib/ki-limit.js';
 import { costAt, priceOrHighest } from '../../../lib/pricing.js';
+import { progressLine } from './progress.js';
 import { messageUsage } from './session-log.js';
 import type { RunEnd } from './states.js';
 import { PERMISSION_MODE, type KiDeps, type KiFolder, type KiMode, type SpawnedRun } from './types.js';
@@ -101,6 +102,8 @@ export function buildPrompt(input: {
     }
   }
   for (const line of input.extra ?? []) lines.push(line);
+  // 📖 t128: without this line the AI mostly leaves the description out and the terminal could only show the raw command.
+  lines.push('Gib bei jedem Befehl (Bash) im Feld „description“ kurz auf Deutsch an, was er tut, z. B. „Logik-Tests ausführen“: Der Nutzer liest diese Zeile im Terminal mit.');
   lines.push('Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“ (Regeln in CLAUDE.md).');
   return lines.join('\n');
 }
@@ -303,14 +306,14 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
       }
       const message = event.message as Record<string, unknown> | undefined;
       const usage = message?.usage as Record<string, unknown> | undefined;
-      // 📖 t107 Q.37: a line per tool the AI uses; t107 Q.34: last text for the ticket report.
+      // 📖 t128: the AI's messages and a line per tool (progress.ts); t107 Q.34: last text for the ticket report.
       if (Array.isArray(message?.content)) {
         for (const block of message!.content as unknown[]) {
+          const line = progressLine(block);
+          if (line) deps.log(`${request.ticket}${line.kind === 'message' ? ':' : ''} ${line.text}`, line.kind);
           if (block && typeof block === 'object') {
             const b = block as Record<string, unknown>;
-            if (b.type === 'tool_use' && typeof b.name === 'string') {
-              deps.log(`${request.ticket} → ${b.name}`);
-            } else if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
+            if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
               lastAssistantText = b.text.trim();
             }
           }

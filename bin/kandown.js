@@ -971,10 +971,10 @@ function taskElements(value) {
   return out;
 }
 function elementsValue(list) {
-  const clean = taskElements(list);
-  if (clean.length === 0) return void 0;
-  if (clean.length === 1) return clean[0];
-  return clean;
+  const clean2 = taskElements(list);
+  if (clean2.length === 0) return void 0;
+  if (clean2.length === 1) return clean2[0];
+  return clean2;
 }
 function hasElement(list, value) {
   const key = keyOf(value);
@@ -10044,13 +10044,13 @@ import { createReadStream as createReadStream3, readFileSync as readFileSync21, 
 import { createHash as createHash3 } from "crypto";
 import { basename as basename10, join as join27 } from "path";
 
-// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/readdirp/esm/index.js
+// node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -10197,10 +10197,10 @@ var ReaddirpStream = class extends Readable {
   }
   async _formatEntry(dirent, path) {
     let entry;
-    const basename18 = this._isDirent ? dirent.name : dirent;
+    const basename19 = this._isDirent ? dirent.name : dirent;
     try {
-      const fullPath = presolve(pjoin(path, basename18));
-      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename18 };
+      const fullPath = presolve(pjoin(path, basename19));
+      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename19 };
       entry[this._statsProp] = this._isDirent ? dirent : await this._stat(fullPath);
     } catch (err3) {
       this._onError(err3);
@@ -10269,7 +10269,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/chokidar/esm/handler.js
+// node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -10739,9 +10739,9 @@ var NodeFsHandler = class {
   _watchWithNodeFs(path, listener) {
     const opts = this.fsw.options;
     const directory = sysPath.dirname(path);
-    const basename18 = sysPath.basename(path);
+    const basename19 = sysPath.basename(path);
     const parent = this.fsw._getWatchedDir(directory);
-    parent.add(basename18);
+    parent.add(basename19);
     const absolutePath = sysPath.resolve(path);
     const options = {
       persistent: opts.persistent
@@ -10751,7 +10751,7 @@ var NodeFsHandler = class {
     let closer;
     if (opts.usePolling) {
       const enableBin = opts.interval !== opts.binaryInterval;
-      options.interval = enableBin && isBinaryPath(basename18) ? opts.binaryInterval : opts.interval;
+      options.interval = enableBin && isBinaryPath(basename19) ? opts.binaryInterval : opts.interval;
       closer = setFsWatchFileListener(path, absolutePath, options, {
         listener,
         rawEmitter: this.fsw._emitRaw
@@ -10774,10 +10774,10 @@ var NodeFsHandler = class {
       return;
     }
     const dirname9 = sysPath.dirname(file);
-    const basename18 = sysPath.basename(file);
+    const basename19 = sysPath.basename(file);
     const parent = this.fsw._getWatchedDir(dirname9);
     let prevStats = stats;
-    if (parent.has(basename18))
+    if (parent.has(basename19))
       return;
     const listener = async (path, newStats) => {
       if (!this.fsw._throttle(THROTTLE_MODE_WATCH, file, 5))
@@ -10802,9 +10802,9 @@ var NodeFsHandler = class {
             prevStats = newStats2;
           }
         } catch (error) {
-          this.fsw._remove(dirname9, basename18);
+          this.fsw._remove(dirname9, basename19);
         }
-      } else if (parent.has(basename18)) {
+      } else if (parent.has(basename19)) {
         const at = newStats.atimeMs;
         const mt = newStats.mtimeMs;
         if (!at || at <= mt || mt !== prevStats.mtimeMs) {
@@ -11025,7 +11025,7 @@ var NodeFsHandler = class {
   }
 };
 
-// ../../../../Users/benjaminjaskiewicz/Entwicklung/kandown/node_modules/chokidar/esm/index.js
+// node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -15689,6 +15689,107 @@ var Folders = class {
 import { existsSync as existsSync32, mkdirSync as mkdirSync16, readdirSync as readdirSync14, readFileSync as readFileSync28, rmSync as rmSync2, writeFileSync as writeFileSync9 } from "fs";
 import { homedir as homedir15 } from "os";
 import { join as join40 } from "path";
+
+// src/cli/lib/ki/progress.ts
+import { basename as basename13 } from "path";
+var HIDDEN = "\u2022\u2022\u2022";
+var MESSAGE_LENGTH = 400;
+var STEP_LENGTH = 120;
+var SECRET_NAME = "[\\w-]*(?:token|secret|passw(?:or)?d|passwort|kennwort|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[\\w-]*";
+function hideSecrets(text, env = process.env) {
+  let out = text;
+  for (const [name, value] of Object.entries(env)) {
+    if (value && value.length >= 8 && !value.startsWith("/") && new RegExp(`^${SECRET_NAME}$`, "i").test(name)) {
+      out = out.split(value).join(HIDDEN);
+    }
+  }
+  return out.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN).replace(/\b(?:gh[a-z]_|github_pat_|glpat-|sk-|xox[a-z]-|npm_)[\w-]{8,}/g, HIDDEN).replace(/\bAKIA[A-Z0-9]{12,}/g, HIDDEN).replace(/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]*)?/g, HIDDEN).replace(/\b(Bearer|Basic|token)\s+[\w.~+/=-]{8,}/gi, `$1 ${HIDDEN}`).replace(/(\/\/)[^\s/@]+@/g, `$1${HIDDEN}@`).replace(new RegExp(`(${SECRET_NAME}["']?\\s*[=:]\\s*)("[^"]*"|'[^']*'|[^\\s"',;&|]+)`, "gi"), `$1${HIDDEN}`).replace(new RegExp(`(--${SECRET_NAME}\\s+)("[^"]*"|'[^']*'|[^\\s-][^\\s]*)`, "gi"), `$1${HIDDEN}`).replace(/(\bsshpass\s+-p\s*)("[^"]*"|'[^']*'|\S+)/g, `$1${HIDDEN}`).replace(/\b(echo|printf)\s+[^|]*(\|\s*sudo\b)/g, `$1 ${HIDDEN} $2`);
+}
+function clean(text, length) {
+  const line = hideSecrets(text).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/[\x00-\x1f\x7f-\x9f]+/g, " ").replace(/ {2,}/g, " ").trim();
+  return line.length > length ? `${line.slice(0, length - 1).trimEnd()}\u2026` : line;
+}
+var BOARD_STEPS = {
+  get_task: "liest Ticket",
+  list_tasks: "liest die Ticket-Liste",
+  list_columns: "liest die Spalten",
+  create_task: "legt ein Ticket an",
+  update_task: "\xE4ndert Ticket",
+  move_task: "verschiebt Ticket",
+  add_question: "stellt eine Frage in Ticket",
+  add_question_note: "erg\xE4nzt eine Frage in Ticket",
+  check_question: "hakt eine Frage ab in Ticket",
+  add_subtask: "erg\xE4nzt die Checkliste in Ticket",
+  check_subtask: "hakt einen Punkt ab in Ticket",
+  add_report: "schreibt den Bericht in Ticket",
+  add_attachment: "h\xE4ngt eine Datei an Ticket",
+  add_dependencies: "verkn\xFCpft Ticket"
+};
+function describeTool(name, input = {}) {
+  const mcp = name.match(/^mcp__(.+?)__(.+)$/);
+  const tool = mcp ? mcp[2] : name;
+  const str2 = (key) => typeof input[key] === "string" ? input[key].trim() : "";
+  const file = basename13(str2("file_path") || str2("notebook_path") || str2("path"));
+  if (tool in BOARD_STEPS && (!mcp || /kandown/i.test(mcp[1]))) {
+    const target = tool === "move_task" && str2("status") ? ` nach \u201E${str2("status")}\u201C` : "";
+    return [BOARD_STEPS[tool], str2("id")].filter(Boolean).join(" ") + target;
+  }
+  const where = mcp ? `[${mcp[1]}] ` : "";
+  const known = (() => {
+    switch (tool) {
+      case "Bash": {
+        if (str2("description")) return str2("description");
+        const command = hideSecrets(str2("command")).replace(/^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*/, "");
+        return command ? `Befehl: ${command.split("\n")[0]}` : "Befehl";
+      }
+      case "Read":
+        return file && `liest ${file}`;
+      case "Edit":
+      case "MultiEdit":
+      case "NotebookEdit":
+        return file && `\xE4ndert ${file}`;
+      case "Write":
+        return file && `schreibt ${file}`;
+      case "Grep":
+      case "Glob":
+        return str2("pattern") && `sucht \u201E${str2("pattern")}\u201C`;
+      case "WebSearch":
+        return str2("query") && `sucht im Web \u201E${str2("query")}\u201C`;
+      case "WebFetch": {
+        try {
+          return `liest Webseite ${new URL(str2("url")).hostname}`;
+        } catch {
+          return "liest Webseite";
+        }
+      }
+      case "Agent":
+      case "Task":
+        return str2("description") && `Teilaufgabe: ${str2("description")}`;
+      case "Skill":
+        return str2("skill") && `nutzt Anleitung ${str2("skill")}`;
+      case "ToolSearch":
+        return "l\xE4dt Werkzeuge";
+      default:
+        return "";
+    }
+  })();
+  return where + (known || str2("description") || `Werkzeug ${tool}`);
+}
+function progressLine(block) {
+  if (!block || typeof block !== "object") return null;
+  const b = block;
+  if (b.type === "tool_use" && typeof b.name === "string") {
+    const input = b.input && typeof b.input === "object" ? b.input : {};
+    return { kind: "step", text: clean(describeTool(b.name, input), STEP_LENGTH) };
+  }
+  if (b.type === "text" && typeof b.text === "string") {
+    const text = clean(b.text, MESSAGE_LENGTH);
+    return text ? { kind: "message", text } : null;
+  }
+  return null;
+}
+
+// src/cli/lib/ki/run.ts
 function versionOf(text) {
   return (text.match(/(\d+(?:\.\d+)+)/)?.[1] ?? "0").split(".").map(Number);
 }
@@ -15739,6 +15840,7 @@ function buildPrompt2(input) {
     }
   }
   for (const line of input.extra ?? []) lines.push(line);
+  lines.push("Gib bei jedem Befehl (Bash) im Feld \u201Edescription\u201C kurz auf Deutsch an, was er tut, z. B. \u201ELogik-Tests ausf\xFChren\u201C: Der Nutzer liest diese Zeile im Terminal mit.");
   lines.push("Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C (Regeln in CLAUDE.md).");
   return lines.join("\n");
 }
@@ -15884,11 +15986,11 @@ function startRun(request, events, deps) {
       const usage = message?.usage;
       if (Array.isArray(message?.content)) {
         for (const block of message.content) {
+          const line2 = progressLine(block);
+          if (line2) deps.log(`${request.ticket}${line2.kind === "message" ? ":" : ""} ${line2.text}`, line2.kind);
           if (block && typeof block === "object") {
             const b = block;
-            if (b.type === "tool_use" && typeof b.name === "string") {
-              deps.log(`${request.ticket} \u2192 ${b.name}`);
-            } else if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
+            if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
               lastAssistantText = b.text.trim();
             }
           }
@@ -15963,10 +16065,10 @@ function pickNext(tasks, config, skip) {
 
 // src/cli/lib/ki/vm.ts
 import { existsSync as existsSync33, mkdirSync as mkdirSync17, readFileSync as readFileSync29, renameSync as renameSync7, rmSync as rmSync3, writeFileSync as writeFileSync10 } from "fs";
-import { basename as basename13, join as join41 } from "path";
+import { basename as basename14, join as join41 } from "path";
 var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
 function vmFolder(path) {
-  return `${VM_SHARE_ROOT}/${basename13(path)}`;
+  return `${VM_SHARE_ROOT}/${basename14(path)}`;
 }
 function readServerEntry(projectRoot, name) {
   const file = join41(projectRoot, ".mcp.json");
@@ -16713,7 +16815,14 @@ function realKiDeps(claudeBin) {
       return r.status === 0 && /claude/i.test(r.stdout ?? "");
     },
     newSessionId: () => randomUUID3(),
-    log: (message) => console.error(`${c.blue}ki${c.reset} ${(/* @__PURE__ */ new Date()).toLocaleTimeString("de-DE")}  ${message}`)
+    log: (message, kind) => {
+      if (!kind) {
+        console.error(`${c.blue}ki${c.reset} ${(/* @__PURE__ */ new Date()).toLocaleTimeString("de-DE")}  ${message}`);
+        return;
+      }
+      const time = (/* @__PURE__ */ new Date()).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      console.error(kind === "message" ? `${c.bold}${c.cyan}${time} ${message}${c.reset}` : `${c.dim}${time}   ${message}${c.reset}`);
+    }
   };
 }
 async function spawnMcpClient(entry, timeoutMs) {
@@ -16958,14 +17067,14 @@ async function cmdKi(rawArgs) {
 // src/cli/lib/plugin-cli.ts
 import { spawn as spawn12 } from "child_process";
 import { existsSync as existsSync40, readFileSync as readFileSync33 } from "fs";
-import { basename as basename17, join as join47 } from "path";
+import { basename as basename18, join as join47 } from "path";
 
 // src/lib/extensions/agent-brief.ts
 var EXTENSION_AGENT_BRIEF = "# Kandown plugin brief (for coding agents)\n\n<!-- Generated by scripts/build-extension-brief.js from src/lib/extensions/types.ts.\n     Do not edit by hand: run `pnpm extension-brief`. -->\n\nYou are writing a **kandown plugin**. This document is the complete contract.\nEverything below is extracted from the shipped type definitions, so it matches\nthe runtime you will be loaded into. Read it once, write the code, then run the\nloop at the bottom until it is green.\n\n## 1. What a plugin is\n\nA directory under `.kandown/extensions/<id>/` containing:\n\n| File | Required | Purpose |\n|---|---|---|\n| `manifest.json` | yes | identity, permissions, display hints |\n| `index.ts` | yes | the Node entry, loaded with jiti (no build step in dev) |\n| `index.js` | to ship | bundled entry, the only thing the browser can execute |\n| `web.tsx` / `web.js` | panels only | the panel module, bundled the same way |\n| `README.md` | no | human documentation |\n\n`index.ts` default-exports a factory. It is called once at load, it registers\ncontributions, and it must not do slow or throwing work at module scope.\n\n```typescript\nimport type { KandownExtensionAPI } from 'kandown';\n\nexport default function (kd: KandownExtensionAPI) {\n  // register here\n}\n```\n\n## 2. The API you are handed\n\n```typescript\nexport interface KandownExtensionAPI {\n  readonly id: string;\n  contributeField(def: FieldContribution): void;\n  contributeWebPanel(def: WebPanelContribution): void;\n  contributeCommand(name: string, def: CommandContribution): void;\n  contributeGate(def: GateContribution): void;\n  contributeSync(def: SyncContribution): void;\n  on(event: 'task:afterCreate' | 'task:afterMove' | 'task:afterArchive' | 'board:load', handler: LifecycleHandler): void;\n}\n```\n\nContribution shapes, verbatim:\n\n```typescript\nexport interface FieldContribution {\n  key: string;\n  label: string;\n  type: FieldType;\n  options?: { value: string; label: string }[];\n  badge?: (value: unknown, task: TaskLike) => string | null;\n  editorComponentId?: string;\n}\n\nexport interface WebPanelContribution {\n  id: string;\n  title: string;\n  entry: string;\n  icon?: string;\n}\n\nexport interface CommandContribution {\n  name: string;\n  description?: string;\n  handler: (args: string, ctx: ExtensionCommandContext) => void | Promise<void>;\n}\n\nexport interface GateContribution {\n  id?: string;\n  on: 'task:beforeMove' | 'task:beforeCreate' | 'task:beforeArchive' | 'task:beforeDelete';\n  to?: string;\n  handler: (event: GateEvent, ctx: ExtensionContext) => void | Promise<void | GateVerdict>;\n}\n\nexport interface SyncContribution {\n  id?: string;\n  on: 'task:afterMove' | 'task:afterCreate' | 'task:afterArchive';\n  to?: string;\n  handler: (event: TaskEvent, ctx: ExtensionContext) => void | Promise<void>;\n}\n\nexport interface GateVerdict {\n  block?: boolean;\n  reason?: string;\n}\n```\n\n## 3. The context handlers receive\n\n```typescript\nexport interface ExtensionContext {\n  extId: string;\n  signal?: AbortSignal;\n  board: {\n    readAll(): Promise<TaskLike[]>;\n    read(taskId: string): Promise<TaskLike | null>;\n  };\n  setField(taskId: string, key: string, value: unknown): Promise<void>;\n  log: {\n    info(msg: string): void;\n    warn(msg: string): void;\n    error(msg: string): void;\n  };\n  fetch?: typeof fetch;\n}\n\nexport interface TaskLike {\n  id: string;\n  frontmatter: Record<string, unknown>;\n  plugins?: Record<string, unknown>;\n}\n```\n\n`ctx.fetch` is present **only** when a `net:` permission is declared. `ctx.board`\nthrows without `read:tasks`. `ctx.setField` throws without\n`write:field:plugins.<id>.<key>` (a trailing `*` covers every key).\n\n## 4. Events\n\n| Kind | Names | Semantics |\n|---|---|---|\n| Gates (`contributeGate`) | `task:beforeMove`, `task:beforeCreate`, `task:beforeArchive`, `task:beforeDelete` | may veto by returning `{ block: true, reason }`; a throw is treated as no objection |\n| Syncs (`contributeSync`) | `task:afterMove`, `task:afterCreate`, `task:afterArchive` | fire and forget, after the file is written |\n| Lifecycle (`kd.on`) | `task:afterCreate`, `task:afterMove`, `task:afterArchive`, `board:load` | observation only, never blocks |\n\nBoth gates and syncs accept an optional `to` to restrict them to one target\ncolumn. A move is allowed only when **every** gate abstains or permits.\n\n## 5. Field types\n\n`string`, `number`, `boolean`, `date`, `select`. Scalars are persisted as strings and coerced back on read,\nso a `number` field reads back as a number. A `select` field must declare\n`options: [{ value, label }]`, and a value outside that list is rejected.\n\n## 6. Where your data lives\n\nOnly under `plugins.<id>.*` in the task frontmatter, opaque to the core:\n\n```yaml\n---\ntitle: Ship the thing\nstatus: Done\nplugins:\n  my-plugin:\n    points: 5\n---\n```\n\nRead it from `event.task.plugins`, write it with `ctx.setField(taskId, key, value)`.\n**Never** write a core field (`title`, `status`, `depends_on`, `created`, ...),\nnever write a second file, never call the serializer.\n\n## 7. Permissions\n\n| Declare | Unlocks |\n|---|---|\n| `read:tasks` | `ctx.board.readAll()`, `ctx.board.read(id)` |\n| `write:field:plugins.<id>.*` | `ctx.setField(...)` for your namespace |\n| `net:*` or `net:<url-prefix>` | `ctx.fetch` |\n| `*` | everything, avoid it |\n\nUndeclared calls throw at runtime. Declare exactly what you use, nothing more:\n`kandown plugin check` reports both missing and unused permissions.\n\n## 8. Web panels\n\nDeclare the panel in `index.ts`, implement it in `web.tsx`:\n\n```typescript\nkd.contributeWebPanel({ id: 'chart', title: 'Burndown', entry: './web.js' });\n```\n\n```javascript\nfunction Chart({ task, api, ui }) {\n  const [tasks, setTasks] = ui.useState([]);\n  ui.useEffect(() => { void api.readAllTasks().then(setTasks); }, [api]);\n  return ui.createElement('div', null, tasks.length + ' tasks');\n}\n\nexport const panels = { chart: Chart };\n```\n\nHard rules for panel modules:\n\n- **Never import React.** The host React runtime arrives as the `ui` prop\n  (`ui.createElement`, `ui.useState`, `ui.useEffect`, `ui.Fragment`). A second\n  React copy in the bundle breaks hooks.\n- The module must be self-contained: it is imported through a Blob URL and\n  cannot resolve sibling files. `kandown plugin build` bundles it for you.\n- Props are exactly `{ task, api, ui }` where `api` is\n  `{ readField(key), readAllTasks(), setField(key, value), refresh() }`.\n- Three consecutive render failures quarantine the plugin.\n\n## 9. The build and verify loop\n\n```bash\nkandown plugin build <id>          # index.ts -> index.js, web.tsx -> web.js\nkandown plugin check <id> --json   # structured verdict, exit code 1 on failure\nkandown plugin enable <id>         # trust + enable\nkandown plugin dev <id>            # watch: rebuild, recheck, hot reload the web UI\n```\n\n`check --json` returns `{ ok, id, checks: [{ id, status, message, fix }] }`.\nRead `fix` on any failing check, apply it, run again. Do not stop until `ok`\nis `true`.\n\n## 10. Failure table\n\n| Symptom from `plugin check` | Fix |\n|---|---|\n| `manifest` invalid id | id must match `^[a-z][a-z0-9-]{0,63}$` |\n| `entry` default export is not a function | export the factory as `export default function (kd) {}` |\n| `permissions` missing | add the exact permission string the check names to `manifest.json` |\n| `bundle` missing index.js | run `kandown plugin build <id>` |\n| `panel` module exports nothing | export `panels` (a map) or a `default` component |\n| `panel` imports react | drop the import, use the `ui` prop |\n| `namespace` write outside plugins.\\<id\\> | only `ctx.setField` may write, and only your own keys |\n| `roundtrip` frontmatter drift | store plain JSON values, no class instances, no `undefined` |\n| quarantined | fix the throw, then `kandown plugin enable <id>` clears the counter |\n\n## 11. Style rules for this codebase\n\n- Never use an em dash or an en dash in any string, comment or document you write.\n- Comment the why, not the what, and open explanatory comments with `\u{1F4D6}`.\n- Keep the factory synchronous unless you genuinely need to await something.\n- Handle your own errors: a throw inside a gate is silently fail-open, which\n  hides bugs. Log with `ctx.log.warn` instead of throwing.\n";
 
 // src/cli/lib/plugin-build.ts
 import { existsSync as existsSync36, readdirSync as readdirSync15, readFileSync as readFileSync31 } from "fs";
-import { basename as basename14, extname as extname3, join as join43 } from "path";
+import { basename as basename15, extname as extname3, join as join43 } from "path";
 var SOURCE_EXTENSIONS = [".ts", ".tsx", ".jsx", ".mts"];
 function findSource(dir, stem) {
   for (const extension of SOURCE_EXTENSIONS) {
@@ -16987,7 +17096,7 @@ function discoverEntries(dir) {
   for (const name of names.sort()) {
     const extension = extname3(name);
     if (!SOURCE_EXTENSIONS.includes(extension)) continue;
-    const stem = basename14(name, extension);
+    const stem = basename15(name, extension);
     if (!stem.startsWith("web")) continue;
     if (entries.some((entry) => entry.stem === stem)) continue;
     entries.push({ stem, source: join43(dir, name) });
@@ -17053,7 +17162,7 @@ async function buildPlugin(dir) {
 
 // src/cli/lib/plugin-check.ts
 import { existsSync as existsSync37, readFileSync as readFileSync32, statSync as statSync12 } from "fs";
-import { basename as basename15, extname as extname4, join as join44 } from "path";
+import { basename as basename16, extname as extname4, join as join44 } from "path";
 init_parser();
 init_serializer();
 init_updater();
@@ -17125,7 +17234,7 @@ function scanPermissionUsage(source) {
 async function checkPlugin(kandownDir, projectDir, id) {
   const checks = [];
   const discovered = discoverExtensions(projectDir);
-  const found = discovered.find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename15(entry.dir) === id);
+  const found = discovered.find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename16(entry.dir) === id);
   if (!found) {
     return {
       ok: false,
@@ -17155,11 +17264,11 @@ async function checkPlugin(kandownDir, projectDir, id) {
   }
   const manifest = found.manifestResult.manifest;
   checks.push(check("manifest", "pass", `manifest.json is valid (v${manifest.version}, apiVersion ${manifest.apiVersion})`));
-  if (basename15(dir) !== manifest.id) {
+  if (basename16(dir) !== manifest.id) {
     checks.push(check(
       "manifest-dir",
       "warn",
-      `directory is "${basename15(dir)}" but the manifest id is "${manifest.id}"`,
+      `directory is "${basename16(dir)}" but the manifest id is "${manifest.id}"`,
       `Rename the directory to "${manifest.id}" so install and purge target the same namespace.`
     ));
   }
@@ -17263,7 +17372,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
   }
   const bundleTargets = [{ stem: "index", sources: sources.filter((path) => extname4(path) === ".ts" || extname4(path) === ".tsx") }];
   for (const panel of summary?.panels ?? []) {
-    const stem = basename15(panel.entry.replace(/^\.\//, ""), ".js");
+    const stem = basename16(panel.entry.replace(/^\.\//, ""), ".js");
     if (bundleTargets.some((target) => target.stem === stem)) continue;
     bundleTargets.push({
       stem,
@@ -17459,12 +17568,12 @@ function formatCheckReport(report) {
 
 // src/cli/lib/plugin-dev.ts
 import { existsSync as existsSync38 } from "fs";
-import { basename as basename16, dirname as dirname8, extname as extname5, join as join45, sep as sep3 } from "path";
+import { basename as basename17, dirname as dirname8, extname as extname5, join as join45, sep as sep3 } from "path";
 init_cli_shared();
 function isGeneratedBundle(dir, path) {
-  if (path.includes(`${sep3}node_modules${sep3}`) || basename16(path).startsWith(".")) return true;
+  if (path.includes(`${sep3}node_modules${sep3}`) || basename17(path).startsWith(".")) return true;
   if (extname5(path) !== ".js") return false;
-  const stem = basename16(path, ".js");
+  const stem = basename17(path, ".js");
   return [".ts", ".tsx", ".jsx", ".mts"].some((extension) => existsSync38(join45(dirname8(path) || dir, `${stem}${extension}`)));
 }
 async function requestDaemonReload(kandownDir) {
@@ -17836,7 +17945,7 @@ var USAGE = `${c.cyan}kandown plugin${c.reset} ${c.dim}<create|build|check|dev|b
   ${c.bold}brief${c.reset}                  print the full authoring contract
   ${c.bold}publish${c.reset} <id>           verify, then print the store entry`;
 function resolvePluginDir(projectDir, id) {
-  const found = discoverExtensions(projectDir).find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename17(entry.dir) === id);
+  const found = discoverExtensions(projectDir).find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename18(entry.dir) === id);
   return found?.dir ?? null;
 }
 function buildAgentPrompt(id, dir, kind, description) {
@@ -17981,7 +18090,7 @@ async function cmdPlugin(rawArgs) {
       } else {
         for (const warning of result.warnings) info(warning);
         for (const output of result.outputs) {
-          success(`${basename17(output.out)} ${c.dim}${(output.bytes / 1024).toFixed(1)}kb${c.reset}`);
+          success(`${basename18(output.out)} ${c.dim}${(output.bytes / 1024).toFixed(1)}kb${c.reset}`);
         }
         for (const error of result.errors) err(error);
       }

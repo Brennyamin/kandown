@@ -417,7 +417,7 @@ describe('a run of the script', () => {
     deps.log = m => logs.push(m);
     const runner = new KiRunner(kandownDir, 'auto', settings(), deps);
     await runner.step();
-    expect(logs.some(l => l.includes('t1 → get_task'))).toBe(true);
+    expect(logs.some(l => l === 't1 liest Ticket')).toBe(true);
   });
 });
 
