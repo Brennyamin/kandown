@@ -87,6 +87,29 @@ function mergeLines(folders: KiFolder[], projectRoot = ''): string[] {
   ];
 }
 
+/**
+ * 📖 t99 Q.19 A: how the AI works on a ticket, the same for every repo. A run in the fork does not load the
+ * project's CLAUDE.md, so the rules travel with the prompt; this is the one place where the script keeps them.
+ */
+function ruleLines(working: boolean, projectRoot = ''): string[] {
+  const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt „GitHub aus der Sandbox“)` : '';
+  return [
+    'Regeln für die Arbeit am Ticket:',
+    '- Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“.',
+    '- Nur bauen, was gewünscht ist. Ist etwas mehrdeutig oder hältst du Zusätzliches für sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.',
+    '- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabhängig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abhängen, kommen in der nächsten Runde.',
+    '- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erklärt. Bilder zuerst mit add_attachment anhängen und dann in der Frage nennen.',
+    '- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.',
+    '- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter klären und offen lassen. Beantwortete Fragen bleiben stehen.',
+    '- DODs beginnen mit „[KI]“ oder „[Human]“. [KI] hakst du ab, nur mit Beleg (Test, VM, Foto). [Human] und DODs ohne Vorsilbe hakt nur der Nutzer ab; schreib dort, was genau zu prüfen ist.',
+    '- Bemerkte Abhängigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.',
+    ...(working
+      ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor „Review“ mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengeführt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`]
+      : []),
+    '- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was geändert, wie getestet, was ungeprüft ist. Im Chat nur eine Zeile, z. B. „t99: 4 Rückfragen, nach Todo geschoben“.',
+  ];
+}
+
 export function buildPrompt(input: {
   id: string;
   column: string;
@@ -123,7 +146,7 @@ export function buildPrompt(input: {
     lines.push(...mergeLines(input.folders, input.projectRoot));
     return lines.join('\n');
   }
-  lines.push('Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“ (Regeln in CLAUDE.md).');
+  lines.push(...ruleLines(working.length > 0, input.projectRoot));
   return lines.join('\n');
 }
 
