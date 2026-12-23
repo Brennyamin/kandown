@@ -485,6 +485,12 @@
       "summary": "Real board files, real git with a bare repo as \"GitHub\" and the shipped extension examples/extensions/nur-mensch-erledigt over the real MCP path."
     },
     {
+      "path": "src/cli/lib/__tests__/ki-parallel-t130.spec.ts",
+      "lines": 257,
+      "title": "Runs at the same time only when the tickets do not cross (t130)",
+      "summary": "The rule itself (crossingRun), the entry \"max_parallel_sessions\" of ki.json (Q.1), the same repo in two worktrees (Q.3) and the VM for only one run (Q.2), with real board files, real git and a stand-in for Claude Code."
+    },
+    {
       "path": "src/cli/lib/__tests__/ki-progress-t128.spec.ts",
       "lines": 74,
       "title": "Tests for the progress lines of a run (t128)",
@@ -1430,7 +1436,7 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 175,
+      "lines": 177,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
       "exports": "RunKey, Board"
@@ -1444,7 +1450,7 @@
     },
     {
       "path": "src/cli/lib/ki/control.ts",
-      "lines": 413,
+      "lines": 435,
       "title": "Steuerung (building block 1 of `kandown ki`, t107): starts the runs and turns their ends into states",
       "summary": "The only block that knows the others (picture t107-bausteine.png).",
       "exports": "RunInfo, RunnerStatus, StepResult, KiRunner"
@@ -1509,10 +1515,10 @@
     },
     {
       "path": "src/cli/lib/ki/selection.ts",
-      "lines": 75,
+      "lines": 113,
       "title": "Auswahl (building block 2 of `kandown ki`, t107): which ticket next",
       "summary": "Columns with the checkbox \"AI works in this column\" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.",
-      "exports": "PickResult, pickNext, isMoney, isUsersTicket"
+      "exports": "PickResult, pickNext, crossingRun, isMoney, isUsersTicket"
     },
     {
       "path": "src/cli/lib/ki/session-log.ts",
@@ -1537,7 +1543,7 @@
     },
     {
       "path": "src/cli/lib/ki/settings.ts",
-      "lines": 179,
+      "lines": 191,
       "title": "Settings of the script `kandown ki` (t107)",
       "summary": "Read from `.kandown/ki.json` next to kandown.json.",
       "exports": "KiRepo, KiVm, KiSettings, SUPPORTED_SOURCES, expandHome, loadKiSettings, reposForElements"
@@ -1551,7 +1557,7 @@
     },
     {
       "path": "src/cli/lib/ki/types.ts",
-      "lines": 91,
+      "lines": 93,
       "title": "Shared types of the script `kandown ki` (t107)",
       "summary": "Used by every building block (t107 Q.27, picture t107-bausteine.png): 1 control.ts Steuerung: one pass after the other, the only block that knows the others 2 selection.ts Auswahl: which ticket next 3 checks.ts Prüfungen vor dem Start:…",
       "exports": "KiMode, PERMISSION_MODE, ASSIGNEE_KI, ASSIGNEE_HUMAN, ASSIGNEE_MONEY, SpawnedRun, KiDeps, KiTask, KiFolder, claudeProjectKey, hhmm"
