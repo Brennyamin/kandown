@@ -21,7 +21,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FALLBACK_EUR_PER_USD } from '../../../lib/ki-limit.js';
 import { costAt, priceOrHighest } from '../../../lib/pricing.js';
-import { progressLine, type ProgressLine } from './progress.js';
+import { messageText, progressLine, type ProgressLine } from './progress.js';
 import { messageUsage } from './session-log.js';
 import type { RunEnd } from './states.js';
 import { PERMISSION_MODE, type KiDeps, type KiFolder, type KiMode, type SpawnedRun } from './types.js';
@@ -379,12 +379,7 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
             deps.log(`${request.ticket}${line.kind === 'message' ? ':' : ''} ${line.text}`, line.kind);
             events.onProgress?.(line);
           }
-          if (block && typeof block === 'object') {
-            const b = block as Record<string, unknown>;
-            if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
-              lastAssistantText = b.text.trim();
-            }
-          }
+          lastAssistantText = messageText(block) || lastAssistantText;
         }
       }
       if (message && typeof message.id === 'string' && usage && typeof usage === 'object') {

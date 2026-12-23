@@ -480,7 +480,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-progress-t128.spec.ts",
-      "lines": 72,
+      "lines": 74,
       "title": "Tests for the progress lines of a run (t128)",
       "summary": "Messages and steps in plain words, and no secret in any line."
     },
@@ -1489,14 +1489,14 @@
     },
     {
       "path": "src/cli/lib/ki/progress.ts",
-      "lines": 187,
+      "lines": 197,
       "title": "Progress lines of a run (t128)",
       "summary": "Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages (\"message\") and one line per tool (\"step\") with the description of the command or the name of the file instead of the bare…",
-      "exports": "ProgressLine, hideSecrets, describeTool, progressLine, ProgressFile, reportOfRun"
+      "exports": "ProgressLine, hideSecrets, describeTool, messageText, progressLine, ProgressFile, reportOfRun"
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 423,
+      "lines": 418,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"

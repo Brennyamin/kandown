@@ -11,7 +11,7 @@
  * first line only: what follows (heredocs, scripts) is long and is the place
  * where secrets are most likely.
  *
- * @exports ProgressLine, hideSecrets, describeTool, progressLine, ProgressFile, reportOfRun
+ * @exports ProgressLine, hideSecrets, describeTool, messageText, progressLine, ProgressFile, reportOfRun
  */
 
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -117,7 +117,20 @@ export function describeTool(name: string, input: Record<string, unknown> = {}):
   return where + (known || str('description') || `Werkzeug ${tool}`);
 }
 
-/** The line for one content block of an answer; null when there is nothing to show (thinking, empty text). */
+/**
+ * What the AI tells the user in a content block, '' when it is none.
+ * 📖 Claude Code delivers some of the messages between two tools as a
+ * "thinking" block with text (7 of 36 in the sessions of t128). The thinking
+ * itself arrives with an empty text, so a filled block is such a message.
+ */
+export function messageText(block: unknown): string {
+  if (!block || typeof block !== 'object') return '';
+  const b = block as Record<string, unknown>;
+  const text = b.type === 'text' ? b.text : b.type === 'thinking' ? b.thinking : '';
+  return typeof text === 'string' ? text.trim() : '';
+}
+
+/** The line for one content block of an answer; null when there is nothing to show (empty text or thinking). */
 export function progressLine(block: unknown): ProgressLine | null {
   if (!block || typeof block !== 'object') return null;
   const b = block as Record<string, unknown>;
@@ -125,11 +138,8 @@ export function progressLine(block: unknown): ProgressLine | null {
     const input = b.input && typeof b.input === 'object' ? b.input as Record<string, unknown> : {};
     return { kind: 'step', text: clean(describeTool(b.name, input), STEP_LENGTH) };
   }
-  if (b.type === 'text' && typeof b.text === 'string') {
-    const text = clean(b.text, MESSAGE_LENGTH);
-    return text ? { kind: 'message', text } : null;
-  }
-  return null;
+  const text = clean(messageText(block), MESSAGE_LENGTH);
+  return text ? { kind: 'message', text } : null;
 }
 
 /**

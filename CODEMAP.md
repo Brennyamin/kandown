@@ -127,7 +127,7 @@ source to edit instead.
 - **`ki-limit-t121.spec.ts`** · 217 lines — Real board files and real git in a temp folder; Claude Code is replaced by a function that prints stream-json lines and writes a session log.
 - **`ki-live-t129.spec.ts`** · 46 lines — Script and runs count only while their process lives and is really the script or Claude (a PID can be given to another program).
 - **`ki-merge-t127.spec.ts`** · 290 lines — Real board files, real git with a bare repo as "GitHub" and the shipped extension examples/extensions/nur-mensch-erledigt over the real MCP path.
-- **`ki-progress-t128.spec.ts`** · 72 lines — Messages and steps in plain words, and no secret in any line.
+- **`ki-progress-t128.spec.ts`** · 74 lines — Messages and steps in plain words, and no secret in any line.
 - **`ki-runner-t107.spec.ts`** · 683 lines — Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program.
 - **`ki-vm-t107.spec.ts`** · 535 lines — Real board files and real git; Claude Code, tart and the VM's MCP server are stand-ins.
 - **`mcp.spec.ts`** · 452 lines — Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension.
@@ -183,8 +183,8 @@ source to edit instead.
 - **`instance.ts`** · 134 lines — One script reads the board and gives the tickets to the AI.
 - **`live-run.ts`** · 35 lines — Answers `GET /api/tasks/<id>/run`: is a run of `kandown ki` on for this ticket, and what has it done so far.
 - **`live.ts`** · 65 lines — Answers the board's question "is the session marked „läuft“ really running?".
-- **`progress.ts`** · 187 lines — Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages ("message") and one line per tool ("step") with the description of the command or the name of the file instead of the bare…
-- **`run.ts`** · 423 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
+- **`progress.ts`** · 197 lines — Turns what the AI writes and does during a run of `kandown ki` into lines a person understands: its own messages ("message") and one line per tool ("step") with the description of the command or the name of the file instead of the bare…
+- **`run.ts`** · 418 lines — Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).
 - **`selection.ts`** · 75 lines — Columns with the checkbox "AI works in this column" (t107 Q.13 A), from right to left (Q.11 A), inside a column by rank.
 - **`session-log.ts`** · 181 lines — Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.
 - **`settings.ts`** · 179 lines — Read from `.kandown/ki.json` next to kandown.json.
