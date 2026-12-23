@@ -12,6 +12,7 @@ import { homedir } from 'node:os';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { attachmentFile, cleanupAttachments, contentTypeFor, isRunnableFile, latestDownload, openAttachment, storeAttachment } from './attachments-server';
+import { liveRun } from './ki/live-run';
 import { openTicketProject, ticketProjects } from './ki/workspace';
 import { attachmentPath } from '../../lib/attachments';
 import { getProjectRoot, getTasksDir, findTaskPath, listTaskFilenames, newTaskFilePath, readTask, listTaskIds, writeTaskContent } from './board-reader';
@@ -1376,6 +1377,16 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
       return writeJson(res, 200, { ok: true });
     } catch (error) {
       return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  // 📖 t128: the live run of `kandown ki` for the open ticket, null when none is on.
+  const runRoute = path.match(/^\/api\/tasks\/([a-zA-Z0-9_-]+)\/run$/);
+  if (runRoute && method === 'GET') {
+    try {
+      return writeJson(res, 200, { run: liveRun(kandownDir, runRoute[1]) });
+    } catch (error) {
+      return writeJson(res, 500, { run: null, error: error instanceof Error ? error.message : String(error) });
     }
   }
 

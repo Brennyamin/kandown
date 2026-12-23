@@ -75,6 +75,7 @@ import { stampUpdated } from './task-meta';
 import { parseTaskFile } from './parser';
 import { buildTaskFilename, isTaskFilename, resolveTaskFilename, taskIdFromFilename } from './task-filename';
 import { PermissionDeniedError, DiskFullError, CorruptedDataError, FileReadError } from './errors';
+import type { LiveRun } from './live-run';
 import type { ProjectLink } from './project-link';
 import { fetchWithTokenRetry, refreshDaemonToken } from './token-refresh';
 
@@ -914,6 +915,14 @@ export async function listTicketProjects(id: string): Promise<ProjectLink[]> {
   if (!res.ok) return [];
   const result = await res.json().catch(() => null) as { projects?: unknown } | null;
   return Array.isArray(result?.projects) ? result.projects as ProjectLink[] : [];
+}
+
+/** 📖 t128: the run of `kandown ki` that is on for this ticket, null when none is. */
+export async function readLiveRun(id: string): Promise<LiveRun | null> {
+  const res = await rawApiFetch(`/api/tasks/${encodeURIComponent(id)}/run`);
+  if (!res.ok) return null;
+  const result = await res.json().catch(() => null) as { run?: LiveRun | null } | null;
+  return result?.run ?? null;
 }
 
 /** 📖 t124: the daemon opens the project (worktree of the ticket, else the main folder). */

@@ -76,7 +76,15 @@ export function realKiDeps(claudeBin: string, terminal = new StatusLine(process.
       return r.status === 0 && /claude/i.test(r.stdout ?? '');
     },
     newSessionId: () => randomUUID(),
-    log: message => terminal.print(() => console.error(`${c.blue}ki${c.reset} ${new Date().toLocaleTimeString('de-DE')}  ${message}`)),
+    log: (message, kind) => terminal.print(() => {
+      if (!kind) {
+        console.error(`${c.blue}ki${c.reset} ${new Date().toLocaleTimeString('de-DE')}  ${message}`);
+        return;
+      }
+      // 📖 t128: messages of the AI stand out, the steps below them are quieter.
+      const time = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      console.error(kind === 'message' ? `${c.bold}${c.cyan}${time} ${message}${c.reset}` : `${c.dim}${time}   ${message}${c.reset}`);
+    }),
   };
 }
 

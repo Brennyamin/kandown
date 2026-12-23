@@ -47,7 +47,7 @@ import { ColumnPicker } from './ColumnPicker';
 import { elementsValue, taskElements } from '../lib/elements';
 import { AttachmentsSection } from './AttachmentsSection';
 import { KiRunSettings } from './KiRunSettings';
-import { SessionsSection } from './SessionsSection';
+import { freshSessions, SessionsSection } from './SessionsSection';
 import { useTaskAttachments } from './useTaskAttachments';
 import { boardCategories, boardElements } from '../lib/category-filter';
 import { useStore } from '../lib/store';
@@ -64,6 +64,7 @@ export function Drawer() {
   const drawerData = useStore(s => s.drawerData);
   const columns = useStore(s => s.columns);
   const config = useStore(s => s.config);
+  const sessions = freshSessions(columns, drawerTaskId, drawerData?.frontmatter.sessions);
   const projectName = useStore(s => s.projectName);
   const toast = useStore(s => s.toast);
   const closeDrawer = useStore(s => s.closeDrawer);
@@ -515,10 +516,11 @@ export function Drawer() {
                 <div className="h-px bg-border -mx-5" />
 
                 {/* 📖 t102 Q.16: same table as on the desktop, scrolls sideways. */}
-                {parseSessions(drawerData.frontmatter.sessions).length > 0 && (
+                {parseSessions(sessions).length > 0 && (
                   <>
                     <SessionsSection
-                      value={drawerData.frontmatter.sessions}
+                      taskId={drawerData.frontmatter.id}
+                      value={sessions}
                       limit={drawerData.frontmatter.eur_limit}
                       eurPerUsd={config.agent.eurPerUsd}
                     />

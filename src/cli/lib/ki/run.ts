@@ -21,7 +21,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FALLBACK_EUR_PER_USD } from '../../../lib/ki-limit.js';
 import { costAt, priceOrHighest } from '../../../lib/pricing.js';
-import { describeTool } from './activity.js';
+import { progressLine, type ProgressLine } from './progress.js';
 import { messageUsage } from './session-log.js';
 import type { RunEnd } from './states.js';
 import { PERMISSION_MODE, type KiDeps, type KiFolder, type KiMode, type SpawnedRun } from './types.js';
@@ -155,6 +155,8 @@ export function buildPrompt(input: {
     }
   }
   for (const line of input.extra ?? []) lines.push(line);
+  // 📖 t128: without this line the AI mostly leaves the description out and the terminal could only show the raw command.
+  lines.push('Gib bei jedem Befehl (Bash) im Feld „description“ kurz auf Deutsch an, was er tut, z. B. „Logik-Tests ausführen“: Der Nutzer liest diese Zeile im Terminal mit.');
   if (input.merge) {
     lines.push(...mergeLines(input.folders, input.projectRoot));
     return lines.join('\n');
@@ -290,8 +292,8 @@ export interface RunEvents {
   onUsagePause?(sessionId: string, until: Date): Promise<void> | void;
   /** The first answer after such a pause. */
   onUsageResume?(sessionId: string): Promise<void> | void;
-  /** The AI uses a tool, e.g. "move_task Review" (t107 Q.37 C). */
-  onTool?(tool: string): void;
+  /** t128: a message of the AI or one step, already without secrets. */
+  onProgress?(line: ProgressLine): void;
 }
 
 export interface RunResult extends RunEnd {
@@ -364,14 +366,17 @@ export function startRun(request: RunRequest, events: RunEvents, deps: Pick<KiDe
       }
       const message = event.message as Record<string, unknown> | undefined;
       const usage = message?.usage as Record<string, unknown> | undefined;
-      // 📖 t107 Q.37: a line per tool the AI uses; t107 Q.34: last text for the ticket report.
+      // 📖 t128: the AI's messages and a line per tool (progress.ts); t107 Q.34: last text for the ticket report.
       if (Array.isArray(message?.content)) {
         for (const block of message!.content as unknown[]) {
+          const line = progressLine(block);
+          if (line) {
+            deps.log(`${request.ticket}${line.kind === 'message' ? ':' : ''} ${line.text}`, line.kind);
+            events.onProgress?.(line);
+          }
           if (block && typeof block === 'object') {
             const b = block as Record<string, unknown>;
-            if (b.type === 'tool_use' && typeof b.name === 'string') {
-              events.onTool?.(describeTool(b.name, b.input));
-            } else if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
+            if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
               lastAssistantText = b.text.trim();
             }
           }

@@ -203,7 +203,7 @@ describe('t102 Sessions table (Q.11 B)', () => {
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
-    act(() => root!.render(h(SessionsSection, { value })));
+    act(() => root!.render(h(SessionsSection, { taskId: 't1', value })));
     return host;
   }
 

@@ -104,7 +104,7 @@ describe('t121 ticket fields', () => {
 
 describe('t121 € column', () => {
   it('shows the amount the limit counts, marked ≈ when none was written, and the own limit in the sum row', () => {
-    render(h(SessionsSection, { value: T107, limit: 2, eurPerUsd: 0.9 }));
+    render(h(SessionsSection, { taskId: 't1', value: T107, limit: 2, eurPerUsd: 0.9 }));
     const amount = usedEur(parseSessions(T107), 0.9).toFixed(2);
     expect(amount).toBe('19.17');
     expect(host.querySelectorAll('[data-session] td')[10]!.textContent).toBe(`≈ €${amount}`);
