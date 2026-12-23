@@ -70,7 +70,8 @@ import {
 import { buildColumnsFromTasks, extractSubtasks, injectSubtasks, parseTaskFile, searchTaskContent, extractArchivedTasks } from './parser';
 import { contentHash } from './task-content-hash';
 import { rankInsertIndex } from './open-task-move';
-import { resolveTransition, resolveDependencyStatus } from './dependencies';
+import { resolveTransition, resolveDependencyStatus, terminalStatus } from './dependencies';
+import { doneDateOnWrite, isDoneColumn, withDoneDate } from './done-date';
 import { applyProjectTheme } from './theme';
 import { fileWatcher } from './watcher';
 import { emitKandownNotification } from './notifications';
@@ -523,7 +524,7 @@ async function readAllTasks(
 async function persistColumnOrder(
   tasksDirHandle: FileSystemDirectoryHandle | null,
   columns: Column[],
-  _columnNames: string[],
+  config: KandownConfig,
 ): Promise<{ failedIds: string[] }> {
   const writes: Array<{ id: string; promise: Promise<void> }> = [];
 
@@ -532,12 +533,12 @@ async function persistColumnOrder(
     column.tasks.forEach((task, index) => {
       const promise = (async () => {
         const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle, task.id);
-        await fsWriteTaskFile(tasksDirHandle, task.id, {
+        await fsWriteTaskFile(tasksDirHandle, task.id, withDoneDate({
           ...frontmatter,
           id: task.id,
           status,
           order: index,
-        }, body);
+        }, frontmatter.status, config), body);
       })();
       writes.push({ id: task.id, promise });
     });
@@ -888,7 +889,7 @@ export const useStore = create<State>((set, get, api) => ({
         if (!result.ok) {
           throw new Error(`Task ${id} could not be read (${result.reason})`);
         }
-        const fm = { ...result.task.frontmatter, id };
+        const fm = withDoneDate({ ...result.task.frontmatter, id }, result.task.frontmatter.status, get().config);
 
         if (patch.priority !== undefined) fm.priority = patch.priority;
         if (patch.assignee !== undefined) fm.assignee = patch.assignee;
@@ -1078,7 +1079,7 @@ export const useStore = create<State>((set, get, api) => ({
         frontmatter: task.frontmatter,
         body: injectSubtasks(task.body, task.subtasks),
       }));
-      const columns = buildColumnsFromTasks(parsedTasks, config.board.columns);
+      const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
       const archivedTasks = extractArchivedTasks(parsedTasks);
       const totalTasks = columns.reduce((acc, col) => acc + col.tasks.length, 0);
       const nextContents = new Map<string, TaskContent>();
@@ -1218,7 +1219,7 @@ export const useStore = create<State>((set, get, api) => ({
           frontmatter: task.frontmatter,
           body: injectSubtasks(task.body, task.subtasks),
         }));
-        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns);
+        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
         set({ boardTitle: 'Project Kanban', columns, archivedTasks });
 
@@ -1241,7 +1242,7 @@ export const useStore = create<State>((set, get, api) => ({
           frontmatter: task.frontmatter,
           body: injectSubtasks(task.body, task.subtasks),
         }));
-        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns);
+        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
         set({ boardTitle: 'Project Kanban', columns, archivedTasks });
 
@@ -1331,7 +1332,9 @@ export const useStore = create<State>((set, get, api) => ({
     // 📖 Clone the task object too. Mutating the shared object made a rollback
     // restore the old columns while keeping the optimistic checked value.
     const task = { ...removedTask, checked: /done|termin|closed|complet/i.test(toCol) };
-    if (toIndex !== undefined) newTo.tasks.splice(toIndex, 0, task);
+    // 📖 t135: Done is sorted by date: a finished task goes on top, wherever it was dropped.
+    if (fromCol !== toCol && isDoneColumn(toCol, config)) newTo.tasks.unshift(task);
+    else if (toIndex !== undefined) newTo.tasks.splice(toIndex, 0, task);
     else newTo.tasks.push(task);
 
     set({ columns: newColumns });
@@ -1363,7 +1366,7 @@ export const useStore = create<State>((set, get, api) => ({
         ? newColumns.filter(c => c.name === toCol)
         : newColumns.filter(c => c.name === fromCol || c.name === toCol);
       const { failedIds } = await withRetry(
-        () => persistColumnOrder(tasksDirHandle, affected, config.board.columns),
+        () => persistColumnOrder(tasksDirHandle, affected, config),
         { maxAttempts: 3 },
       );
 
@@ -1399,7 +1402,7 @@ export const useStore = create<State>((set, get, api) => ({
       const isServer = isServerMode();
       if (!tasksDirHandle && !isServer) return;
       const { failedIds } = await withRetry(
-        () => persistColumnOrder(tasksDirHandle ?? null, [col], config.board.columns),
+        () => persistColumnOrder(tasksDirHandle ?? null, [col], config),
         { maxAttempts: 3 },
       );
       if (failedIds.length > 0) {
@@ -1455,12 +1458,13 @@ export const useStore = create<State>((set, get, api) => ({
         // column rename (t116).
         const settled = await Promise.allSettled(targetColumn.tasks.map(async (task, index) => {
           const { frontmatter, body } = await fsReadTaskFile(tasksDirHandle, task.id);
-          await fsWriteTaskFile(tasksDirHandle, task.id, {
+          const wasDone = isDoneColumn(oldName, config);
+          await fsWriteTaskFile(tasksDirHandle, task.id, doneDateOnWrite({
             ...frontmatter,
             id: task.id,
             status: cleanName,
             order: index,
-          }, body);
+          }, wasDone, wasDone), body);
         }));
         const failed = settled.filter(r => r.status === 'rejected').length;
         if (failed > 0) {
@@ -1621,7 +1625,7 @@ export const useStore = create<State>((set, get, api) => ({
     set({ columns: newColumns, taskContents: newContents });
     try {
       const handle = tasksDirHandle || null;
-      await withRetry(() => fsWriteTaskFile(handle, id, fm, body), { maxAttempts: 3 });
+      await withRetry(() => fsWriteTaskFile(handle, id, withDoneDate(fm, undefined, config), body), { maxAttempts: 3 });
       get().toast(`Created ${id.replace(/^t/, '')}`);
 
       // Auto-open drawer for the newly created task
@@ -1881,7 +1885,7 @@ export const useStore = create<State>((set, get, api) => ({
     if (!drawerTaskId || !drawerData) return;
 
     const fullBody = injectSubtasks(drawerData.body, drawerData.subtasks);
-    const fm = { ...drawerData.frontmatter, id: drawerTaskId };
+    const fm = withDoneDate({ ...drawerData.frontmatter, id: drawerTaskId }, drawerData.frontmatter.status, get().config);
     try {
       // 📖 Round 4: the save carries the hash of the content the drawer
       // loaded. A 409 means the file changed on disk underneath the editor;
@@ -1968,12 +1972,12 @@ export const useStore = create<State>((set, get, api) => ({
     // autosave that follows writes them back (src/lib/drawer-history.ts).
     get().updateDrawerData(data => ({
       ...data,
-      frontmatter: { ...data.frontmatter, status: moved.status, rank: moved.rank, updated: moved.updated },
+      frontmatter: { ...data.frontmatter, status: moved.status, rank: moved.rank, updated: moved.updated, done_at: moved.done_at },
     }));
     const base = get().drawerBaseVersion;
     set({
       loadedBaseHash: contentHash(raw),
-      ...(base ? { drawerBaseVersion: { ...base, frontmatter: { ...base.frontmatter, status: moved.status, rank: moved.rank, updated: moved.updated } } } : {}),
+      ...(base ? { drawerBaseVersion: { ...base, frontmatter: { ...base.frontmatter, status: moved.status, rank: moved.rank, updated: moved.updated, done_at: moved.done_at } } } : {}),
     });
     return true;
   },
@@ -1983,7 +1987,7 @@ export const useStore = create<State>((set, get, api) => ({
     if (!drawerTaskId || !drawerData) return;
     try {
       const fullBody = injectSubtasks(drawerData.body, drawerData.subtasks);
-      const fm = { ...drawerData.frontmatter, id: drawerTaskId };
+      const fm = withDoneDate({ ...drawerData.frontmatter, id: drawerTaskId }, drawerData.frontmatter.status, get().config);
       // 📖 Same guarded save as saveDrawer (round 4): an autosave that hits a
       // 409 opens the conflict modal instead of overwriting, and flags the
       // unsaved state so the drawer footer stays honest. Refused writes throw
@@ -2196,7 +2200,7 @@ export const useStore = create<State>((set, get, api) => ({
     } else if (resolution === 'overwrite') {
       if (drawerData && drawerTaskId && drawerBaseVersion) {
         const fullBody = injectSubtasks(drawerData.body, drawerData.subtasks);
-        const fm = { ...drawerData.frontmatter, id: drawerTaskId };
+        const fm = withDoneDate({ ...drawerData.frontmatter, id: drawerTaskId }, drawerData.frontmatter.status, get().config);
         try {
           // 📖 Deliberately NO baseHash here: overwrite is the user choosing
           // to force their version through, so the write must be

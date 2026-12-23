@@ -243,7 +243,7 @@
     },
     {
       "path": "src/cli/commands/tasks.ts",
-      "lines": 346,
+      "lines": 347,
       "title": "CLI commands — task CRUD & board data",
       "summary": "Handlers for `kandown list/show/create/move/assign/commit` plus `export`/`import`/`projects`.",
       "exports": "cmdList, cmdShow, cmdCreate, cmdMove, cmdAssign, cmdCommit, cmdExport, cmdProjects, cmdImport"
@@ -429,6 +429,12 @@
       "lines": 124,
       "title": "Daemon self-upgrade watcher",
       "summary": "The daemon restarts itself when the package on disk moves ahead of the code it is running, so a user with the web UI open never has to be told to run a command."
+    },
+    {
+      "path": "src/cli/lib/__tests__/done-date-t135.spec.ts",
+      "lines": 111,
+      "title": "Done column sorted by date (t135)",
+      "summary": "On real task files: the last finished task is on top of Done whatever its rank, a task that leaves Done and comes back gets a new date, later edits do not move it, other columns stay in rank order."
     },
     {
       "path": "src/cli/lib/__tests__/home-workspace.spec.ts",
@@ -623,7 +629,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/task-move.spec.ts",
-      "lines": 328,
+      "lines": 337,
       "title": "Managed backend task move integration tests",
       "summary": "Exercises the Node move coordinator against real task files and a real jiti-loaded extension."
     },
@@ -1101,7 +1107,7 @@
     },
     {
       "path": "src/cli/lib/board-reader.ts",
-      "lines": 781,
+      "lines": 782,
       "title": "Node.js task reader and mutator",
       "summary": "Provides filesystem-based reading and writing of Kandown task files for the CLI.",
       "functions": [
@@ -1412,7 +1418,7 @@
     },
     {
       "path": "src/cli/lib/ki/board.ts",
-      "lines": 174,
+      "lines": 175,
       "title": "Board (building block 7 of `kandown ki`, t107): the only place of the script that writes into a ticket",
       "summary": "Reads the tickets and writes what the script itself is responsible for: the assignee (\"KI\"/\"Human\"/\"Money\"), the session row with its note (numbers from the Claude Code log, t102) and the column, only in the script's own cases (table in…",
       "exports": "RunKey, Board"
@@ -1601,7 +1607,7 @@
     },
     {
       "path": "src/cli/lib/mcp.ts",
-      "lines": 672,
+      "lines": 673,
       "title": "Stdio MCP server for Kandown",
       "summary": "Exposes Kandown task operations to MCP hosts (Claude Desktop, VSCode, etc.) via JSON-RPC 2.0 over stdin/stdout.",
       "functions": [
@@ -1859,7 +1865,7 @@
     },
     {
       "path": "src/cli/lib/task-move.ts",
-      "lines": 210,
+      "lines": 214,
       "title": "Authoritative Node task move coordinator",
       "summary": "Runs the shared dependency policy and enabled extension gates before persisting a web move.",
       "functions": [
@@ -1964,7 +1970,7 @@
     },
     {
       "path": "src/cli/lib/workflows-cli.ts",
-      "lines": 392,
+      "lines": 398,
       "title": "Workflow package CLI and Node persistence adapter",
       "summary": "Discovers built-in and project-local data-only workflows, exposes list/show/use/validate/pack/import commands, and persists imported capsules without executing package content.",
       "functions": [
@@ -2374,7 +2380,7 @@
     },
     {
       "path": "src/components/Column.tsx",
-      "lines": 412,
+      "lines": 418,
       "title": "Board column component",
       "summary": "Renders a single kanban column, accepts dropped cards, shows the filtered task count, and creates new tasks directly in the column.",
       "functions": [
@@ -4733,7 +4739,7 @@
     },
     {
       "path": "src/lib/demoBackend.ts",
-      "lines": 399,
+      "lines": 400,
       "title": "In-memory backend for the website demo",
       "summary": "Implements the Kandown REST API against a `Map` instead of a disk, so the whole web UI can run in a browser tab with no CLI, no server and no storage.",
       "functions": [
@@ -4816,6 +4822,31 @@
         }
       ],
       "exports": "formatDependencyChip, DEPENDENCY_TITLE_PREVIEW"
+    },
+    {
+      "path": "src/lib/done-date.ts",
+      "lines": 56,
+      "title": "Done date of a task (t135)",
+      "summary": "Owns the `done_at:` frontmatter field: the moment a task was last moved into the Done column (the terminal column of the board).",
+      "functions": [
+        {
+          "name": "isDoneColumn",
+          "summary": "is this status the terminal column of the board?"
+        },
+        {
+          "name": "doneDateOnWrite",
+          "summary": "frontmatter with `done_at` set, kept or removed"
+        },
+        {
+          "name": "withDoneDate",
+          "summary": "the same, with the columns read from the board config"
+        },
+        {
+          "name": "doneTime",
+          "summary": "epoch ms the Done column is sorted by"
+        }
+      ],
+      "exports": "isDoneColumn, doneDateOnWrite, withDoneDate, doneTime"
     },
     {
       "path": "src/lib/drag-autoscroll.ts",
@@ -5621,7 +5652,7 @@
     },
     {
       "path": "src/lib/parser.ts",
-      "lines": 550,
+      "lines": 565,
       "title": "Markdown parser utilities",
       "summary": "Parses Kandown task markdown into typed structures, builds board columns from task frontmatter, extracts editable subtasks, reinjects them on save, and performs lightweight cached task-content search for the web UI.",
       "functions": [
@@ -5918,7 +5949,7 @@
     },
     {
       "path": "src/lib/store.ts",
-      "lines": 2496,
+      "lines": 2500,
       "title": "Kandown Zustand store",
       "summary": "Central state container for project handles, task-derived board data, config, filters, task drawer editing, content-search cache, recent projects, toast notifications, and watcher-driven browser/audio notifications.",
       "functions": [
@@ -6055,7 +6086,7 @@
     },
     {
       "path": "src/lib/store/agentSearchSlice.ts",
-      "lines": 127,
+      "lines": 128,
       "title": "Zustand store slice — content search, agent hook, conflict resolution",
       "summary": "Lazy content-loading for search (>10 tasks defers full reads until search is used), the CLI daemon's optional \"send to agent\" hook, and resolving a drawer edit-conflict flagged by the file watcher."
     },
@@ -6094,25 +6125,25 @@
     },
     {
       "path": "src/lib/store/boardSlice.ts",
-      "lines": 593,
+      "lines": 597,
       "title": "Zustand store slice — board mutations",
       "summary": "Column CRUD, task move/reorder/create/delete/archive, task selection, and bulk operations."
     },
     {
       "path": "src/lib/store/drawerSlice.ts",
-      "lines": 275,
+      "lines": 276,
       "title": "Zustand store slice — task drawer",
       "summary": "Opening/closing the task detail drawer, editing its in-memory data, saving (full or metadata-only autosave), the unsaved-edits recovery buffer used when the drawer is force-closed before a save completes (t110), and the round-4…"
     },
     {
       "path": "src/lib/store/helpers.ts",
-      "lines": 221,
+      "lines": 222,
       "title": "Zustand store — shared helpers & module-level state",
       "summary": "Pure/async helpers plus the module-level mutable state (toast counter, notification snapshots, watcher timers, in-flight bulk-mutation guard) that multiple store slices need to read or write."
     },
     {
       "path": "src/lib/store/projectSlice.ts",
-      "lines": 392,
+      "lines": 393,
       "title": "Zustand store slice — project lifecycle",
       "summary": "Opening a project (file-picker or recent), server-mode auto-open, config load/update, and the full board reload."
     },
@@ -6438,7 +6469,7 @@
     },
     {
       "path": "src/lib/types.ts",
-      "lines": 701,
+      "lines": 704,
       "title": "Shared domain types",
       "summary": "Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.",
       "exports": "Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, TaskFilenameMode, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload"

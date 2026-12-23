@@ -6,6 +6,7 @@
  * else in the store assumes one of these ran first.
  */
 
+import { terminalStatus } from '../dependencies';
 import type { StateCreator } from 'zustand';
 import type { TaskContent, KandownConfig } from '../types';
 import { DEFAULT_CONFIG } from '../types';
@@ -187,7 +188,7 @@ export const createProjectSlice: StateCreator<State, [], [], ProjectSlice> = (se
         frontmatter: task.frontmatter,
         body: injectSubtasks(task.body, task.subtasks),
       }));
-      const columns = buildColumnsFromTasks(parsedTasks, config.board.columns);
+      const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
       const archivedTasks = extractArchivedTasks(parsedTasks);
       const totalTasks = columns.reduce((acc, col) => acc + col.tasks.length, 0);
       const nextContents = new Map<string, TaskContent>();
@@ -326,7 +327,7 @@ export const createProjectSlice: StateCreator<State, [], [], ProjectSlice> = (se
           frontmatter: task.frontmatter,
           body: injectSubtasks(task.body, task.subtasks),
         }));
-        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns);
+        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
         set({ boardTitle: 'Project Kanban', columns, archivedTasks });
 
@@ -349,7 +350,7 @@ export const createProjectSlice: StateCreator<State, [], [], ProjectSlice> = (se
           frontmatter: task.frontmatter,
           body: injectSubtasks(task.body, task.subtasks),
         }));
-        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns);
+        const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
         set({ boardTitle: 'Project Kanban', columns, archivedTasks });
 
