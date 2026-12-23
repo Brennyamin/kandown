@@ -10,7 +10,7 @@
  *     "euroGrenze": 2,
  *     "modell": "claude-opus-5-6",
  *     "aufwand": "high",
- *     "quellen": { "claude": 2 },
+ *     "max_parallel_sessions": 2,
  *     "vm": { "name": "beatcut", "server": "beatcut-vm" },
  *     "repos": [
  *       { "key": "beatcut", "path": ".", "mainBranch": "main", "elements": "*" },
@@ -22,8 +22,12 @@
  * without an own limit; default 2. "modell" and "aufwand" can be set per ticket too.
  * "open" on a repo (t124): the project file the ticket's link opens, relative
  * to the repo folder, e.g. "App/App.xcodeproj"; without it no link.
- * "quellen" (t107 Q.31): how many runs of each source at the same time;
- * without it one Claude run. Only "claude" can run today.
+ * "max_parallel_sessions" (t130 Q.1): how many runs at the same time, all
+ * sources together; without it one. Which tickets may run together:
+ * selection.ts (crossingRun).
+ * "quellen" (t107 Q.31): which sources run, e.g. { "claude": 1 }; 0 turns one
+ * off, without it Claude. Only "claude" can run today. Its numbers count only
+ * while "max_parallel_sessions" is missing, so one entry is enough to change.
  * "vm" (t107 Q.23 to Q.26, Q.32): the VM the AI gets on demand through the
  * script's go-between; without it the runs get no VM tools.
  *
@@ -80,6 +84,8 @@ export interface KiSettings {
   gitEmail?: string;
   /** t107 Q.31: runs at the same time per source, e.g. { claude: 2 }; default one Claude run. */
   sources?: Record<string, number>;
+  /** t130 Q.1: runs at the same time over all sources; unset = the sum of `sources`. */
+  maxParallelSessions?: number;
   /** Unknown sources from ki.json (reported at the start, not run). */
   unknownSources?: string[];
   vm?: KiVm;
@@ -133,6 +139,11 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     }
   }
   if (!Object.keys(sources).length && !unknownSources.length) sources.claude = 1;
+  const max = raw.max_parallel_sessions;
+  const maxParallelSessions = typeof max === 'number' && Number.isInteger(max) && max >= 1 ? max : undefined;
+  if (maxParallelSessions !== undefined) {
+    for (const name of Object.keys(sources)) if (sources[name] > 0) sources[name] = maxParallelSessions;
+  }
   const rawVm = raw.vm && typeof raw.vm === 'object' ? raw.vm as Record<string, unknown> : null;
   const vmName = rawVm ? asString(rawVm.name) : undefined;
   const vm: KiVm | undefined = rawVm && vmName ? {
@@ -153,6 +164,7 @@ export function loadKiSettings(kandownDir: string, home = homedir()): KiSettings
     ...(asString(raw.gitName) ? { gitName: asString(raw.gitName) } : {}),
     ...(asString(raw.gitEmail) ? { gitEmail: asString(raw.gitEmail) } : {}),
     sources,
+    ...(maxParallelSessions !== undefined ? { maxParallelSessions } : {}),
     ...(unknownSources.length ? { unknownSources } : {}),
     ...(vm ? { vm } : {}),
     model: asString(raw.modell) ?? asString(raw.model) ?? 'claude-opus-5-5',

@@ -13,6 +13,7 @@
 import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.js';
 import { checklistState } from '../../../lib/checklist.js';
 import { withDoneDate } from '../../../lib/done-date.js';
+import { normalizeDeps } from '../../../lib/dependencies.js';
 import { taskElements } from '../../../lib/elements.js';
 import { parseEffort, parseEurLimit, runShare } from '../../../lib/ki-limit.js';
 import { isSameRun, parseSessions, serializeSessions, upsertSession, type SessionRecord } from '../../../lib/sessions.js';
@@ -59,6 +60,7 @@ export class Board {
           assignee: typeof fm.assignee === 'string' ? fm.assignee : undefined,
           archived: fm.archived === true,
           elements: taskElements(fm.element),
+          dependsOn: normalizeDeps({ id, depends_on: fm.depends_on }, id),
           sessions: typeof fm.sessions === 'string' ? fm.sessions : undefined,
           eurLimit: parseEurLimit(fm.eur_limit),
           model: typeof fm.model === 'string' && fm.model.trim() ? fm.model.trim() : undefined,
