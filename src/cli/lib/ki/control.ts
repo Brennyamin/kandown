@@ -13,7 +13,8 @@
  *  6. turn the end of the run into a state (states.ts) and write it (7).
  * A complete ticket in Review (t127) gets a merge run: only one at a time, so
  * its trial merge is never outdated by another one; afterwards the local main
- * branch is moved forward (5).
+ * branch is moved forward (5). A run from In Progress whose ticket is complete at
+ * its end merges by itself (t132) when the AI also works in the review column.
  * Between the passes the VM block checks the VM (4). What follows a state
  * (wait, retry, skip, wait for the VM) comes from the table in states.ts.
  *
@@ -198,6 +199,9 @@ export class KiRunner {
     // 📖 t127: a merge run is a working run too; ended without a move, the ticket goes to Todo
     // (as from In Progress, Q.21). In Review it would be picked again at once, forever.
     const active = merge || this.board.roleOf(column) === 'active';
+    // 📖 t132: the checkbox "AI works in this column" of Review allows merging, here as for the merge run (t127).
+    const mergeWhenComplete = !merge && active
+      && config.board.columns.some(c => this.board.roleOf(c) === 'review' && config.board.columnMeta?.[c]?.aiWorks === true);
     const sessions = parseSessions(task.sessions);
     const latest = sessions[sessions.length - 1];
     const resume = !!latest;
@@ -224,6 +228,7 @@ export class KiRunner {
       folders,
       extra: this.vm?.promptLines(folders),
       merge,
+      mergeWhenComplete,
       projectRoot: this.projectRoot,
     });
     const mcpConfig = writeMcpConfig({
@@ -287,7 +292,9 @@ export class KiRunner {
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
         if (merge && outcome.kind === 'questions') outcome.note = NOTES.notMerged;
-        if (merge && outcome.kind === 'limit') outcome.kind = 'limitReview';
+        const finished = this.board.roleOf(statusAfter) === 'terminal';
+        // 📖 t132: a ticket the run has already merged and moved to Done is not pulled back to Todo by the € limit.
+        if ((merge || finished) && outcome.kind === 'limit') outcome.kind = 'limitReview';
         if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
         await this.reportProgress(task.id);
@@ -296,7 +303,7 @@ export class KiRunner {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
         }
         // 📖 Not after a pause or crash (yellow): that run goes on later and would report the same again.
-        if (merge && STATES[outcome.kind].colour === 'green') {
+        if ((merge || finished) && STATES[outcome.kind].colour === 'green') {
           const problems = this.folders.updateMain(task);
           for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
           if (problems.length) await this.board.appendReport(task.id, problems.join('\n'));

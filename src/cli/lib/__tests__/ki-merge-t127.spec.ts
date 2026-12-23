@@ -1,5 +1,5 @@
 /**
- * @file Merge run of `kandown ki` and the gate for Done (t127)
+ * @file Merge run of `kandown ki` and the gate for Done (t127, t132)
  * @description Real board files, real git with a bare repo as "GitHub" and the
  * shipped extension examples/extensions/nur-mensch-erledigt over the real MCP
  * path. Claude Code is replaced by a function.
@@ -212,6 +212,67 @@ describe('merge run', () => {
     expect(await r.step()).toBe('idle');
     expect(calls).toHaveLength(1);
     expect(existsSync(join(root, 'ki', 'app-t1'))).toBe(false);
+  });
+
+  it('t132: In Progress, everything checked: merged and in Done in one run', async () => {
+    writeTask('t1', 'In Progress', DONE);
+    const r = runner(cwd => { merge(cwd); moveTaskToColumnDetailed(kandownDir, 't1', 'Done'); });
+    expect(await r.step()).toBe('moved');
+    const prompt = calls[0].args[1];
+    expect(prompt).toContain('in diesem Lauf direkt zusammenführen');
+    expect(prompt).toContain('mindestens ein DOD');
+    expect(prompt).toContain('Fehlt eine Bedingung');
+    expect(prompt).toContain('nicht zusammenführen, Bericht mit add_report, Ticket nach „Todo“');
+    expect(prompt).not.toContain('Baue nichts Neues');
+    expect(prompt).not.toContain('fertig → „Review“');
+    expect(head(board)).toBe(head(hub, 'main'));
+    expect(existsSync(join(board, 'neu.txt'))).toBe(true);
+    expect(readFm('t1')).toMatchObject({ status: 'Done', assignee: 'Human' });
+    expect(await r.step()).toBe('idle');
+    expect(calls).toHaveLength(1);
+    expect(existsSync(join(root, 'ki', 'app-t1'))).toBe(false);
+  });
+
+  it('t132: In Progress with an open [Human] DOD ends in Review, unmerged and without a second run', async () => {
+    writeTask('t1', 'In Progress', OPEN_DOD);
+    const before = head(board);
+    const r = runner(() => { moveTaskToColumnDetailed(kandownDir, 't1', 'Review'); });
+    expect(await r.step()).toBe('review');
+    expect(head(board)).toBe(before);
+    expect(readFm('t1').status).toBe('Review');
+    expect(await r.step()).toBe('idle');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('t132: red test in the same run: Todo, main stays', async () => {
+    writeTask('t1', 'In Progress', DONE);
+    const before = head(board);
+    expect(await runner(() => { moveTaskToColumnDetailed(kandownDir, 't1', 'Todo'); }).step()).toBe('questions');
+    expect(head(board)).toBe(before);
+    expect(readFm('t1').status).toBe('Todo');
+  });
+
+  it('t132: merges only when the AI works in Review; otherwise the prompt stays as before', async () => {
+    writeFileSync(join(kandownDir, 'kandown.json'), JSON.stringify({ board: { columns: COLUMNS, columnMeta: { ...META, Review: { role: 'review' } } } }));
+    writeTask('t1', 'In Progress', DONE);
+    await runner(() => { moveTaskToColumnDetailed(kandownDir, 't1', 'Review'); }).step();
+    expect(calls[0].args[1]).toContain('fertig → „Review“');
+    expect(calls[0].args[1]).not.toContain('direkt zusammenführen');
+  });
+
+  it('t132: € limit reached after the move to Done: the ticket stays in Done, main is moved forward', async () => {
+    writeTask('t1', 'In Progress', DONE);
+    const r = runner(() => {});
+    r.deps.spawnClaude = (args, cwd, _env, onLine) => {
+      calls.push({ args, cwd });
+      merge(cwd);
+      moveTaskToColumnDetailed(kandownDir, 't1', 'Done');
+      onLine(JSON.stringify({ type: 'assistant', message: { id: 'm1', model: 'claude-opus-5-6', usage: { output_tokens: 10_000_000 } } }));
+      return { pid: 1, stop: () => {}, done: Promise.resolve(0) };
+    };
+    expect(await r.step()).toBe('limitReview');
+    expect(readFm('t1').status).toBe('Done');
+    expect(head(board)).toBe(head(hub, 'main'));
   });
 
   it('starts no run for a ticket with an open check', async () => {

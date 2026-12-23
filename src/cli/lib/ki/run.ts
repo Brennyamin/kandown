@@ -74,13 +74,23 @@ export function findClaudeBin(
   return unique.reduce((best, bin) => compareVersions(versions.get(bin)!, versions.get(best)!) > 0 ? bin : best);
 }
 
-/** 📖 t127: the steps of the merge run, as the user wrote them in the ticket. Account and token: CLAUDE.md of the project. */
-function mergeLines(folders: KiFolder[], projectRoot = ''): string[] {
+/**
+ * 📖 t127: the steps of the merge, as the user wrote them in the ticket. Account and token: CLAUDE.md of the project.
+ * t132: the same steps end a run from In Progress when everything is checked; only the first lines differ.
+ */
+function mergeLines(folders: KiFolder[], projectRoot = '', sameRun = false): string[] {
   const mains = folders.map(f => `${f.key}: ${f.mainBranch}`).join('; ');
+  const start = sameRun
+    ? [
+        'Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und prüfe die Bedingungen für „Done“: mindestens ein DOD, alle DODs abgehakt ([KI] mit Beleg, [Human] nur vom Nutzer, nie von dir) und alle Fragen abgehakt.',
+        'Fehlt eine Bedingung (z. B. ein [Human]-DOD offen, eine Frage offen, kein DOD): nicht zusammenführen, pushen, PR erstellen, Ticket nach „Review“.',
+        `Sind alle erfüllt: nicht nach „Review“ schieben, sondern in diesem Lauf direkt zusammenführen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}):`,
+      ]
+    : [`Das Ticket liegt in „Review“, alle DODs und Fragen sind abgehakt. Führe es jetzt fertig zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`];
   return [
-    `Das Ticket liegt in „Review“, alle DODs und Fragen sind abgehakt. Führe es jetzt fertig zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
+    ...start,
     '1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinführen, Konflikte lösen, committen), dann alle Tests. Hat ein Repo keine Änderungen für das Ticket, überspringe es.',
-    '2. Nur wenn alles grün ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR über die GitHub-Schnittstelle zusammenführen. Bei mehreren Repos erst zusammenführen, wenn die Probe in allen grün ist.',
+    '2. Nur wenn alles grün ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR über die GitHub-Schnittstelle zusammenführen. Bei mehreren Repos erst zusammenführen, wenn die Probe in allen grün ist. Direkt vor dem Zusammenführen den Hauptzweig noch einmal holen: Ist er seit der Probe weitergegangen (ein anderer Lauf hat zusammengeführt), Schritt 1 wiederholen.',
     // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
     'Nur für Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: „node scripts/generated-files.mjs take <Hauptzweig auf GitHub>“ im Ticket-Zweig. Nach dem Zusammenführen des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, „git checkout --detach <Hauptzweig auf GitHub>“, „node scripts/generated-files.mjs release“ (zählt die Version hoch, baut und merkt die erzeugten Dateien vor), alle Tests, committen (z. B. „0.59.81: t137“) und mit „git push <Remote> HEAD:<Hauptzweig>“ direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von „nie auf dem Hauptzweig“). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss „git checkout <Ticket-Zweig>“.',
     '3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit „git merge --ff-only“ nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch „vite build“.',
@@ -94,11 +104,14 @@ function mergeLines(folders: KiFolder[], projectRoot = ''): string[] {
  * 📖 t99 Q.19 A: how the AI works on a ticket, the same for every repo. A run in the fork does not load the
  * project's CLAUDE.md, so the rules travel with the prompt; this is the one place where the script keeps them.
  */
-function ruleLines(working: boolean, projectRoot = ''): string[] {
+function ruleLines(working: boolean, projectRoot = '', sameRun = false): string[] {
   const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt „GitHub aus der Sandbox“)` : '';
   return [
     'Regeln für die Arbeit am Ticket:',
-    '- Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“.',
+    // 📖 t132: a run that may merge itself is not told to stop at Review; mergeLines says what happens when everything is checked.
+    sameRun
+      ? '- Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“.'
+      : '- Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“.',
     '- Nur bauen, was gewünscht ist. Ist etwas mehrdeutig oder hältst du Zusätzliches für sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.',
     '- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabhängig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abhängen, kommen in der nächsten Runde.',
     '- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erklärt. Bilder zuerst mit add_attachment anhängen und dann in der Frage nennen.',
@@ -138,6 +151,8 @@ export function buildPrompt(input: {
   extra?: string[];
   /** t127: ticket in Review with everything checked; the run merges it. */
   merge?: boolean;
+  /** t132: run from In Progress that merges by itself when everything is checked at its end. */
+  mergeWhenComplete?: boolean;
   /** Project folder with the CLAUDE.md that names the AI's GitHub account (a run in the fork does not load it). */
   projectRoot?: string;
 }): string {
@@ -167,7 +182,8 @@ export function buildPrompt(input: {
     return lines.join('\n');
   }
   lines.push(...dodOwnerLines());
-  lines.push(...ruleLines(working.length > 0, input.projectRoot));
+  lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
+  if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, true));
   return lines.join('\n');
 }
 
