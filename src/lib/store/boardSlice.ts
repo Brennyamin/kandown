@@ -19,6 +19,7 @@ import {
   serverMoveTask,
 } from '../filesystem';
 import { resolveTransition, resolveDependencyStatus } from '../dependencies';
+import { resolveDodGate, returnedFrontmatter } from '../dod-gate';
 import { DiskFullError } from '../errors';
 import { withRetry } from '../retry';
 import { parseQuickAddInput } from '../quick-add-parser';
@@ -204,6 +205,27 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
         get().toast(`Cannot move ${taskId} to ${toCol}: blocked by ${list}`, 'error');
         return;
       }
+      // 📖 t126: only tested tickets reach Done; without DODs the ticket goes back to Todo.
+      const dodVerdict = resolveDodGate(
+        { id: taskId, status: fromCol, progress: movingTask.progress, sessions: movingTask.frontmatter.sessions },
+        toCol,
+        config,
+      );
+      if (!dodVerdict.allowed) {
+        if (dodVerdict.kind === 'no-dods') {
+          const handle = get().tasksDirHandle;
+          try {
+            const { frontmatter, body } = await fsReadTaskFile(handle, taskId);
+            await fsWriteTaskFile(handle, taskId, returnedFrontmatter(frontmatter, taskId, dodVerdict), body);
+          } catch (e) {
+            get().toast('Failed to save: ' + (e as Error).message, 'error');
+            return;
+          }
+          await get().reloadBoard();
+        }
+        get().toast(dodVerdict.message, 'error', 8000);
+        return;
+      }
     }
 
     const newColumns = columns.map(c => ({ ...c, tasks: [...c.tasks] }));
@@ -224,6 +246,7 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
         if (!result.ok) {
           get().toast(result.reason, 'error', 8000);
           set({ columns, taskContents, searchMatches });
+          if (result.returnedTo) await get().reloadBoard();
           return;
         }
         if (result.failedIds.length > 0) {
@@ -470,6 +493,7 @@ export const createBoardSlice: StateCreator<State, [], [], BoardSlice> = (set, g
       priority: (parsed?.priority as BoardTask['priority']) || (config.fields.priority ? (config.board.defaultPriority as BoardTask['priority']) : null),
       ownerType: config.fields.ownerType ? config.board.defaultOwnerType : '',
       progress: null,
+      questions: null,
       frontmatter: {},
     };
     const newColumns = columns.map(c =>

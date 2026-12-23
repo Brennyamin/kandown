@@ -14,7 +14,7 @@
  */
 
 import { useTranslation } from 'react-i18next';
-import { parseEurLimit, shownEur } from '../lib/ki-limit';
+import { formatEuro, parseEurLimit, shownEur } from '../lib/ki-limit';
 import { formatModelName, formatTokenCount, parseSessions, sumSessions } from '../lib/sessions';
 
 interface SessionsSectionProps {
@@ -32,10 +32,6 @@ function formatWhen(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, {
     day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
   }).format(date);
-}
-
-function formatEuro(value: number, language: string): string {
-  return new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(value);
 }
 
 export function SessionsSection({ value, limit, eurPerUsd }: SessionsSectionProps) {

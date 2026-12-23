@@ -46,9 +46,9 @@ function setupMixedProject(): string {
   }, null, 2));
 
   writeFileSync(join(dir, 'tasks', 't1.md'),
-    '---\nid: t1\ntitle: Legacy bare filename\nstatus: Backlog\n---\n\n# Legacy\n');
+    '---\nid: t1\ntitle: Legacy bare filename\nstatus: Backlog\n---\n\n# Legacy\n\n## Subtasks\n\n- [x] Tested\n');
   writeFileSync(join(dir, 'tasks', 't2_add_dark_mode.md'),
-    '---\nid: t2\ntitle: Add dark mode\nstatus: Todo\ndepends_on: [t1]\n---\n\n# Dark mode\n');
+    '---\nid: t2\ntitle: Add dark mode\nstatus: Todo\ndepends_on: [t1]\n---\n\n# Dark mode\n\n## Subtasks\n\n- [x] Tested\n');
   return dir;
 }
 

@@ -40,7 +40,7 @@ function writeConfig(meta: Record<string, unknown>) {
 function writeTask(id: string, fields: Record<string, string>) {
   const head = Object.entries({ id, title: `Ticket ${id}`, ...fields }).map(([k, v]) =>
     v.includes('\n') ? `${k}: |\n${v.split('\n').map(l => `  ${l}`).join('\n')}` : `${k}: ${v}`).join('\n');
-  writeFileSync(join(board, 'tasks', `${id}.md`), `---\n${head}\n---\n\nText\n`);
+  writeFileSync(join(board, 'tasks', `${id}.md`), `---\n${head}\n---\n\nText\n\n## Subtasks\n\n- [x] Tested\n`);
 }
 
 function readFm(id: string) {
