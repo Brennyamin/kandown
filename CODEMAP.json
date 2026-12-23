@@ -455,6 +455,12 @@
       "summary": "Real board files and real git in a temp folder; Claude Code is replaced by a function that prints stream-json lines and writes a session log."
     },
     {
+      "path": "src/cli/lib/__tests__/ki-live-t129.spec.ts",
+      "lines": 46,
+      "title": "Live KI runs of a project (t129)",
+      "summary": "Script and runs count only while their process lives and is really the script or Claude (a PID can be given to another program)."
+    },
+    {
       "path": "src/cli/lib/__tests__/ki-merge-t127.spec.ts",
       "lines": 290,
       "title": "Merge run of `kandown ki` and the gate for Done (t127)",
@@ -1417,6 +1423,23 @@
       "exports": "InstanceRecord, InstanceDeps, Instance, describeInstance"
     },
     {
+      "path": "src/cli/lib/ki/live.ts",
+      "lines": 65,
+      "title": "Live KI runs of a project (t129)",
+      "summary": "Answers the board's question \"is the session marked „läuft“ really running?\".",
+      "functions": [
+        {
+          "name": "processCommands: command lines of the given PIDs, one `ps` call",
+          "summary": null
+        },
+        {
+          "name": "readKiLive: script and tickets with a living process",
+          "summary": null
+        }
+      ],
+      "exports": "KiLive, processCommands, readKiLive"
+    },
+    {
       "path": "src/cli/lib/ki/run.ts",
       "lines": 415,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
@@ -1460,7 +1483,7 @@
     },
     {
       "path": "src/cli/lib/ki/states.ts",
-      "lines": 136,
+      "lines": 137,
       "title": "Zustände: every state of a ticket in the script, in one table (t107 Q.27, picture t107-zustaende.png)",
       "summary": "Each end of a run (and each refusal before a start) is one state.",
       "exports": "NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES"
@@ -1762,7 +1785,7 @@
     },
     {
       "path": "src/cli/lib/server.ts",
-      "lines": 1747,
+      "lines": 1757,
       "title": "Kandown Daemon HTTP Server & API Router",
       "summary": "Provides the REST API, SSE live reload, auto-html bundling refresh, and remote auto-updater routes (/api/update/check & /api/update/apply) for the Web application."
     },
@@ -2232,7 +2255,7 @@
     },
     {
       "path": "src/components/Card.tsx",
-      "lines": 606,
+      "lines": 609,
       "title": "Task card",
       "summary": "Displays one board task as a clean, rounded card inside a column.",
       "functions": [
@@ -2578,7 +2601,7 @@
     },
     {
       "path": "src/components/ListRow.tsx",
-      "lines": 596,
+      "lines": 597,
       "title": "List row component",
       "summary": "Renders a single task as a compact, Linear-style list item for the list view, with priority indicators, title, status, metadata badges, inline subtask progress slider, and hover quick actions.",
       "functions": [
@@ -3006,23 +3029,6 @@
       "exports": "AgentBlobatar, FloatingAgentBlobatar"
     },
     {
-      "path": "src/components/agent/CardBeam.tsx",
-      "lines": 128,
-      "title": "Agent edit border beam (t309)",
-      "summary": "Animated border-beam overlay marking a task an agent session is currently editing.",
-      "functions": [
-        {
-          "name": "ensureBeamStyles: idempotent one-time style injection into document.head",
-          "summary": null
-        },
-        {
-          "name": "CardBeam: self-subscribing beam overlay for one task id",
-          "summary": null
-        }
-      ],
-      "exports": "CardBeam"
-    },
-    {
       "path": "src/components/agent/CardStopButton.tsx",
       "lines": 110,
       "title": "Per-card autopilot stop button and status chip (t311)",
@@ -3293,6 +3299,31 @@
         }
       ],
       "exports": "SuggestionChips"
+    },
+    {
+      "path": "src/components/agent/TaskGlow.tsx",
+      "lines": 190,
+      "title": "Glow of a task with an AI session (t129)",
+      "summary": "Background layer of a board card or list row that shows what the AI is doing with the task: → running: pulsing red background with red fireflies (Q.3 B).",
+      "functions": [
+        {
+          "name": "sessionGlow: glow from the `sessions` frontmatter (pure)",
+          "summary": null
+        },
+        {
+          "name": "fireflies: positions and rhythms, fixed per task id (pure)",
+          "summary": null
+        },
+        {
+          "name": "useTaskGlow: glow of one task from all sources",
+          "summary": null
+        },
+        {
+          "name": "TaskGlow: the layer itself",
+          "summary": null
+        }
+      ],
+      "exports": "Glow, GLOW_HOST_CLASS, sessionGlow, fireflies, useTaskGlow, TaskGlow"
     },
     {
       "path": "src/components/agent/TaskHoverCard.tsx",
@@ -4195,6 +4226,12 @@
       "lines": 331,
       "title": "Tests for task filename slugs and id resolution",
       "summary": "Guards the module that decides which file on disk holds a task."
+    },
+    {
+      "path": "src/lib/__tests__/task-glow-t129.spec.ts",
+      "lines": 121,
+      "title": "Glow of a task with an AI session (t129)",
+      "summary": "Which sessions let a card and a list row glow red, when they are plain yellow, and that a „läuft“ without a living process does not glow."
     },
     {
       "path": "src/lib/__tests__/task-links.spec.ts",
@@ -5388,6 +5425,31 @@
       "exports": "DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, shownEur, eurPerToken, eurToTokens, tokensToEur"
     },
     {
+      "path": "src/lib/ki-live.ts",
+      "lines": 75,
+      "title": "Does the KI session of a card really run? (t129)",
+      "summary": "Browser side of GET /api/agent/ki-live.",
+      "functions": [
+        {
+          "name": "isKiLivePayload: narrows the response body (pure)",
+          "summary": null
+        },
+        {
+          "name": "isRunAlive: note „läuft“ confirmed by the answer (pure)",
+          "summary": null
+        },
+        {
+          "name": "watchKiLive: registers a card, starts and stops the polling",
+          "summary": null
+        },
+        {
+          "name": "useKiLive: small zustand store with the last answer",
+          "summary": null
+        }
+      ],
+      "exports": "KiLiveState, isKiLivePayload, isRunAlive, watchKiLive, useKiLive, KI_LIVE_POLL_MS"
+    },
+    {
       "path": "src/lib/minimized-tasks.ts",
       "lines": 103,
       "title": "Minimized tasks (t91)",
@@ -5729,7 +5791,7 @@
     },
     {
       "path": "src/lib/sessions.ts",
-      "lines": 162,
+      "lines": 166,
       "title": "KI sessions of a task (t102, t107)",
       "summary": "One record per Claude session that worked on the task: when it last worked, how big its history is, the four token kinds, model, effort, source, the € amount (fixed when written, t102 Q.12 A) and a note such as \"pausiert: Nutzungslimit…",
       "functions": [
@@ -5754,7 +5816,7 @@
           "summary": "display helpers"
         }
       ],
-      "exports": "SessionRecord, SessionTotals, parseSessions, serializeSessions, upsertSession, sumSessions, formatTokenCount, formatModelName"
+      "exports": "SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX, SessionRecord, SessionTotals, parseSessions, serializeSessions, upsertSession, sumSessions, formatTokenCount, formatModelName"
     },
     {
       "path": "src/lib/single-file-repair.ts",
@@ -5836,7 +5898,7 @@
       "path": "src/lib/store/agentEditsSlice.ts",
       "lines": 471,
       "title": "Zustand store slice: live agent edit presence (t309)",
-      "summary": "Makes agent edits visible on the board: tracks which task each agent session is currently editing (border beam + blobatar), keeps the latest before/after diff per task (live diff panel in the editor shells) and queues harness permission…",
+      "summary": "Makes agent edits visible on the board: tracks which task each agent session is currently editing (red glow + blobatar), keeps the latest before/after diff per task (live diff panel in the editor shells) and queues harness permission…",
       "functions": [
         {
           "name": "createInitialAgentEditsState: empty agentEdits state",

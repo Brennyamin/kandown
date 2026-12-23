@@ -14,9 +14,13 @@
  *  → sumSessions — totals for the sum row
  *  → formatTokenCount, formatModelName — display helpers
  *
- * @exports SessionRecord, SessionTotals, parseSessions, serializeSessions,
+ * @exports SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX, SessionRecord, SessionTotals, parseSessions, serializeSessions,
  *   upsertSession, sumSessions, formatTokenCount, formatModelName
  */
+
+/** t129: notes the script writes and the board reads (glow of a card); states.ts uses the same ones. */
+export const SESSION_RUNNING_NOTE = 'läuft';
+export const SESSION_PAUSED_PREFIX = 'pausiert';
 
 export interface SessionRecord {
   /** Claude Code session id. */

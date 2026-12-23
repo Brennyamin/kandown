@@ -32,8 +32,9 @@
  * 📖 The hover delete control requires two clicks: first arm, then confirm.
  * This keeps fast board scanning safe while avoiding a modal confirmation for
  * every card delete.
- * 📖 Live agent edits (t309): the card hosts the animated border beam and the
- * session's blob avatar while an agent edits the task, and the single
+ * 📖 AI session (t129): red glow with fireflies while one runs on the task,
+ * plain yellow while it is paused (TaskGlow).
+ * 📖 Live agent edits (t309): the card hosts the session's blob avatar while an agent edits the task, and the single
  * "stack host" card mounts the fixed permission approval stack (mount-point
  * agnostic, see isApprovalStackHost).
  * 📖 Autopilot (t311): the card shows the Working / Queued / Resumable chip
@@ -48,7 +49,7 @@
  * @exports Card
  * @see src/components/Column.tsx
  * @see src/components/Drawer.tsx
- * @see src/components/agent/CardBeam.tsx
+ * @see src/components/agent/TaskGlow.tsx
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -58,7 +59,7 @@ import { Icon } from './Icons';
 import { AssigneeAvatar } from './agentIcons';
 import { CategoryChip } from './CategoryChip';
 import { ElementChip } from './ElementChip';
-import { CardBeam } from './agent/CardBeam';
+import { GLOW_HOST_CLASS, TaskGlow, useTaskGlow } from './agent/TaskGlow';
 import { FloatingAgentBlobatar } from './agent/Blobatar';
 import { ApprovalCardStack, isApprovalStackHost } from './agent/ApprovalCard';
 import { AutopilotStatusChip, CardStopButton } from './agent/CardStopButton';
@@ -342,6 +343,8 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   const editSession = useStore(s => s.agentEdits.edits[task.id]);
   const isStackHost = useStore(s => isApprovalStackHost(s.columns, task.id));
 
+  const glow = useTaskGlow(task);
+
   // 📖 Density drives vertical padding + title size, never truncation. Both
   // modes grow freely with the title length.
   const containerPadding = isCompact ? 'px-3 py-1.5' : 'px-3.5 py-2.5';
@@ -405,7 +408,7 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
       onMouseLeave={() => { if (useStore.getState().hoverTaskId === task.id) setHoverTaskId(null); }}
       data-task-id={task.id}
       data-col={columnName}
-      className={`group relative cursor-pointer rounded-lg bg-card ${borderClass} ${cardMargin}
+      className={`group relative ${glow ? GLOW_HOST_CLASS : ''} cursor-pointer rounded-lg bg-card ${borderClass} ${cardMargin}
         ${containerPadding}
         ${
         isDragged
@@ -417,13 +420,13 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
             : ''} ${isOpenTask ? 'bg-primary/[0.08]' : isMinimized ? 'bg-primary/[0.20]' : ''}`
       } ${task.checked ? 'opacity-70' : ''}`}
     >
-      {/* 📖 Live agent edit (t309): animated border beam while a session edits
-          this task (self-hiding), plus the session's deterministic blob as the
+      {/* 📖 AI session (t129): glow behind the text. Live agent edit (t309): the
+          session's deterministic blob as the
           floating companion: a bigger creature hovering over the card's
           bottom-right corner (the quietest corner: only the decorative id
           badge lives there), drifting on a slow loop, click-through. The
           "I am editing..." bubble rides along. */}
-      <CardBeam taskId={task.id} variant="card" />
+      <TaskGlow taskId={task.id} glow={glow} variant="card" />
       {editSession && (
         <FloatingAgentBlobatar
           sessionId={editSession.sessionId}

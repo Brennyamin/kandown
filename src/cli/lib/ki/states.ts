@@ -15,18 +15,19 @@
  * @exports NOTES, pausedNote, vmBusyNote, VmEnd, OutcomeKind, Outcome, StateRule, STATES, endState, FALLBACK_PAUSE_MINUTES
  */
 
+import { SESSION_PAUSED_PREFIX, SESSION_RUNNING_NOTE } from '../../../lib/sessions.js';
 import { hhmm } from './types.js';
 
 export const NOTES = {
-  running: 'läuft',
+  running: SESSION_RUNNING_NOTE,
   aborted: 'abgebrochen',
   questions: 'beendet: Rückfragen → Todo',
   review: 'beendet: fertig → Review',
   notMerged: 'beendet: nicht zusammengeführt → Todo',
   limit: 'own-token-limit-for-this-ticket-exceeded',
   noMove: 'beendet: ohne Spaltenwechsel',
-  vmCrashed: 'pausiert: VM abgestürzt',
-  vmInUse: 'pausiert: VM in Benutzung',
+  vmCrashed: `${SESSION_PAUSED_PREFIX}: VM abgestürzt`,
+  vmInUse: `${SESSION_PAUSED_PREFIX}: VM in Benutzung`,
 } as const;
 
 /** t107 Q.35: Claude Code did not take the mode the script asked for. */
@@ -36,14 +37,14 @@ export function modeMismatchNote(expected: string, actual: string): string {
 
 /** t107 Q.25 D, Q.32 A: the VM belongs to the session of another ticket. */
 export function vmBusyNote(holder: string): string {
-  return `pausiert: VM belegt (${holder})`;
+  return `${SESSION_PAUSED_PREFIX}: VM belegt (${holder})`;
 }
 
 /** Wait when Claude Code reports the usage limit without a time. */
 export const FALLBACK_PAUSE_MINUTES = 30;
 
 export function pausedNote(until: Date | null): string {
-  return until ? `pausiert: Nutzungslimit bis ${hhmm(until)}` : 'pausiert: Nutzungslimit';
+  return until ? `${SESSION_PAUSED_PREFIX}: Nutzungslimit bis ${hhmm(until)}` : `${SESSION_PAUSED_PREFIX}: Nutzungslimit`;
 }
 
 export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'paused' | 'aborted' | 'limit' | 'limitReview' | 'error' | 'vmBusy' | 'vmCrashed' | 'vmInUse';
