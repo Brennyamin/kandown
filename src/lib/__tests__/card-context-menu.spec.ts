@@ -130,7 +130,7 @@ describe('right click on a card', () => {
   const click = (el: Element) => act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 
   it('shows no source comments as text on the card', () => {
-    expect(card('t1').textContent).toBe('Task t11');
+    expect(card('t1').textContent).toBe('Task t1Subtasks 0/0Q 0/01');
     expect(host.textContent).not.toContain('motion.div');
   });
 

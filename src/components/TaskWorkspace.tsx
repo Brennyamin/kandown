@@ -47,6 +47,8 @@ import { Icon } from './Icons';
 import { KbdButton } from './KbdButton';
 import { ListRow } from './ListRow';
 import { SubtaskEditor } from './SubtaskEditor';
+import { ChecklistCounts } from './TaskCounts';
+import { countChecklist } from '../lib/parser';
 import { BlockNoteMarkdownEditor } from './ui/BlockNoteMarkdownEditor';
 import { DependenciesHeaderMenu } from './DependenciesHeaderMenu';
 import { TaskExtensionSurface } from './TaskExtensionSurface';
@@ -69,6 +71,7 @@ import { useTaskAttachments } from './useTaskAttachments';
 import { useStore } from '../lib/store';
 import { dragGroup } from '../lib/multi-select';
 import { boardCategories, boardElements, passesChipFilters } from '../lib/category-filter';
+import { passesTextFilter } from '../lib/text-filter';
 import { buildTaskUrl } from '../lib/task-url';
 import type { BoardTask, Subtask } from '../lib/types';
 import { terminalStatus } from '../lib/dependencies';
@@ -320,16 +323,19 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   }, [sidebarColumnIndex, sidebarMode, stripShown]);
   useRubberBand(sidebarStripRef, sidebarStripRowRef, stripShown);
   // 📖 The filter row (CategoryFilterRow) stays visible with an open task, and
-  // the left side follows it (category and priority chips).
+  // the left side follows it (category, element and priority chips, text).
   const chipCategories = useStore(s => s.filters.category);
   const chipPriorities = useStore(s => s.filters.priorities);
   const chipElements = useStore(s => s.filters.elements);
+  const textFilter = useStore(s => s.filters.text);
+  const taskTexts = useStore(s => s.taskTexts);
   const sideColumns = useMemo(
     () => columns.map(column => ({
       ...column,
-      tasks: column.tasks.filter(task => passesChipFilters(task, chipCategories, chipPriorities, chipElements)),
+      tasks: column.tasks.filter(task => passesChipFilters(task, chipCategories, chipPriorities, chipElements)
+        && passesTextFilter(task, textFilter, taskTexts)),
     })),
-    [columns, chipCategories, chipPriorities, chipElements],
+    [columns, chipCategories, chipPriorities, chipElements, textFilter, taskTexts],
   );
 
   // 📖 Board column order as a lookup map. The store keeps `columns` in visual
@@ -951,7 +957,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
             )}
             {drawerData.subtasks.length > 0 && (
               <span className="text-[12px] text-fg-muted tabular-nums">
-                {drawerData.subtasks.filter(subtask => subtask.done).length}/{drawerData.subtasks.length} {t('drawer.doneSubtasks')}
+                <ChecklistCounts {...countChecklist(drawerData.subtasks)} />
               </span>
             )}
             <button

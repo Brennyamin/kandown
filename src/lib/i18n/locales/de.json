@@ -57,6 +57,7 @@
     "color": "Farbe"
   },
   "card": {
+    "eurUsed": "Verbraucht durch KI-Läufe / Grenze dieses Tickets",
     "delete": "Aufgabe löschen",
     "confirmDelete": "Erneut klicken zum Löschen",
     "contextMenu": {
@@ -115,6 +116,13 @@
     "none": "Noch keine auf diesem Board."
   },
   "categoryFilter": {
+    "text": "Text",
+    "textPlaceholder": "Text suchen...",
+    "matchCase": "Groß-/Kleinschreibung",
+    "searchIn": "Suchen in:",
+    "textTitle": "Titel",
+    "textDescription": "Beschreibung",
+    "textReport": "Bericht",
     "configure": "Filter auswählen",
     "title": "Filter",
     "clear": "Filter zurücksetzen",

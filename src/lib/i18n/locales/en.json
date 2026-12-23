@@ -79,6 +79,7 @@
     "deleteAllConfirm": "Permanently delete all {{count}} tasks in \"{{column}}\"? This cannot be undone."
   },
   "card": {
+    "eurUsed": "Used by KI runs / limit of this ticket",
     "delete": "Delete task",
     "confirmDelete": "Click again to delete",
     "archive": "Archive task",
@@ -154,6 +155,13 @@
     "none": "None on this board yet."
   },
   "categoryFilter": {
+    "text": "Text",
+    "textPlaceholder": "Search text...",
+    "matchCase": "Match case",
+    "searchIn": "Search in:",
+    "textTitle": "Title",
+    "textDescription": "Description",
+    "textReport": "Report",
     "configure": "Choose filters",
     "title": "Filter",
     "clear": "Reset filter",

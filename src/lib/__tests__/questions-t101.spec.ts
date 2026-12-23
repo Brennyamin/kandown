@@ -97,9 +97,10 @@ describe('file format (t101)', () => {
     expect(nextQuestionNumber([{ done: false, text: 'DOD' }])).toBe(1);
   });
 
-  it('R4: the card counter adds questions and subtasks', () => {
+  it('t126: questions and subtasks are two counts', () => {
     const task = taskToBoardTask(parseTaskFile(`---\nid: t101\ntitle: x\nstatus: Todo\n---\n\n${BODY}`));
-    expect(task.progress).toEqual({ done: 1, total: 3 });
+    expect(task.progress).toEqual({ done: 0, total: 1 });
+    expect(task.questions).toEqual({ done: 1, total: 2 });
   });
 });
 

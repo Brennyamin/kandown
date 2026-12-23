@@ -27,7 +27,7 @@
  *  → moveTaskToColumnDetailed — same move, returning the gate verdict
  *  → assignTaskToAgent   — writes a canonical agent id into `assignee:`
  *
- * @exports getProjectRoot, getTasksDir, listTaskIds, listTaskFilenames, findTaskPath, newTaskFilePath, readBoard, readTask, moveTaskToColumn, moveTaskToColumnDetailed, MoveOutcome, MoveRefusal, assignTaskToAgent, undoLastAction, undoLastActionDetailed, UndoOutcome, UndoRefusal
+ * @exports getProjectRoot, getTasksDir, listTaskIds, listTaskFilenames, findTaskPath, newTaskFilePath, readBoard, readTask, moveTaskToColumn, moveTaskToColumnDetailed, writeReturnedTask, MoveOutcome, MoveRefusal, assignTaskToAgent, undoLastAction, undoLastActionDetailed, UndoOutcome, UndoRefusal
  * @see src/lib/parser.ts — pure string parsers reused here
  * @see src/lib/task-filename.ts — the shared id ↔ filename policy, including slugs
  */
@@ -36,8 +36,9 @@ import { existsSync, readdirSync, readFileSync, mkdirSync, renameSync, unlinkSyn
 import { dirname, join, sep, basename } from 'node:path';
 import { resolveDependencyStatus, resolveTransition, terminalStatus } from '../../lib/dependencies.js';
 import { withDoneDate } from '../../lib/done-date.js';
+import { resolveDodGate, returnedFrontmatter } from '../../lib/dod-gate.js';
 import { atomicWriteFileSync } from './atomic-write.js';
-import { buildColumnsFromTasks, isArchived, parseTaskFile } from '../../lib/parser.js';
+import { buildColumnsFromTasks, isArchived, parseTaskFile, taskToBoardTask } from '../../lib/parser.js';
 import { serializeTaskFile } from '../../lib/serializer.js';
 import { stampUpdated } from '../../lib/task-meta.js';
 import {
@@ -346,10 +347,13 @@ export function readTask(kandownDir: string, taskId: string, defaultStatus?: str
  *  - `not-found`    : no task file carries that id (typo, or already deleted).
  *  - `blocked`      : the shared dependency gate said no; `blockedBy` lists the
  *                     unresolved dependency ids.
+ *  - `open-dods`    : target is Done and DODs are open (src/lib/dod-gate.ts, t126).
+ *  - `no-dods`      : target is Done and there are no DODs; the ticket was put
+ *                     back into the ready column and given to the user.
  *  - `write-failed` : the task exists and the gate allowed it, but the read or
  *                     the atomic rewrite threw (locked file, full disk, EACCES).
  */
-export type MoveRefusal = 'not-found' | 'blocked' | 'write-failed';
+export type MoveRefusal = 'not-found' | 'blocked' | 'open-dods' | 'no-dods' | 'write-failed';
 
 /**
  * 📖 The verdict of one `moveTaskToColumn` attempt. `message` is a complete,
@@ -367,6 +371,20 @@ export interface MoveOutcome {
   blockedBy: string[];
   /** Ready-to-print sentence. Empty string when the move succeeded. */
   message: string;
+}
+
+/** t126: writes a ticket without DODs back into the ready column, with its assignee; `kandown undo` sees it. */
+export function writeReturnedTask(
+  kandownDir: string,
+  taskId: string,
+  path: string,
+  verdict: { returnTo: string; assignee: string },
+): void {
+  const previousContent = readFileSync(path, 'utf8');
+  const { frontmatter, body } = readTask(kandownDir, taskId);
+  const newContent = serializeTaskFile(stampUpdated(returnedFrontmatter(frontmatter, taskId, verdict)), body);
+  atomicWriteFileSync(path, newContent);
+  pushUndo(kandownDir, { type: 'move', taskId, path, previousContent, newContent, timestamp: Date.now() });
 }
 
 /**
@@ -409,6 +427,18 @@ export function moveTaskToColumnDetailed(
         blockedBy: [...verdict.blockedBy],
         message: `Cannot move ${taskId} to ${targetColumn}: blocked by ${verdict.blockedBy.join(', ')}`,
       };
+    }
+
+    // 📖 t126: only tested tickets reach Done; without DODs the ticket goes back to Todo.
+    const dodVerdict = resolveDodGate({
+      id: taskId,
+      status: parsed.frontmatter.status || cfg.board.columns[0] || 'Backlog',
+      progress: taskToBoardTask(parsed).progress,
+      sessions: parsed.frontmatter.sessions,
+    }, targetColumn, cfg);
+    if (!dodVerdict.allowed) {
+      if (dodVerdict.kind === 'no-dods') writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+      return { ok: false, reason: dodVerdict.kind, blockedBy: [], message: dodVerdict.message };
     }
 
     const prevContent = readFileSync(taskPath, 'utf8');

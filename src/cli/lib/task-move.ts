@@ -1,6 +1,6 @@
 /**
  * @file Authoritative Node task move coordinator
- * @description Runs the shared dependency policy and enabled extension gates
+ * @description Runs the shared dependency policy, the DOD gate (t126) and enabled extension gates
  * before persisting a web move. The daemon and Vite development backend call
  * this module so browser moves have one Node-side mutation authority while the
  * CLI can keep its existing synchronous command path.
@@ -14,10 +14,12 @@
 
 import { readFileSync } from 'node:fs';
 import { atomicWriteFileSync } from './atomic-write';
-import { findTaskPath, listTaskIds, pushUndo, readBoard, readTask } from './board-reader';
+import { findTaskPath, listTaskIds, pushUndo, readBoard, readTask, writeReturnedTask } from './board-reader';
 import { loadConfig } from './config';
 import { runExtensionMoveGates } from './extensions-cli';
 import { DependencyGateError, resolveDependencyStatus, resolveTransition } from '../../lib/dependencies';
+import { resolveDodGate } from '../../lib/dod-gate';
+import { taskToBoardTask } from '../../lib/parser';
 import type { ExtensionHost } from '../../lib/extensions/host';
 import { isDoneColumn, withDoneDate } from '../../lib/done-date';
 import { serializeTaskFile } from '../../lib/serializer';
@@ -101,6 +103,23 @@ async function performTaskMove(
       reason: error.message,
       blockedBy: dependencyVerdict.blockedBy,
     };
+  }
+
+  // 📖 t126: only tested tickets reach Done; without DODs the ticket goes back to Todo.
+  const dodVerdict = resolveDodGate({
+    id: taskId,
+    status: from,
+    progress: taskToBoardTask(parsed).progress,
+    sessions: parsed.frontmatter.sessions,
+  }, target, config);
+  if (!dodVerdict.allowed) {
+    if (dodVerdict.kind === 'open-dods') return { ok: false, kind: 'dod', reason: dodVerdict.message };
+    try {
+      writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+    } catch {
+      return { ok: false, kind: 'write', reason: `Failed to persist move for ${taskId}` };
+    }
+    return { ok: false, kind: 'dod', reason: dodVerdict.message, returnedTo: dodVerdict.returnTo };
   }
 
   const extensionVerdict = await runExtensionMoveGates(host, kandownDir, taskId, from, target, 'browser');

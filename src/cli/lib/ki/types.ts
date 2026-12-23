@@ -61,6 +61,8 @@ export interface KiTask {
   assignee?: string;
   archived: boolean;
   elements: string[];
+  /** Tickets this one depends on (depends_on, only the direct ones); decides which runs may be on together (t130). */
+  dependsOn?: string[];
   sessions?: string;
   /** Own € limit of the ticket (t121). */
   eurLimit?: number;

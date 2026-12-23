@@ -71,7 +71,9 @@ import { buildColumnsFromTasks, extractSubtasks, injectSubtasks, parseTaskFile, 
 import { contentHash } from './task-content-hash';
 import { rankInsertIndex } from './open-task-move';
 import { resolveTransition, resolveDependencyStatus, terminalStatus } from './dependencies';
+import { buildTaskTexts, DEFAULT_TEXT_FILTER, type TaskSearchText } from './text-filter';
 import { doneDateOnWrite, isDoneColumn, withDoneDate } from './done-date';
+import { resolveDodGate, returnedFrontmatter } from './dod-gate';
 import { applyProjectTheme } from './theme';
 import { fileWatcher } from './watcher';
 import { emitKandownNotification } from './notifications';
@@ -189,6 +191,8 @@ interface State {
 
   // Content search cache (loaded lazily when >10 tasks, eagerly otherwise)
   taskContents: Map<string, TaskContent>;
+  /** 📖 t136: searchable text of every task for the text filter (src/lib/text-filter.ts), refilled on every board load. */
+  taskTexts: Map<string, TaskSearchText>;
   searchMatches: Map<string, SearchMatch[]>;
 
   // UI state
@@ -631,6 +635,7 @@ export const useStore = create<State>((set, get, api) => ({
   showMetadata: true,
 
   taskContents: new Map(),
+  taskTexts: new Map(),
   searchMatches: new Map(),
 
   // 📖 Guarded: importing this module must not crash outside a browser
@@ -638,7 +643,7 @@ export const useStore = create<State>((set, get, api) => ({
   viewMode: ((typeof localStorage !== 'undefined' && localStorage.getItem('kandown:view')) as ViewMode) || 'board',
   density: ((typeof localStorage !== 'undefined' && localStorage.getItem('kandown:density')) as Density) || 'comfortable',
   sidebarExpanded: typeof localStorage !== 'undefined' && localStorage.getItem('kandown:sidebar') === 'expanded',
-  filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [] },
+  filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [], text: DEFAULT_TEXT_FILTER },
   commandOpen: false,
   cheatsheetOpen: false,
   drawerTaskId: null,
@@ -1101,6 +1106,7 @@ export const useStore = create<State>((set, get, api) => ({
         archivedTasks,
         boardTitle: 'Project Kanban',
         projectName,
+        taskTexts: buildTaskTexts(tasks),
         taskContents: nextContents,
         searchMatches: new Map(),
       });
@@ -1221,7 +1227,7 @@ export const useStore = create<State>((set, get, api) => ({
         }));
         const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
-        set({ boardTitle: 'Project Kanban', columns, archivedTasks });
+        set({ boardTitle: 'Project Kanban', columns, archivedTasks, taskTexts: buildTaskTexts(tasks) });
 
         const totalTasks = columns.reduce((acc, col) => acc + col.tasks.length, 0);
         const nextContents = new Map<string, TaskContent>();
@@ -1244,7 +1250,7 @@ export const useStore = create<State>((set, get, api) => ({
         }));
         const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
-        set({ boardTitle: 'Project Kanban', columns, archivedTasks });
+        set({ boardTitle: 'Project Kanban', columns, archivedTasks, taskTexts: buildTaskTexts(tasks) });
 
         const totalTasks = columns.reduce((acc, col) => acc + col.tasks.length, 0);
         const nextContents = new Map<string, TaskContent>();
@@ -1322,6 +1328,27 @@ export const useStore = create<State>((set, get, api) => ({
         get().toast(`Cannot move ${taskId} to ${toCol}: blocked by ${list}`, 'error');
         return;
       }
+      // 📖 t126: only tested tickets reach Done; without DODs the ticket goes back to Todo.
+      const dodVerdict = resolveDodGate(
+        { id: taskId, status: fromCol, progress: movingTask.progress, sessions: movingTask.frontmatter.sessions },
+        toCol,
+        config,
+      );
+      if (!dodVerdict.allowed) {
+        if (dodVerdict.kind === 'no-dods') {
+          const handle = get().tasksDirHandle;
+          try {
+            const { frontmatter, body } = await fsReadTaskFile(handle, taskId);
+            await fsWriteTaskFile(handle, taskId, returnedFrontmatter(frontmatter, taskId, dodVerdict), body);
+          } catch (e) {
+            get().toast('Failed to save: ' + (e as Error).message, 'error');
+            return;
+          }
+          await get().reloadBoard();
+        }
+        get().toast(dodVerdict.message, 'error', 8000);
+        return;
+      }
     }
 
     const newColumns = columns.map(c => ({ ...c, tasks: [...c.tasks] }));
@@ -1344,6 +1371,7 @@ export const useStore = create<State>((set, get, api) => ({
         if (!result.ok) {
           get().toast(result.reason, 'error', 8000);
           set({ columns, taskContents, searchMatches });
+          if (result.returnedTo) await get().reloadBoard();
           return;
         }
         if (result.failedIds.length > 0) {
@@ -1597,6 +1625,7 @@ export const useStore = create<State>((set, get, api) => ({
       priority: (parsed?.priority as BoardTask['priority']) || (config.fields.priority ? (config.board.defaultPriority as BoardTask['priority']) : null),
       ownerType: config.fields.ownerType ? config.board.defaultOwnerType : '',
       progress: null,
+      questions: null,
       frontmatter: {},
     };
     const newColumns = columns.map(c =>
@@ -1966,20 +1995,23 @@ export const useStore = create<State>((set, get, api) => ({
     }
     if (raw === null) return false;
     const moved = parseTaskFile(raw).frontmatter;
-    // 📖 Refused (dependency or plugin rule, with its own message): nothing changes here.
-    if (moved.status !== target.name) return false;
+    // 📖 Refused (dependency, DOD or plugin rule, with its own message): nothing changes here.
+    // A ticket without DODs went back to Todo with a new assignee (t126): the open task follows.
+    const returned = moved.status !== target.name;
+    if (returned && moved.status === from.name && (moved.assignee || '') === (get().drawerData?.frontmatter.assignee || '')) return false;
+    const changed = { status: moved.status, rank: moved.rank, updated: moved.updated, done_at: moved.done_at, ...(returned ? { assignee: moved.assignee } : {}) };
     // 📖 One undo step: Cmd/Ctrl+Z restores the old column and rank, and the
     // autosave that follows writes them back (src/lib/drawer-history.ts).
     get().updateDrawerData(data => ({
       ...data,
-      frontmatter: { ...data.frontmatter, status: moved.status, rank: moved.rank, updated: moved.updated, done_at: moved.done_at },
+      frontmatter: { ...data.frontmatter, ...changed },
     }));
     const base = get().drawerBaseVersion;
     set({
       loadedBaseHash: contentHash(raw),
-      ...(base ? { drawerBaseVersion: { ...base, frontmatter: { ...base.frontmatter, status: moved.status, rank: moved.rank, updated: moved.updated, done_at: moved.done_at } } } : {}),
+      ...(base ? { drawerBaseVersion: { ...base, frontmatter: { ...base.frontmatter, ...changed } } } : {}),
     });
-    return true;
+    return !returned;
   },
 
   saveDrawerMetadata: async () => {
@@ -2068,7 +2100,7 @@ export const useStore = create<State>((set, get, api) => ({
     }
   },
   clearFilters: () =>
-    set({ filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [] }, searchMatches: new Map() }),
+    set(state => ({ filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [], text: { ...state.filters.text, text: '' } }, searchMatches: new Map() })),
 
   setCommandOpen: (open) => set({ commandOpen: open }),
   setCheatsheetOpen: (open) => set({ cheatsheetOpen: open }),

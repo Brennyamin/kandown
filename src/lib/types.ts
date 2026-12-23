@@ -11,6 +11,8 @@
  * @see src/lib/store.ts
  */
 
+import type { TextFilter } from './text-filter';
+
 export type Priority = 'P1' | 'P2' | 'P3' | 'P4' | '';
 
 export type OwnerType = 'human' | 'ai' | '';
@@ -105,8 +107,8 @@ export interface Subtask {
   description?: string;
   report?: string;
   /** 📖 t101: set for a question (section `## Questions`, line `- [ ] Q.3: text`):
-   * its number. Questions live in the same list as the subtasks, so saving,
-   * undo and the progress count treat them alike; they are written to their
+   * its number. Questions live in the same list as the subtasks, so saving
+   * and undo treat them alike; they are counted apart (t126), written to their
    * own section and have no report. */
   question?: number;
   /** 📖 t111: the answer to a question (questions only), written below the
@@ -161,7 +163,10 @@ export interface BoardTask {
   /** 📖 Global rank (src/lib/rank.ts): position-based order ("Rank") across all columns. Null until ranked. */
   rank: string | null;
   ownerType: OwnerType;
+  /** 📖 DODs (subtasks) only; null without any. */
   progress: TaskProgress | null;
+  /** 📖 t126: questions, counted apart from the DODs; null without any. */
+  questions: TaskProgress | null;
   /** 📖 Effective last-activity moment as epoch ms, resolved by
    * `taskTimestamp` from `updated` → `created` → null. Drives the TUI list
    * view's `Age` column and its age sort. Null when the task file carries
@@ -256,9 +261,11 @@ export type MoveTaskResult =
   | { ok: true; from: string; to: string; failedIds: string[] }
   | {
       ok: false;
-      kind: 'dependency' | 'extension' | 'not-found' | 'invalid-target' | 'write';
+      kind: 'dependency' | 'dod' | 'extension' | 'not-found' | 'invalid-target' | 'write';
       reason: string;
       blockedBy?: string[];
+      /** t126: a ticket without DODs was put back into this column. */
+      returnedTo?: string;
     };
 
 export type SearchMatchSection = 'title' | 'subtasks' | 'context' | 'notes' | 'whatWasDone' | 'tags' | 'assignee' | 'priority';
@@ -413,6 +420,8 @@ export interface Filters {
   priorities: string[];
   /** 📖 Element chips of the filter row; empty = no filter. */
   elements: string[];
+  /** 📖 t136: text filter of the filter row (src/lib/text-filter.ts); no text = no filter. */
+  text: TextFilter;
   groupBy?: 'none' | 'assignee' | 'priority' | 'epic';
 }
 

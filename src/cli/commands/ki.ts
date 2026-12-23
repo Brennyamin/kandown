@@ -279,7 +279,7 @@ export async function cmdKi(rawArgs: string[]): Promise<void> {
   };
   runner.onStatus = status => { instance.update(status); showStatus(); };
   const places = Object.entries(runner.sources).map(([name, count]) => `${count} × ${name}`).join(', ') || 'keine';
-  info(`kandown ki läuft im Modus „${mode}“ (Läufe gleichzeitig: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
+  info(`kandown ki läuft im Modus „${mode}“ (Läufe gleichzeitig: höchstens ${runner.maxParallel}, ki.json "max_parallel_sessions"; Quellen: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
   info(`Claude Code: ${claudeBin} (${claudeVersion(claudeBin) || 'Version unbekannt'})`);
   let stop = false;
   process.on('SIGINT', () => {
