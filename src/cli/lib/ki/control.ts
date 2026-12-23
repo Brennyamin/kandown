@@ -22,8 +22,9 @@
 
 import { resolve } from 'node:path';
 import { usedEur } from '../../../lib/ki-limit.js';
-import { parseSessions, type SessionRecord } from '../../../lib/sessions.js';
-import { Board } from './board.js';
+import { parseSessions } from '../../../lib/sessions.js';
+import { runStatusLine } from './activity.js';
+import { Board, type RunKey } from './board.js';
 import { checkStart } from './checks.js';
 import { Folders } from './folders.js';
 import { readSessionRecord } from './session-log.js';
@@ -61,6 +62,8 @@ interface ActiveRun {
   /** t127: this run merges its ticket. */
   merge: boolean;
   handle: SpawnedRun | null;
+  /** Last tool the AI used, e.g. "add_report" (status line, t107 Q.37 C). */
+  lastTool?: string;
   done: Promise<Outcome>;
 }
 
@@ -109,6 +112,18 @@ export class KiRunner {
     return [...this.active.values()].map(a => a.info);
   }
 
+  /** The status line of the terminal: one line per run that is on (t107 Q.37 C). */
+  statusLines(): string[] {
+    const now = this.deps.now();
+    return [...this.active.values()].map(({ info, lastTool }) => runStatusLine({
+      ticket: info.ticket,
+      since: info.since,
+      // 📖 The same number the run's row gets at the end.
+      output: this.board.sessionRecord(info.ticket, { id: info.sessionId, run: info.since }, NOTES.running).output,
+      lastTool,
+    }, now));
+  }
+
   /** Ends every run that is on (the sessions stay; state "abgebrochen", resumed later). */
   stopRuns(): void {
     for (const run of this.active.values()) run.handle?.stop();
@@ -134,8 +149,11 @@ export class KiRunner {
         live.add(file.ticket);
         continue;
       }
-      const previous = parseSessions(this.board.readTask(file.ticket)?.sessions).find(r => r.id === file.sessionId);
-      await this.board.writeSession(file.ticket, this.board.sessionRecord(file.sessionId, NOTES.aborted, previous));
+      // 📖 A run started by a script before Q.38 B has a row without `run`: that row is the run's.
+      const rows = parseSessions(this.board.readTask(file.ticket)?.sessions).filter(r => r.id === file.sessionId);
+      const latest = rows[rows.length - 1];
+      const key: RunKey = { id: file.sessionId, run: latest && !latest.run ? undefined : file.started };
+      await this.board.noteSession(file.ticket, key, NOTES.aborted);
       this.registry.remove(file.ticket);
       this.vm?.endOfRun(file.ticket);
       this.deps.log(`${file.ticket}: letzter Lauf wurde abgebrochen (Prozess ${file.pid} läuft nicht mehr), wird fortgesetzt`);
@@ -185,7 +203,8 @@ export class KiRunner {
       return { kind: 'done', outcome };
     }
 
-    const startRow = await this.board.markRunning(task, sessionId);
+    const since = this.deps.now().toISOString();
+    await this.board.markRunning(task.id, { id: sessionId, run: since });
     const prompt = buildPrompt({
       id: task.id,
       column,
@@ -208,7 +227,6 @@ export class KiRunner {
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
     this.deps.log(`${task.id}: ${resume ? 'setze Session fort' : 'starte neue Session'} ${sessionId.slice(0, 8)}… in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} € von ${(stopAt / 2).toFixed(2)} €)`);
-    const since = this.deps.now().toISOString();
 
     const started = startRun({
       ticket: task.id,
@@ -231,9 +249,14 @@ export class KiRunner {
     }, {
       onUsagePause: (current, until) => {
         this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
-        return this.board.noteSession(task.id, current, pausedNote(until), startRow);
+        return this.board.noteSession(task.id, { id: current, run: since }, pausedNote(until));
       },
-      onUsageResume: current => this.board.noteSession(task.id, current, NOTES.running, startRow),
+      onUsageResume: current => this.board.noteSession(task.id, { id: current, run: since }, NOTES.running),
+      onTool: tool => {
+        this.deps.log(`${task.id} → ${tool}`);
+        const entry = this.active.get(task.id);
+        if (entry) entry.lastTool = tool;
+      },
     }, this.deps);
     this.registry.write({ pid: started.handle.pid, ticket: task.id, sessionId, kandownDir: this.kandownDir, started: since });
 
@@ -253,9 +276,8 @@ export class KiRunner {
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
         if (merge && outcome.kind === 'questions') outcome.note = NOTES.notMerged;
         if (merge && outcome.kind === 'limit') outcome.kind = 'limitReview';
-        const previous: SessionRecord = parseSessions(this.board.readTask(task.id)?.sessions).find(r => r.id === end.sessionId) ?? startRow;
-        if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
-        await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
+        if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
+        await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
         // 📖 t107 Q.34: when the AI ends a run without moving the ticket, its last text goes into the report so the user sees why.
         if (end.lastAssistantText && (outcome.kind === 'noMove' || outcome.kind === 'aborted' || outcome.kind === 'error')) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);

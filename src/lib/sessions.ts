@@ -1,6 +1,8 @@
 /**
  * @file KI sessions of a task (t102, t107)
- * @description One record per Claude session that worked on the task: when it
+ * @description One record per run of a Claude session that worked on the task
+ * (t107 Q.38 B: a resumed session has several rows, each with the share of its
+ * run; rows without `run` are older and cover the session up to then): when it
  * last worked, how big its history is, the four token kinds, model, effort,
  * source, the € amount (fixed when written, t102 Q.12 A) and a note such as
  * "pausiert: Nutzungslimit bis 15:00". Stored in the task frontmatter as the
@@ -10,12 +12,13 @@
  * @functions
  *  → parseSessions — reads the `sessions` frontmatter value (invalid lines are skipped)
  *  → serializeSessions — writes records back, one JSON line each
- *  → upsertSession — replaces the record with the same id or appends it
+ *  → upsertSession: replaces the record of the same run (id and run) or appends it
  *  → sumSessions — totals for the sum row
  *  → formatTokenCount, formatModelName — display helpers
  *
- * @exports SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX, SessionRecord, SessionTotals, parseSessions, serializeSessions,
- *   upsertSession, sumSessions, formatTokenCount, formatModelName
+ * @exports SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX, SessionRecord, SessionTotals,
+ *   parseSessions, serializeSessions, isSameRun, upsertSession, sumSessions, formatTokenCount,
+ *   formatModelName
  */
 
 /** t129: notes the script writes and the board reads (glow of a card); states.ts uses the same ones. */
@@ -25,6 +28,8 @@ export const SESSION_PAUSED_PREFIX = 'pausiert';
 export interface SessionRecord {
   /** Claude Code session id. */
   id: string;
+  /** ISO start time of the run this row belongs to (t107 Q.38 B); absent in rows older than that. */
+  run?: string;
   /** ISO time of the last answer in this session. */
   last: string;
   /** Size of the session history in kB. */
@@ -80,6 +85,7 @@ function toRecord(raw: unknown): SessionRecord | null {
     cacheRead: num(o.cacheRead),
     output: num(o.output),
   };
+  const run = str(o.run); if (run) record.run = run;
   if (typeof o.kb === 'number' && Number.isFinite(o.kb)) record.kb = o.kb;
   const model = str(o.model); if (model) record.model = model;
   const effort = str(o.effort); if (effort) record.effort = effort;
@@ -111,9 +117,14 @@ export function serializeSessions(records: SessionRecord[]): string {
   return records.map(r => JSON.stringify(r)).join('\n');
 }
 
+/** Same session and same run. */
+export function isSameRun(a: Pick<SessionRecord, 'id' | 'run'>, b: Pick<SessionRecord, 'id' | 'run'>): boolean {
+  return a.id === b.id && a.run === b.run;
+}
+
 export function upsertSession(value: unknown, record: SessionRecord): string {
   const list = parseSessions(value);
-  const at = list.findIndex(r => r.id === record.id);
+  const at = list.findIndex(r => isSameRun(r, record));
   if (at >= 0) list[at] = record; else list.push(record);
   return serializeSessions(list);
 }
@@ -121,14 +132,17 @@ export function upsertSession(value: unknown, record: SessionRecord): string {
 export function sumSessions(records: SessionRecord[]): SessionTotals {
   const totals: SessionTotals = { kb: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
   let eur: number | undefined;
+  // 📖 The history belongs to the session, not to the run: each session counts once, with its latest size.
+  const kb = new Map<string, number>();
   for (const r of records) {
-    totals.kb += r.kb ?? 0;
+    if (r.kb !== undefined) kb.set(r.id, r.kb);
     totals.input += r.input;
     totals.cacheWrite += r.cacheWrite;
     totals.cacheRead += r.cacheRead;
     totals.output += r.output;
     if (r.eur !== undefined) eur = (eur ?? 0) + r.eur;
   }
+  for (const size of kb.values()) totals.kb += size;
   if (eur !== undefined) totals.eur = Math.round(eur * 100) / 100;
   return totals;
 }

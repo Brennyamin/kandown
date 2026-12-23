@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.73";
+    KANDOWN_VERSION = "0.59.75";
   }
 });
 
@@ -8090,7 +8090,7 @@ import { join as join39 } from "path";
 // src/cli/lib/server.ts
 import { createServer } from "http";
 import { existsSync as existsSync31, readFileSync as readFileSync29, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync16, statSync as statSync11, createReadStream as createReadStream4 } from "fs";
-import { basename as basename12, join as join38 } from "path";
+import { basename as basename13, join as join38 } from "path";
 import { execFile as execFile2, spawn as spawn10 } from "child_process";
 import { promisify as promisify2 } from "util";
 
@@ -8175,12 +8175,39 @@ function tokensUsd(t, model) {
   const usage = { input: t.input, cacheWrite5m: 0, cacheWrite1h: t.cacheWrite, cacheRead: t.cacheRead, output: t.output };
   return costAt(usage, priceOrHighest(model));
 }
+function sessionUsd(record) {
+  return record.usd ?? tokensUsd(record, record.model);
+}
 function sessionEur(record, eurPerUsd) {
   const written = record.knownUsd === void 0 ? record.eur : void 0;
-  return written ?? (record.usd ?? tokensUsd(record, record.model)) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+  return written ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+}
+function runShare(whole, earlier, eurPerUsd) {
+  const rest = (total, of, digits) => Math.max(0, Number((total - earlier.reduce((sum, r) => sum + of(r), 0)).toFixed(digits)));
+  const share = {
+    ...whole,
+    input: rest(whole.input, (r) => r.input, 0),
+    cacheWrite: rest(whole.cacheWrite, (r) => r.cacheWrite, 0),
+    cacheRead: rest(whole.cacheRead, (r) => r.cacheRead, 0),
+    output: rest(whole.output, (r) => r.output, 0)
+  };
+  if (whole.usd !== void 0) share.usd = rest(whole.usd, sessionUsd, 4);
+  if (whole.knownUsd !== void 0) {
+    share.knownUsd = rest(whole.knownUsd, (r) => r.knownUsd ?? sessionUsd(r), 4);
+    if (share.usd !== void 0 && share.usd - share.knownUsd < 2e-4) delete share.knownUsd;
+  }
+  if (whole.eur !== void 0) {
+    share.eur = rest(whole.eur, (r) => whole.knownUsd === void 0 ? sessionEur(r, eurPerUsd) : shownEur([r], eurPerUsd).eur, 2);
+  }
+  return share;
 }
 function usedEur(sessions2, eurPerUsd) {
   return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
+}
+function shownEur(sessions2, eurPerUsd) {
+  const eur = sessions2.reduce((sum, s) => sum + (s.knownUsd === void 0 ? sessionEur(s, eurPerUsd) : s.eur ?? s.knownUsd * (eurPerUsd ?? FALLBACK_EUR_PER_USD)), 0);
+  const mark = sessions2.some((s) => s.knownUsd !== void 0) ? "\u2265" : sessions2.some((s) => s.eur === void 0) ? "\u2248" : "";
+  return { eur, mark };
 }
 
 // src/cli/lib/ki/settings.ts
@@ -10210,10 +10237,10 @@ var ReaddirpStream = class extends Readable {
   }
   async _formatEntry(dirent, path) {
     let entry;
-    const basename18 = this._isDirent ? dirent.name : dirent;
+    const basename19 = this._isDirent ? dirent.name : dirent;
     try {
-      const fullPath = presolve(pjoin(path, basename18));
-      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename18 };
+      const fullPath = presolve(pjoin(path, basename19));
+      entry = { path: prelative(this._root, fullPath), fullPath, basename: basename19 };
       entry[this._statsProp] = this._isDirent ? dirent : await this._stat(fullPath);
     } catch (err3) {
       this._onError(err3);
@@ -10752,9 +10779,9 @@ var NodeFsHandler = class {
   _watchWithNodeFs(path, listener) {
     const opts = this.fsw.options;
     const directory = sysPath.dirname(path);
-    const basename18 = sysPath.basename(path);
+    const basename19 = sysPath.basename(path);
     const parent = this.fsw._getWatchedDir(directory);
-    parent.add(basename18);
+    parent.add(basename19);
     const absolutePath = sysPath.resolve(path);
     const options = {
       persistent: opts.persistent
@@ -10764,7 +10791,7 @@ var NodeFsHandler = class {
     let closer;
     if (opts.usePolling) {
       const enableBin = opts.interval !== opts.binaryInterval;
-      options.interval = enableBin && isBinaryPath(basename18) ? opts.binaryInterval : opts.interval;
+      options.interval = enableBin && isBinaryPath(basename19) ? opts.binaryInterval : opts.interval;
       closer = setFsWatchFileListener(path, absolutePath, options, {
         listener,
         rawEmitter: this.fsw._emitRaw
@@ -10787,10 +10814,10 @@ var NodeFsHandler = class {
       return;
     }
     const dirname9 = sysPath.dirname(file);
-    const basename18 = sysPath.basename(file);
+    const basename19 = sysPath.basename(file);
     const parent = this.fsw._getWatchedDir(dirname9);
     let prevStats = stats;
-    if (parent.has(basename18))
+    if (parent.has(basename19))
       return;
     const listener = async (path, newStats) => {
       if (!this.fsw._throttle(THROTTLE_MODE_WATCH, file, 5))
@@ -10815,9 +10842,9 @@ var NodeFsHandler = class {
             prevStats = newStats2;
           }
         } catch (error) {
-          this.fsw._remove(dirname9, basename18);
+          this.fsw._remove(dirname9, basename19);
         }
-      } else if (parent.has(basename18)) {
+      } else if (parent.has(basename19)) {
         const at = newStats.atimeMs;
         const mt = newStats.mtimeMs;
         if (!at || at <= mt || mt !== prevStats.mtimeMs) {
@@ -13293,6 +13320,66 @@ import { existsSync as existsSync30, mkdirSync as mkdirSync15, readdirSync as re
 import { homedir as homedir15 } from "os";
 import { join as join37 } from "path";
 
+// src/cli/lib/ki/activity.ts
+import { basename as basename12 } from "path";
+var TARGET_LENGTH = 60;
+function targetOf(input) {
+  const text = (key) => typeof input[key] === "string" ? input[key] : "";
+  if (text("file_path")) return basename12(text("file_path"));
+  return text("status") || text("description") || text("pattern") || text("query") || text("skill");
+}
+function describeTool(name, input) {
+  const mcp = name.match(/^mcp__(.+?)__(.+)$/);
+  const short = !mcp ? name : mcp[1] === "kandown" ? mcp[2] : `${mcp[1]}: ${mcp[2]}`;
+  const target = input && typeof input === "object" ? targetOf(input).replace(/\s+/g, " ").trim() : "";
+  if (!target) return short;
+  return `${short} ${target.length > TARGET_LENGTH ? `${target.slice(0, TARGET_LENGTH - 1)}\u2026` : target}`;
+}
+function formatDuration(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1e3));
+  const two = (n2) => String(n2).padStart(2, "0");
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor(seconds / 60) % 60;
+  return h ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`;
+}
+function runStatusLine(run, now) {
+  const duration = formatDuration(now.getTime() - new Date(run.since).getTime());
+  const last = run.lastTool ? `, zuletzt: ${run.lastTool}` : "";
+  return `\u23F3 ${run.ticket} l\xE4uft seit ${duration}, ${run.output.toLocaleString("de-DE")} Output-Tokens${last}`;
+}
+var StatusLine = class {
+  constructor(out) {
+    this.out = out;
+  }
+  out;
+  lines = [];
+  /** Lines on the screen right now. */
+  drawn = 0;
+  /** Shows these lines at the bottom in place of the ones before. */
+  update(lines) {
+    this.clear();
+    this.lines = lines;
+    this.draw();
+  }
+  /** Other output: above the status lines. */
+  print(write) {
+    this.clear();
+    write();
+    this.draw();
+  }
+  clear() {
+    if (!this.drawn) return;
+    this.out.write(`\r\x1B[2K${"\x1B[1A\x1B[2K".repeat(this.drawn - 1)}`);
+    this.drawn = 0;
+  }
+  draw() {
+    if (!this.out.isTTY || !this.lines.length) return;
+    const width = Math.max(10, (this.out.columns || 80) - 2);
+    this.out.write(this.lines.map((l) => l.length > width ? `${l.slice(0, width - 1)}\u2026` : l).join("\n"));
+    this.drawn = this.lines.length;
+  }
+};
+
 // src/cli/lib/ki/session-log.ts
 import { existsSync as existsSync29, readdirSync as readdirSync11, readFileSync as readFileSync27, statSync as statSync10 } from "fs";
 import { join as join36 } from "path";
@@ -13653,7 +13740,7 @@ function startRun(request, events, deps) {
           if (block && typeof block === "object") {
             const b = block;
             if (b.type === "tool_use" && typeof b.name === "string") {
-              deps.log(`${request.ticket} \u2192 ${b.name}`);
+              events.onTool?.(describeTool(b.name, b.input));
             } else if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
               lastAssistantText = b.text.trim();
             }
@@ -14991,8 +15078,8 @@ ${body.message}` : body.message;
     const file = latestDownload(process.env.KANDOWN_DOWNLOADS_DIR || void 0);
     if (!file) return writeJson(res, 404, { ok: false, error: "No file in Downloads" });
     try {
-      const stored = await storeAttachment(getTasksDir(kandownDir), basename12(file), createReadStream4(file));
-      return writeJson(res, 200, { ok: true, path: stored, source: basename12(file) });
+      const stored = await storeAttachment(getTasksDir(kandownDir), basename13(file), createReadStream4(file));
+      return writeJson(res, 200, { ok: true, path: stored, source: basename13(file) });
     } catch (error) {
       return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
@@ -15102,7 +15189,7 @@ ${body.message}` : body.message;
         return writeText(res, 404, "Task not found");
       }
       const destinationDir = archiving ? archiveDir : tasksDir;
-      const destination = existingDestination ?? join38(destinationDir, basename12(source));
+      const destination = existingDestination ?? join38(destinationDir, basename13(source));
       try {
         if (!existsSync31(tasksDir)) mkdirSync16(tasksDir, { recursive: true });
         if (!existsSync31(archiveDir)) mkdirSync16(archiveDir, { recursive: true });
@@ -15734,6 +15821,8 @@ function toRecord(raw) {
     cacheRead: num(o.cacheRead),
     output: num(o.output)
   };
+  const run = str(o.run);
+  if (run) record.run = run;
   if (typeof o.kb === "number" && Number.isFinite(o.kb)) record.kb = o.kb;
   const model = str(o.model);
   if (model) record.model = model;
@@ -15765,9 +15854,12 @@ function parseSessions(value) {
 function serializeSessions(records) {
   return records.map((r) => JSON.stringify(r)).join("\n");
 }
+function isSameRun(a, b) {
+  return a.id === b.id && a.run === b.run;
+}
 function upsertSession(value, record) {
   const list = parseSessions(value);
-  const at = list.findIndex((r) => r.id === record.id);
+  const at = list.findIndex((r) => isSameRun(r, record));
   if (at >= 0) list[at] = record;
   else list.push(record);
   return serializeSessions(list);
@@ -15908,35 +16000,38 @@ var Board = class {
       if (assignee) fm.assignee = assignee;
     });
   }
-  /** The session row with fresh numbers from the log, or the old row (or an empty one) when there is no log. */
-  sessionRecord(sessionId, note, previous) {
+  /**
+   * The row of a run with fresh numbers: the session's log minus the rows of its
+   * earlier runs (Q.38 B). Without a log the old row, or an empty one.
+   */
+  sessionRecord(ticket, key, note) {
+    const rows = parseSessions(this.readTask(ticket)?.sessions);
     const eurPerUsd = this.config().agent?.eurPerUsd;
-    const fromLog = readSessionRecord(this.claudeProjectsDir, sessionId, { eurPerUsd, source: "claude-code", note });
-    if (fromLog) return fromLog;
-    return {
-      ...previous ?? this.emptyRow(sessionId),
-      note
-    };
+    const whole = readSessionRecord(this.claudeProjectsDir, key.id, { eurPerUsd, source: "claude-code", note });
+    if (!whole) return { ...rows.find((r) => isSameRun(r, key)) ?? this.emptyRow(key), note };
+    const share = runShare(whole, rows.filter((r) => r.id === key.id && !isSameRun(r, key)), eurPerUsd);
+    if (!key.run) return share;
+    return { ...share, run: key.run, last: share.last > key.run ? share.last : key.run };
   }
-  emptyRow(sessionId) {
-    return { id: sessionId, last: this.deps.now().toISOString(), input: 0, cacheWrite: 0, cacheRead: 0, output: 0, source: "claude-code" };
+  emptyRow(key) {
+    return { ...key, last: this.deps.now().toISOString(), input: 0, cacheWrite: 0, cacheRead: 0, output: 0, source: "claude-code" };
   }
-  /** State "läuft": assignee KI, the row of the session with the note. Returns the row. */
-  async markRunning(task, sessionId) {
-    const sessions2 = parseSessions(task.sessions);
-    const latest = sessions2[sessions2.length - 1];
-    const row = latest?.id === sessionId ? { ...latest, note: NOTES.running } : { ...this.emptyRow(sessionId), note: NOTES.running };
-    await this.writeSession(task.id, row, ASSIGNEE_KI);
-    return row;
+  /** State "läuft": assignee KI, a new row for this run with the note. */
+  async markRunning(id, key) {
+    await this.writeSession(id, { ...this.emptyRow(key), note: NOTES.running }, ASSIGNEE_KI);
   }
-  /** Only the note of a session row changes (usage-limit pause during a run); numbers from the log. */
-  async noteSession(id, sessionId, note, previous) {
-    await this.writeSession(id, this.sessionRecord(sessionId, note, previous));
+  /** Only the note of a run's row changes (usage-limit pause during a run); numbers from the log. */
+  async noteSession(id, key, note) {
+    await this.writeSession(id, this.sessionRecord(id, key, note));
   }
-  /** Claude Code chose its own session id: the row under the planned id goes away. */
-  async dropRow(id, sessionId) {
+  /**
+   * Claude Code goes on under its own session id: the rows of the planned id
+   * belong to the new one. A row the new id already has for the same run stays.
+   */
+  async renameSession(id, from, to) {
     await this.changeTask(id, (fm) => {
-      fm.sessions = parseSessions(fm.sessions).filter((r) => r.id !== sessionId).map((r) => JSON.stringify(r)).join("\n");
+      const rows = parseSessions(fm.sessions);
+      fm.sessions = serializeSessions(rows.filter((r) => r.id !== from || !rows.some((other) => isSameRun(other, { id: to, run: r.run }))).map((r) => r.id === from ? { ...r, id: to } : r));
     });
   }
   /**
@@ -16182,10 +16277,10 @@ function pickNext(tasks, config, skip) {
 
 // src/cli/lib/ki/vm.ts
 import { existsSync as existsSync34, mkdirSync as mkdirSync18, readFileSync as readFileSync30, renameSync as renameSync7, rmSync as rmSync4, writeFileSync as writeFileSync11 } from "fs";
-import { basename as basename13, join as join42 } from "path";
+import { basename as basename14, join as join42 } from "path";
 var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
 function vmFolder(path) {
-  return `${VM_SHARE_ROOT}/${basename13(path)}`;
+  return `${VM_SHARE_ROOT}/${basename14(path)}`;
 }
 function readServerEntry(projectRoot, name) {
   const file = join42(projectRoot, ".mcp.json");
@@ -16591,6 +16686,17 @@ var KiRunner = class {
   runs() {
     return [...this.active.values()].map((a) => a.info);
   }
+  /** The status line of the terminal: one line per run that is on (t107 Q.37 C). */
+  statusLines() {
+    const now = this.deps.now();
+    return [...this.active.values()].map(({ info: info2, lastTool }) => runStatusLine({
+      ticket: info2.ticket,
+      since: info2.since,
+      // 📖 The same number the run's row gets at the end.
+      output: this.board.sessionRecord(info2.ticket, { id: info2.sessionId, run: info2.since }, NOTES.running).output,
+      lastTool
+    }, now));
+  }
   /** Ends every run that is on (the sessions stay; state "abgebrochen", resumed later). */
   stopRuns() {
     for (const run of this.active.values()) run.handle?.stop();
@@ -16613,8 +16719,10 @@ var KiRunner = class {
         live.add(file.ticket);
         continue;
       }
-      const previous = parseSessions(this.board.readTask(file.ticket)?.sessions).find((r) => r.id === file.sessionId);
-      await this.board.writeSession(file.ticket, this.board.sessionRecord(file.sessionId, NOTES.aborted, previous));
+      const rows = parseSessions(this.board.readTask(file.ticket)?.sessions).filter((r) => r.id === file.sessionId);
+      const latest = rows[rows.length - 1];
+      const key = { id: file.sessionId, run: latest && !latest.run ? void 0 : file.started };
+      await this.board.noteSession(file.ticket, key, NOTES.aborted);
       this.registry.remove(file.ticket);
       this.vm?.endOfRun(file.ticket);
       this.deps.log(`${file.ticket}: letzter Lauf wurde abgebrochen (Prozess ${file.pid} l\xE4uft nicht mehr), wird fortgesetzt`);
@@ -16656,7 +16764,8 @@ var KiRunner = class {
       this.deps.log(`${task.id}: ${outcome.note}`);
       return { kind: "done", outcome };
     }
-    const startRow = await this.board.markRunning(task, sessionId);
+    const since = this.deps.now().toISOString();
+    await this.board.markRunning(task.id, { id: sessionId, run: since });
     const prompt = buildPrompt2({
       id: task.id,
       column,
@@ -16677,7 +16786,6 @@ var KiRunner = class {
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
     this.deps.log(`${task.id}: ${resume ? "setze Session fort" : "starte neue Session"} ${sessionId.slice(0, 8)}\u2026 in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} \u20AC von ${(stopAt / 2).toFixed(2)} \u20AC)`);
-    const since = this.deps.now().toISOString();
     const started = startRun({
       ticket: task.id,
       prompt,
@@ -16699,9 +16807,14 @@ var KiRunner = class {
     }, {
       onUsagePause: (current, until) => {
         this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
-        return this.board.noteSession(task.id, current, pausedNote(until), startRow);
+        return this.board.noteSession(task.id, { id: current, run: since }, pausedNote(until));
       },
-      onUsageResume: (current) => this.board.noteSession(task.id, current, NOTES.running, startRow)
+      onUsageResume: (current) => this.board.noteSession(task.id, { id: current, run: since }, NOTES.running),
+      onTool: (tool) => {
+        this.deps.log(`${task.id} \u2192 ${tool}`);
+        const entry2 = this.active.get(task.id);
+        if (entry2) entry2.lastTool = tool;
+      }
     }, this.deps);
     this.registry.write({ pid: started.handle.pid, ticket: task.id, sessionId, kandownDir: this.kandownDir, started: since });
     const entry = {
@@ -16720,9 +16833,8 @@ var KiRunner = class {
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
         if (merge && outcome.kind === "questions") outcome.note = NOTES.notMerged;
         if (merge && outcome.kind === "limit") outcome.kind = "limitReview";
-        const previous = parseSessions(this.board.readTask(task.id)?.sessions).find((r) => r.id === end.sessionId) ?? startRow;
-        if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
-        await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
+        if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
+        await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
         if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
         }
@@ -16821,6 +16933,7 @@ var KiRunner = class {
 };
 
 // src/cli/commands/ki.ts
+var STATUS_LINE_MS = 5e3;
 var sleepers = /* @__PURE__ */ new Set();
 function sleep(ms) {
   return new Promise((done) => {
@@ -16840,7 +16953,7 @@ function claudeVersion(bin) {
   const r = spawnSync4(bin, ["--version"], { encoding: "utf8", timeout: 15e3 });
   return r.status === 0 ? (r.stdout ?? "").trim() : "";
 }
-function realKiDeps(claudeBin) {
+function realKiDeps(claudeBin, terminal = new StatusLine(process.stderr)) {
   return {
     now: () => /* @__PURE__ */ new Date(),
     sleep,
@@ -16848,7 +16961,7 @@ function realKiDeps(claudeBin) {
       if (!existsSync35(claudeBin)) claudeBin = findClaudeBin(resolveBinPath("claude"), void 0, claudeVersion) ?? claudeBin;
       const child = spawn11(claudeBin, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
       createInterface({ input: child.stdout }).on("line", onLine);
-      child.stderr.on("data", (chunk) => process.stderr.write(chunk));
+      createInterface({ input: child.stderr }).on("line", (line) => terminal.print(() => console.error(line)));
       const done = new Promise((resolveDone) => {
         child.on("error", () => resolveDone(null));
         child.on("close", (code) => resolveDone(code));
@@ -16867,7 +16980,7 @@ function realKiDeps(claudeBin) {
       return r.status === 0 && /claude/i.test(r.stdout ?? "");
     },
     newSessionId: () => randomUUID3(),
-    log: (message) => console.error(`${c.blue}ki${c.reset} ${(/* @__PURE__ */ new Date()).toLocaleTimeString("de-DE")}  ${message}`)
+    log: (message) => terminal.print(() => console.error(`${c.blue}ki${c.reset} ${(/* @__PURE__ */ new Date()).toLocaleTimeString("de-DE")}  ${message}`))
   };
 }
 async function spawnMcpClient(entry, timeoutMs) {
@@ -17079,32 +17192,47 @@ async function cmdKi(rawArgs) {
   if (loadConfig(kandownDir).agent?.eurPerUsd === void 0) {
     info("\u201EEuro per US dollar\u201C fehlt in den Settings: 1 $ z\xE4hlt als 1 \u20AC.");
   }
-  const kiDeps = realKiDeps(claudeBin);
+  const terminal = new StatusLine(process.stderr);
+  const kiDeps = realKiDeps(claudeBin, terminal);
   const vmOk = settings.vm && readServerEntry(resolve15(kandownDir, ".."), settings.vm.server);
   const runner = new KiRunner(kandownDir, mode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : void 0);
-  runner.onStatus = (status) => instance.update(status);
+  const showStatus = () => {
+    if (!process.stderr.isTTY) return;
+    try {
+      terminal.update(runner.statusLines());
+    } catch {
+    }
+  };
+  runner.onStatus = (status) => {
+    instance.update(status);
+    showStatus();
+  };
   const places = Object.entries(runner.sources).map(([name, count]) => `${count} \xD7 ${name}`).join(", ") || "keine";
   info(`kandown ki l\xE4uft im Modus \u201E${mode}\u201C (L\xE4ufe gleichzeitig: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
   info(`Claude Code: ${claudeBin} (${claudeVersion(claudeBin) || "Version unbekannt"})`);
   let stop = false;
   process.on("SIGINT", () => {
     if (stop) {
+      terminal.update([]);
       instance.release();
       process.exit(130);
     }
     stop = true;
     wakeAll();
-    info("Wird beendet, sobald die laufenden L\xE4ufe fertig sind (nochmal Ctrl+C: sofort).");
+    terminal.print(() => info("Wird beendet, sobald die laufenden L\xE4ufe fertig sind (nochmal Ctrl+C: sofort)."));
   });
   process.on("SIGTERM", () => {
     stop = true;
     runner.stopRuns();
     wakeAll();
-    info("Wird von einer neuen Instanz ersetzt.");
+    terminal.print(() => info("Wird von einer neuen Instanz ersetzt."));
   });
+  const statusTimer = setInterval(showStatus, STATUS_LINE_MS);
   try {
     await runner.run(() => stop);
   } finally {
+    clearInterval(statusTimer);
+    terminal.update([]);
     instance.release();
   }
 }
@@ -17112,14 +17240,14 @@ async function cmdKi(rawArgs) {
 // src/cli/lib/plugin-cli.ts
 import { spawn as spawn12 } from "child_process";
 import { existsSync as existsSync40, readFileSync as readFileSync33 } from "fs";
-import { basename as basename17, join as join47 } from "path";
+import { basename as basename18, join as join47 } from "path";
 
 // src/lib/extensions/agent-brief.ts
 var EXTENSION_AGENT_BRIEF = "# Kandown plugin brief (for coding agents)\n\n<!-- Generated by scripts/build-extension-brief.js from src/lib/extensions/types.ts.\n     Do not edit by hand: run `pnpm extension-brief`. -->\n\nYou are writing a **kandown plugin**. This document is the complete contract.\nEverything below is extracted from the shipped type definitions, so it matches\nthe runtime you will be loaded into. Read it once, write the code, then run the\nloop at the bottom until it is green.\n\n## 1. What a plugin is\n\nA directory under `.kandown/extensions/<id>/` containing:\n\n| File | Required | Purpose |\n|---|---|---|\n| `manifest.json` | yes | identity, permissions, display hints |\n| `index.ts` | yes | the Node entry, loaded with jiti (no build step in dev) |\n| `index.js` | to ship | bundled entry, the only thing the browser can execute |\n| `web.tsx` / `web.js` | panels only | the panel module, bundled the same way |\n| `README.md` | no | human documentation |\n\n`index.ts` default-exports a factory. It is called once at load, it registers\ncontributions, and it must not do slow or throwing work at module scope.\n\n```typescript\nimport type { KandownExtensionAPI } from 'kandown';\n\nexport default function (kd: KandownExtensionAPI) {\n  // register here\n}\n```\n\n## 2. The API you are handed\n\n```typescript\nexport interface KandownExtensionAPI {\n  readonly id: string;\n  contributeField(def: FieldContribution): void;\n  contributeWebPanel(def: WebPanelContribution): void;\n  contributeCommand(name: string, def: CommandContribution): void;\n  contributeGate(def: GateContribution): void;\n  contributeSync(def: SyncContribution): void;\n  on(event: 'task:afterCreate' | 'task:afterMove' | 'task:afterArchive' | 'board:load', handler: LifecycleHandler): void;\n}\n```\n\nContribution shapes, verbatim:\n\n```typescript\nexport interface FieldContribution {\n  key: string;\n  label: string;\n  type: FieldType;\n  options?: { value: string; label: string }[];\n  badge?: (value: unknown, task: TaskLike) => string | null;\n  editorComponentId?: string;\n}\n\nexport interface WebPanelContribution {\n  id: string;\n  title: string;\n  entry: string;\n  icon?: string;\n}\n\nexport interface CommandContribution {\n  name: string;\n  description?: string;\n  handler: (args: string, ctx: ExtensionCommandContext) => void | Promise<void>;\n}\n\nexport interface GateContribution {\n  id?: string;\n  on: 'task:beforeMove' | 'task:beforeCreate' | 'task:beforeArchive' | 'task:beforeDelete';\n  to?: string;\n  handler: (event: GateEvent, ctx: ExtensionContext) => void | Promise<void | GateVerdict>;\n}\n\nexport interface SyncContribution {\n  id?: string;\n  on: 'task:afterMove' | 'task:afterCreate' | 'task:afterArchive';\n  to?: string;\n  handler: (event: TaskEvent, ctx: ExtensionContext) => void | Promise<void>;\n}\n\nexport interface GateVerdict {\n  block?: boolean;\n  reason?: string;\n}\n```\n\n## 3. The context handlers receive\n\n```typescript\nexport interface ExtensionContext {\n  extId: string;\n  signal?: AbortSignal;\n  board: {\n    readAll(): Promise<TaskLike[]>;\n    read(taskId: string): Promise<TaskLike | null>;\n  };\n  setField(taskId: string, key: string, value: unknown): Promise<void>;\n  log: {\n    info(msg: string): void;\n    warn(msg: string): void;\n    error(msg: string): void;\n  };\n  fetch?: typeof fetch;\n}\n\nexport interface TaskLike {\n  id: string;\n  frontmatter: Record<string, unknown>;\n  plugins?: Record<string, unknown>;\n}\n```\n\n`ctx.fetch` is present **only** when a `net:` permission is declared. `ctx.board`\nthrows without `read:tasks`. `ctx.setField` throws without\n`write:field:plugins.<id>.<key>` (a trailing `*` covers every key).\n\n## 4. Events\n\n| Kind | Names | Semantics |\n|---|---|---|\n| Gates (`contributeGate`) | `task:beforeMove`, `task:beforeCreate`, `task:beforeArchive`, `task:beforeDelete` | may veto by returning `{ block: true, reason }`; a throw is treated as no objection |\n| Syncs (`contributeSync`) | `task:afterMove`, `task:afterCreate`, `task:afterArchive` | fire and forget, after the file is written |\n| Lifecycle (`kd.on`) | `task:afterCreate`, `task:afterMove`, `task:afterArchive`, `board:load` | observation only, never blocks |\n\nBoth gates and syncs accept an optional `to` to restrict them to one target\ncolumn. A move is allowed only when **every** gate abstains or permits.\n\n## 5. Field types\n\n`string`, `number`, `boolean`, `date`, `select`. Scalars are persisted as strings and coerced back on read,\nso a `number` field reads back as a number. A `select` field must declare\n`options: [{ value, label }]`, and a value outside that list is rejected.\n\n## 6. Where your data lives\n\nOnly under `plugins.<id>.*` in the task frontmatter, opaque to the core:\n\n```yaml\n---\ntitle: Ship the thing\nstatus: Done\nplugins:\n  my-plugin:\n    points: 5\n---\n```\n\nRead it from `event.task.plugins`, write it with `ctx.setField(taskId, key, value)`.\n**Never** write a core field (`title`, `status`, `depends_on`, `created`, ...),\nnever write a second file, never call the serializer.\n\n## 7. Permissions\n\n| Declare | Unlocks |\n|---|---|\n| `read:tasks` | `ctx.board.readAll()`, `ctx.board.read(id)` |\n| `write:field:plugins.<id>.*` | `ctx.setField(...)` for your namespace |\n| `net:*` or `net:<url-prefix>` | `ctx.fetch` |\n| `*` | everything, avoid it |\n\nUndeclared calls throw at runtime. Declare exactly what you use, nothing more:\n`kandown plugin check` reports both missing and unused permissions.\n\n## 8. Web panels\n\nDeclare the panel in `index.ts`, implement it in `web.tsx`:\n\n```typescript\nkd.contributeWebPanel({ id: 'chart', title: 'Burndown', entry: './web.js' });\n```\n\n```javascript\nfunction Chart({ task, api, ui }) {\n  const [tasks, setTasks] = ui.useState([]);\n  ui.useEffect(() => { void api.readAllTasks().then(setTasks); }, [api]);\n  return ui.createElement('div', null, tasks.length + ' tasks');\n}\n\nexport const panels = { chart: Chart };\n```\n\nHard rules for panel modules:\n\n- **Never import React.** The host React runtime arrives as the `ui` prop\n  (`ui.createElement`, `ui.useState`, `ui.useEffect`, `ui.Fragment`). A second\n  React copy in the bundle breaks hooks.\n- The module must be self-contained: it is imported through a Blob URL and\n  cannot resolve sibling files. `kandown plugin build` bundles it for you.\n- Props are exactly `{ task, api, ui }` where `api` is\n  `{ readField(key), readAllTasks(), setField(key, value), refresh() }`.\n- Three consecutive render failures quarantine the plugin.\n\n## 9. The build and verify loop\n\n```bash\nkandown plugin build <id>          # index.ts -> index.js, web.tsx -> web.js\nkandown plugin check <id> --json   # structured verdict, exit code 1 on failure\nkandown plugin enable <id>         # trust + enable\nkandown plugin dev <id>            # watch: rebuild, recheck, hot reload the web UI\n```\n\n`check --json` returns `{ ok, id, checks: [{ id, status, message, fix }] }`.\nRead `fix` on any failing check, apply it, run again. Do not stop until `ok`\nis `true`.\n\n## 10. Failure table\n\n| Symptom from `plugin check` | Fix |\n|---|---|\n| `manifest` invalid id | id must match `^[a-z][a-z0-9-]{0,63}$` |\n| `entry` default export is not a function | export the factory as `export default function (kd) {}` |\n| `permissions` missing | add the exact permission string the check names to `manifest.json` |\n| `bundle` missing index.js | run `kandown plugin build <id>` |\n| `panel` module exports nothing | export `panels` (a map) or a `default` component |\n| `panel` imports react | drop the import, use the `ui` prop |\n| `namespace` write outside plugins.\\<id\\> | only `ctx.setField` may write, and only your own keys |\n| `roundtrip` frontmatter drift | store plain JSON values, no class instances, no `undefined` |\n| quarantined | fix the throw, then `kandown plugin enable <id>` clears the counter |\n\n## 11. Style rules for this codebase\n\n- Never use an em dash or an en dash in any string, comment or document you write.\n- Comment the why, not the what, and open explanatory comments with `\u{1F4D6}`.\n- Keep the factory synchronous unless you genuinely need to await something.\n- Handle your own errors: a throw inside a gate is silently fail-open, which\n  hides bugs. Log with `ctx.log.warn` instead of throwing.\n";
 
 // src/cli/lib/plugin-build.ts
 import { existsSync as existsSync36, readdirSync as readdirSync15, readFileSync as readFileSync31 } from "fs";
-import { basename as basename14, extname as extname3, join as join43 } from "path";
+import { basename as basename15, extname as extname3, join as join43 } from "path";
 var SOURCE_EXTENSIONS = [".ts", ".tsx", ".jsx", ".mts"];
 function findSource(dir, stem) {
   for (const extension of SOURCE_EXTENSIONS) {
@@ -17141,7 +17269,7 @@ function discoverEntries(dir) {
   for (const name of names.sort()) {
     const extension = extname3(name);
     if (!SOURCE_EXTENSIONS.includes(extension)) continue;
-    const stem = basename14(name, extension);
+    const stem = basename15(name, extension);
     if (!stem.startsWith("web")) continue;
     if (entries.some((entry) => entry.stem === stem)) continue;
     entries.push({ stem, source: join43(dir, name) });
@@ -17207,7 +17335,7 @@ async function buildPlugin(dir) {
 
 // src/cli/lib/plugin-check.ts
 import { existsSync as existsSync37, readFileSync as readFileSync32, statSync as statSync12 } from "fs";
-import { basename as basename15, extname as extname4, join as join44 } from "path";
+import { basename as basename16, extname as extname4, join as join44 } from "path";
 init_parser();
 init_serializer();
 init_updater();
@@ -17279,7 +17407,7 @@ function scanPermissionUsage(source) {
 async function checkPlugin(kandownDir, projectDir, id) {
   const checks = [];
   const discovered = discoverExtensions(projectDir);
-  const found = discovered.find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename15(entry.dir) === id);
+  const found = discovered.find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename16(entry.dir) === id);
   if (!found) {
     return {
       ok: false,
@@ -17309,11 +17437,11 @@ async function checkPlugin(kandownDir, projectDir, id) {
   }
   const manifest = found.manifestResult.manifest;
   checks.push(check("manifest", "pass", `manifest.json is valid (v${manifest.version}, apiVersion ${manifest.apiVersion})`));
-  if (basename15(dir) !== manifest.id) {
+  if (basename16(dir) !== manifest.id) {
     checks.push(check(
       "manifest-dir",
       "warn",
-      `directory is "${basename15(dir)}" but the manifest id is "${manifest.id}"`,
+      `directory is "${basename16(dir)}" but the manifest id is "${manifest.id}"`,
       `Rename the directory to "${manifest.id}" so install and purge target the same namespace.`
     ));
   }
@@ -17417,7 +17545,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
   }
   const bundleTargets = [{ stem: "index", sources: sources.filter((path) => extname4(path) === ".ts" || extname4(path) === ".tsx") }];
   for (const panel of summary?.panels ?? []) {
-    const stem = basename15(panel.entry.replace(/^\.\//, ""), ".js");
+    const stem = basename16(panel.entry.replace(/^\.\//, ""), ".js");
     if (bundleTargets.some((target) => target.stem === stem)) continue;
     bundleTargets.push({
       stem,
@@ -17613,12 +17741,12 @@ function formatCheckReport(report) {
 
 // src/cli/lib/plugin-dev.ts
 import { existsSync as existsSync38 } from "fs";
-import { basename as basename16, dirname as dirname8, extname as extname5, join as join45, sep as sep3 } from "path";
+import { basename as basename17, dirname as dirname8, extname as extname5, join as join45, sep as sep3 } from "path";
 init_cli_shared();
 function isGeneratedBundle(dir, path) {
-  if (path.includes(`${sep3}node_modules${sep3}`) || basename16(path).startsWith(".")) return true;
+  if (path.includes(`${sep3}node_modules${sep3}`) || basename17(path).startsWith(".")) return true;
   if (extname5(path) !== ".js") return false;
-  const stem = basename16(path, ".js");
+  const stem = basename17(path, ".js");
   return [".ts", ".tsx", ".jsx", ".mts"].some((extension) => existsSync38(join45(dirname8(path) || dir, `${stem}${extension}`)));
 }
 async function requestDaemonReload(kandownDir) {
@@ -17990,7 +18118,7 @@ var USAGE = `${c.cyan}kandown plugin${c.reset} ${c.dim}<create|build|check|dev|b
   ${c.bold}brief${c.reset}                  print the full authoring contract
   ${c.bold}publish${c.reset} <id>           verify, then print the store entry`;
 function resolvePluginDir(projectDir, id) {
-  const found = discoverExtensions(projectDir).find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename17(entry.dir) === id);
+  const found = discoverExtensions(projectDir).find((entry) => entry.manifestResult.ok ? entry.manifestResult.manifest.id === id : basename18(entry.dir) === id);
   return found?.dir ?? null;
 }
 function buildAgentPrompt(id, dir, kind, description) {
@@ -18135,7 +18263,7 @@ async function cmdPlugin(rawArgs) {
       } else {
         for (const warning of result.warnings) info(warning);
         for (const output of result.outputs) {
-          success(`${basename17(output.out)} ${c.dim}${(output.bytes / 1024).toFixed(1)}kb${c.reset}`);
+          success(`${basename18(output.out)} ${c.dim}${(output.bytes / 1024).toFixed(1)}kb${c.reset}`);
         }
         for (const error of result.errors) err(error);
       }
