@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.77";
+    KANDOWN_VERSION = "0.59.78";
   }
 });
 
@@ -10719,13 +10719,13 @@ import { createReadStream as createReadStream3, readFileSync as readFileSync24, 
 import { createHash as createHash3 } from "crypto";
 import { basename as basename11, join as join30 } from "path";
 
-// node_modules/chokidar/esm/index.js
+// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
 import { stat as statcb } from "fs";
 import { stat as stat3, readdir as readdir2 } from "fs/promises";
 import { EventEmitter as EventEmitter2 } from "events";
 import * as sysPath2 from "path";
 
-// node_modules/readdirp/esm/index.js
+// node_modules/.pnpm/readdirp@4.1.2/node_modules/readdirp/esm/index.js
 import { stat, lstat, readdir, realpath } from "fs/promises";
 import { Readable } from "stream";
 import { resolve as presolve, relative as prelative, join as pjoin, sep as psep } from "path";
@@ -10944,7 +10944,7 @@ function readdirp(root, options = {}) {
   return new ReaddirpStream(options);
 }
 
-// node_modules/chokidar/esm/handler.js
+// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/handler.js
 import { watchFile, unwatchFile, watch as fs_watch } from "fs";
 import { open, stat as stat2, lstat as lstat2, realpath as fsrealpath } from "fs/promises";
 import * as sysPath from "path";
@@ -11700,7 +11700,7 @@ var NodeFsHandler = class {
   }
 };
 
-// node_modules/chokidar/esm/index.js
+// node_modules/.pnpm/chokidar@4.0.3/node_modules/chokidar/esm/index.js
 var SLASH = "/";
 var SLASH_SLASH = "//";
 var ONE_DOT = ".";
@@ -16288,7 +16288,7 @@ function checkStart(task, generalLimit, eurPerUsd) {
 }
 
 // src/cli/lib/ki/folders.ts
-import { existsSync as existsSync33, lstatSync, mkdirSync as mkdirSync18, readdirSync as readdirSync14, rmdirSync, symlinkSync } from "fs";
+import { existsSync as existsSync33, lstatSync, mkdirSync as mkdirSync18, readdirSync as readdirSync14, renameSync as renameSync7, rmdirSync, rmSync as rmSync5, symlinkSync, writeFileSync as writeFileSync12 } from "fs";
 import { join as join42 } from "path";
 var Folders = class {
   constructor(projectRoot, settings, deps) {
@@ -16299,6 +16299,7 @@ var Folders = class {
   projectRoot;
   settings;
   deps;
+  logged = /* @__PURE__ */ new Set();
   worktreePath(repo, id) {
     return join42(this.settings.worktreeRoot, `${repo.key}-${id}`);
   }
@@ -16347,6 +16348,12 @@ var Folders = class {
     const out = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const path = this.worktreePath(repo, task.id);
+      if (existsSync33(path) && !this.isWorktree(path)) {
+        const rest = `${path}-rest-${this.deps.now().getTime()}`;
+        renameSync7(path, rest);
+        this.deps.log(`${task.id}: Ordner ${path} war nur noch ein Rest ohne Git, verschoben nach ${rest}`);
+        this.deps.git(["worktree", "prune"], repo.path);
+      }
       if (!existsSync33(path)) {
         mkdirSync18(this.settings.worktreeRoot, { recursive: true });
         const branchExists = this.deps.git(["rev-parse", "--verify", "--quiet", `refs/heads/${task.id}`], repo.path).status === 0;
@@ -16414,30 +16421,99 @@ var Folders = class {
     }
     return problems;
   }
-  /** Q.9 A: Done or archived → worktree and merged branch away; back in Backlog → only the worktree. */
+  /**
+   * t123 Q.1, Q.2 D: the ticket is through. In the terminal column, every DOD and
+   * question checked, and its branch (where there is one) is in the main branch.
+   * Only then its folders, its branch and its files in the VM may go.
+   */
+  isFinished(task, roleOf) {
+    if (roleOf(task.status) !== "terminal" || (task.checklist?.open ?? 0) > 0) return false;
+    return this.settings.repos.every((repo) => this.branchState(repo, task.id) !== "open");
+  }
+  branchState(repo, id) {
+    const ref = `refs/heads/${id}`;
+    if (this.deps.git(["rev-parse", "--verify", "--quiet", ref], repo.path).status !== 0) return "none";
+    return [repo.mainBranch, `${repo.mainBranch}@{upstream}`].some((main2) => this.deps.git(["merge-base", "--is-ancestor", ref, main2], repo.path).status === 0) ? "merged" : "open";
+  }
+  /** The clean-up runs on every pass: the same message only once per start of the script (t123). */
+  logOnce(message) {
+    if (this.logged.has(message)) return;
+    this.logged.add(message);
+    this.deps.log(message);
+  }
+  /** False when git no longer knows the folder: its entry under .git/worktrees is gone. */
+  isWorktree(path) {
+    return existsSync33(join42(path, ".git")) && this.deps.git(["rev-parse", "--git-dir"], path).status === 0;
+  }
+  /**
+   * Files that would be lost with the folder. 📖 The main branch's .gitignore
+   * decides what is junk (.DS_Store, xcuserdata, log.txt): an old ticket
+   * branch may not have one yet, and then git calls all of that a change.
+   */
+  uncommitted(repo, path) {
+    const ignore = this.deps.git(["show", `${repo.mainBranch}:.gitignore`], repo.path);
+    const file = join42(this.settings.stateDir, `ignoriert-${repo.key}`);
+    mkdirSync18(this.settings.stateDir, { recursive: true });
+    writeFileSync12(file, `${ignore.status === 0 ? ignore.stdout : ""}
+.DS_Store
+`);
+    const status = this.deps.git(["-c", `core.excludesFile=${file}`, "status", "--porcelain", "--untracked-files=all"], path);
+    if (status.status !== 0) return ["(git status antwortet nicht)"];
+    return status.stdout.split("\n").filter(Boolean).map((line) => line.slice(3));
+  }
+  /**
+   * Removes a folder. 📖 The Finder writes a new .DS_Store while git deletes; git
+   * then stops half way ("Directory not empty") but has already forgotten the
+   * worktree, and no later `worktree remove` works. The rest is deleted here.
+   */
+  removeFolder(repo, path, force) {
+    if (this.isWorktree(path)) {
+      const removed = this.deps.git(["worktree", "remove", ...force ? ["--force"] : [], path], repo.path);
+      if (removed.status === 0) return true;
+      if (this.isWorktree(path)) return false;
+    } else if (!force) return false;
+    try {
+      rmSync5(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  /**
+   * t123: a finished ticket (isFinished) loses folder and branch; archived (Q.9 A)
+   * or back in Backlog only the folder, and only when git finds nothing in it.
+   */
   cleanup(tasks, roleOf) {
-    if (!existsSync33(this.settings.worktreeRoot)) return;
-    const entries = readdirSync14(this.settings.worktreeRoot);
     for (const repo of this.settings.repos) {
-      const pattern = new RegExp(`^${repo.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(t\\d+)$`);
-      for (const entry of entries) {
-        const m = entry.match(pattern);
-        if (!m) continue;
-        const task = tasks.find((t) => t.id === m[1]);
-        if (!task) continue;
+      const listed = this.deps.git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], repo.path);
+      const branches = new Set(listed.stdout.split("\n"));
+      for (const task of tasks) {
+        const path = this.worktreePath(repo, task.id);
+        const folder = existsSync33(path);
+        if (!folder && !branches.has(task.id)) continue;
         const role = roleOf(task.status);
-        const done = task.archived || role === "terminal";
-        if (!done && role !== "backlog") continue;
-        const path = join42(this.settings.worktreeRoot, entry);
-        const removed = this.deps.git(["worktree", "remove", path], repo.path);
-        if (removed.status !== 0) {
-          this.deps.log(`${task.id}: Ordner ${path} nicht gel\xF6scht (nicht committete \xC4nderungen?)`);
+        if (role !== "terminal" && role !== "backlog" && !task.archived) continue;
+        const finished = this.isFinished(task, roleOf);
+        if (!finished && role === "terminal" && !task.archived) {
+          this.logOnce(`${task.id}: ${folder ? `Ordner ${path}` : `Zweig ${task.id} in ${repo.key}`} bleibt (${(task.checklist?.open ?? 0) > 0 ? "DODs oder Fragen offen" : "Zweig noch nicht im Hauptzweig"})`);
           continue;
         }
-        this.deps.log(`${task.id}: Ordner ${path} gel\xF6scht`);
-        if (done) {
-          const branch = this.deps.git(["branch", "-d", task.id], repo.path);
-          this.deps.log(branch.status === 0 ? `${task.id}: Zweig ${task.id} in ${repo.key} gel\xF6scht` : `${task.id}: Zweig ${task.id} in ${repo.key} bleibt (noch nicht im Hauptzweig)`);
+        if (folder) {
+          const lost = finished && this.isWorktree(path) ? this.uncommitted(repo, path) : [];
+          if (lost.length) {
+            this.logOnce(`${task.id}: Ordner ${path} bleibt, nicht committet: ${lost.slice(0, 3).join(", ")}${lost.length > 3 ? ` und ${lost.length - 3} weitere` : ""}`);
+            continue;
+          }
+          if (!this.removeFolder(repo, path, finished)) {
+            this.logOnce(`${task.id}: Ordner ${path} nicht gel\xF6scht (nicht committete \xC4nderungen?)`);
+            continue;
+          }
+          this.deps.log(`${task.id}: Ordner ${path} gel\xF6scht`);
+        }
+        if (finished && branches.has(task.id)) {
+          const branch = this.deps.git(["branch", "-D", task.id], repo.path);
+          if (branch.status === 0) this.deps.log(`${task.id}: Zweig ${task.id} in ${repo.key} gel\xF6scht`);
+          else this.logOnce(`${task.id}: Zweig ${task.id} in ${repo.key} nicht gel\xF6scht: ${(branch.stderr || branch.stdout).trim().split("\n")[0]}`);
         }
       }
     }
@@ -16484,7 +16560,7 @@ function pickNext(tasks, config, skip) {
 }
 
 // src/cli/lib/ki/vm.ts
-import { existsSync as existsSync34, mkdirSync as mkdirSync19, readFileSync as readFileSync31, renameSync as renameSync7, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
+import { existsSync as existsSync34, mkdirSync as mkdirSync19, readFileSync as readFileSync31, renameSync as renameSync8, rmSync as rmSync6, writeFileSync as writeFileSync13 } from "fs";
 import { basename as basename14, join as join43 } from "path";
 var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
 function vmFolder(path) {
@@ -16500,10 +16576,17 @@ function readServerEntry(projectRoot, name) {
     return null;
   }
 }
+function vmJunk(entries, isFinished) {
+  return entries.filter((entry) => {
+    const tickets = [...basename14(entry).matchAll(/(?<![a-z0-9])t\d+(?![a-z0-9])/gi)].map((m) => m[0].toLowerCase());
+    return tickets.length > 0 && tickets.every(isFinished);
+  });
+}
+var LIST_COMMAND = 'cd ~ && for d in . arbeit R; do [ -d "$d" ] && ls -1 "$d" | grep -E "[tT][0-9]" | sed "s|^|$d/|"; done; true';
 function writeJson2(path, value) {
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync12(tmp, JSON.stringify(value));
-  renameSync7(tmp, path);
+  writeFileSync13(tmp, JSON.stringify(value));
+  renameSync8(tmp, path);
 }
 function readJson(path) {
   try {
@@ -16540,7 +16623,7 @@ var VmFiles = class {
   tryCreate(lock) {
     mkdirSync19(this.stateDir, { recursive: true });
     try {
-      writeFileSync12(this.lockPath, JSON.stringify(lock), { flag: "wx" });
+      writeFileSync13(this.lockPath, JSON.stringify(lock), { flag: "wx" });
       return true;
     } catch (e) {
       if (e.code === "EEXIST") return false;
@@ -16551,14 +16634,14 @@ var VmFiles = class {
     writeJson2(this.lockPath, lock);
   }
   free() {
-    rmSync5(this.lockPath, { force: true });
+    rmSync6(this.lockPath, { force: true });
   }
   markStartedByScript() {
     mkdirSync19(this.stateDir, { recursive: true });
     writeJson2(this.startedByScriptPath, { since: (/* @__PURE__ */ new Date()).toISOString() });
   }
   forgetStartedByScript() {
-    rmSync5(this.startedByScriptPath, { force: true });
+    rmSync6(this.startedByScriptPath, { force: true });
   }
   startedByScript() {
     return existsSync34(this.startedByScriptPath);
@@ -16583,6 +16666,8 @@ var VmResource = class {
   crashed = /* @__PURE__ */ new Set();
   idleSince = null;
   lastCheck = 0;
+  /** The run whose VM was already tidied up (t123). */
+  tidiedFor = "";
   owner() {
     return this.files.lock();
   }
@@ -16600,18 +16685,20 @@ var VmResource = class {
     };
   }
   /** Lines for the prompt: where the run's folders are in the VM and what to do when the VM is busy. */
-  promptLines(folders) {
+  promptLines(folders, ticket) {
     const working = folders.filter((f) => !f.readOnly);
     const shown = (working.length ? working : folders).map((f) => vmFolder(f.path));
     return [
-      `VM (Werkzeuge des Servers \u201E${this.vm.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C, \u201EVM in Benutzung\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`
+      `VM (Werkzeuge des Servers \u201E${this.vm.server}\u201C): ${shown.length ? `deine Ordner in der VM: ${shown.join("; ")}. ` : ""}Beim ersten Aufruf geh\xF6rt die VM dir bis zum Ende dieses Laufs; ist sie aus, wird sie gestartet (das dauert etwa eine Minute). Antwortet ein VM-Werkzeug \u201EVM belegt\u201C, \u201EVM in Benutzung\u201C oder \u201EVM antwortet nicht\u201C, beende den Lauf sofort, ohne das Ticket zu verschieben; das Skript setzt ihn sp\xE4ter fort.`,
+      // 📖 t123: the script deletes by ticket number, so everything the AI creates there has to carry it.
+      `Alles, was du in der VM anlegst (Testergebnisse, Bauordner, Kopien, Videos, Skripte), kommt nach ~/arbeit/${ticket}/; Auftr\xE4ge der Wache hei\xDFen \u201E${ticket}-\u2026\u201C. Ist das Ticket in \u201EDone\u201C und zusammengef\xFChrt, l\xF6scht das Skript in der VM alles mit dieser Ticketnummer. Fotos und Videos, die bleiben sollen, h\xE4ngst du vorher mit add_attachment ans Ticket.`
     ];
   }
   /** At the end of a run: what the VM block noted for it; frees the VM if the run had it. */
   endOfRun(ticket) {
     const reportPath = this.files.reportPath(this.project, ticket);
     const report = readJson(reportPath);
-    rmSync5(reportPath, { force: true });
+    rmSync6(reportPath, { force: true });
     let end = report && (report.kind === "busy" || report.kind === "crashed" || report.kind === "inUse") ? report : null;
     if (this.crashed.delete(ticket)) end = { kind: "crashed" };
     const lock = this.owner();
@@ -16632,7 +16719,7 @@ var VmResource = class {
    * project no longer runs, checks the owner's VM (Q.24 D) and shuts an
    * unowned VM down after the idle time (Q.26 A). `stopRun` ends a run of this script.
    */
-  async tick(liveTickets, stopRun) {
+  async tick(liveTickets, stopRun, isFinished = () => false) {
     const now = this.deps.now().getTime();
     let lock = this.owner();
     if (lock && lock.project === this.project && !liveTickets.has(lock.ticket) && !this.deps.isProcessAlive(lock.pid)) {
@@ -16650,6 +16737,9 @@ var VmResource = class {
           this.deps.log(`${lock.ticket}: VM ${this.vm.name} antwortet nicht, Lauf wird angehalten und sp\xE4ter fortgesetzt`);
           this.crashed.add(lock.ticket);
           stopRun(lock.ticket);
+        } else if (this.files.startedByScript() && this.tidiedFor !== `${lock.sessionId} ${lock.since}`) {
+          this.tidiedFor = `${lock.sessionId} ${lock.since}`;
+          await this.tidy(isFinished);
         }
       }
       return;
@@ -16672,6 +16762,52 @@ var VmResource = class {
       this.deps.stopVm(this.vm.name);
       this.files.forgetStartedByScript();
       this.idleSince = null;
+    }
+  }
+  /** t123: deletes the files of finished tickets in the VM. Never throws: tidying up must not disturb a run. */
+  async tidy(isFinished) {
+    const entry = readServerEntry(this.projectRoot, this.vm.server);
+    const client = entry ? await this.deps.connect(entry, 2e4) : null;
+    if (!client) return;
+    const bash = async (command) => {
+      const result = await client.request("tools/call", { name: "Bash", arguments: { command, description: "Aufr\xE4umen" } }, 12e4);
+      const text = result?.content?.[0]?.text ?? "";
+      if (result?.isError) throw new Error(text.trim().split("\n")[0]);
+      try {
+        return String(JSON.parse(text).stdout ?? "");
+      } catch {
+        return text;
+      }
+    };
+    try {
+      const junk = vmJunk((await bash(LIST_COMMAND)).split("\n").filter(Boolean), isFinished);
+      if (!junk.length) return;
+      const names = junk.map((name) => `'${name.replace(/'/g, `'\\''`)}'`).join(" ");
+      const free = Number((await bash(`cd ~ && rm -rf -- ${names} && df -k / | tail -1 | awk '{print $4}'`)).trim());
+      this.deps.log(`VM ${this.vm.name} aufger\xE4umt: ${junk.map((name) => name.replace(/^\.\//, "")).join(", ")} gel\xF6scht${free ? `, ${(free / 1024 ** 2).toFixed(1).replace(".", ",")} GB frei` : ""}`);
+    } catch (e) {
+      this.deps.log(`VM ${this.vm.name} nicht aufger\xE4umt: ${e.message}`);
+    } finally {
+      client.close();
+    }
+  }
+  /**
+   * t123 Q.3: tidies up and shuts the VM down, after a finished run or when the
+   * script ends. Only a VM the script started (Q.39) and nobody has. The lock is
+   * held meanwhile, so no other run gets a VM that is going down.
+   */
+  async tidyAndClose(isFinished) {
+    if (!this.files.startedByScript() || this.owner() || !this.deps.isVmRunning(this.vm.name)) return;
+    const since = this.deps.now().toISOString();
+    if (!this.files.tryCreate({ ticket: "Aufr\xE4umen", sessionId: "", project: this.project, pid: process.pid, since, ready: false })) return;
+    try {
+      await this.tidy(isFinished);
+      this.deps.log(`VM ${this.vm.name} wird heruntergefahren`);
+      this.deps.stopVm(this.vm.name);
+      this.files.forgetStartedByScript();
+      this.idleSince = null;
+    } finally {
+      this.files.free();
     }
   }
   /** One `initialize` to the VM's own server. */
@@ -16957,7 +17093,24 @@ var KiRunner = class {
   }
   /** Block 4 between the passes: frees a VM left over, checks the owner's VM, shuts an unused VM down. */
   async vmTick() {
-    await this.vm?.tick(new Set(this.active.keys()), (ticket) => this.active.get(ticket)?.handle?.stop());
+    await this.vm?.tick(new Set(this.active.keys()), (ticket) => this.active.get(ticket)?.handle?.stop(), this.finishedCheck());
+  }
+  /** t123: is this ticket through? The board is read once, at the first question. */
+  finishedCheck() {
+    let tasks = null;
+    return (id) => {
+      tasks ??= new Map(this.board.readTasks().map((t) => [t.id, t]));
+      const task = tasks.get(id);
+      return !!task && !this.active.has(id) && this.folders.isFinished(task, (c2) => this.board.roleOf(c2));
+    };
+  }
+  /** t123 Q.3: the script ends; no ticket gets the VM any more, so nobody is waited for. */
+  async stopVmAtExit() {
+    await this.vm?.tidyAndClose(this.finishedCheck());
+  }
+  /** t123 Q.3: tidies the VM up and shuts it down, unless a ticket waits for it. */
+  async closeVm() {
+    if (this.waitingForVm.size === 0) await this.vm?.tidyAndClose(this.finishedCheck());
   }
   /** Prepares and starts the run of a ticket; the promise resolves with its state at the end. */
   async launch(task, column, stopAt, usedBefore, source, slot) {
@@ -16989,7 +17142,7 @@ var KiRunner = class {
       instructions: config.board.columnMeta?.[column]?.instructions,
       resume,
       folders,
-      extra: this.vm?.promptLines(folders),
+      extra: this.vm?.promptLines(folders, task.id),
       merge,
       projectRoot: this.projectRoot
     });
@@ -17044,8 +17197,11 @@ var KiRunner = class {
     };
     this.active.set(task.id, entry);
     entry.done = (async () => {
+      let hadVm = false;
+      let ended = null;
       try {
         const end = await started.end;
+        hadVm = this.vm?.owner()?.ticket === task.id;
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
@@ -17065,10 +17221,12 @@ var KiRunner = class {
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
         this.deps.log(`${task.id}: ${outcome.note}`);
+        ended = outcome;
         return outcome;
       } finally {
         this.active.delete(task.id);
         this.emitStatus();
+        if (hadVm && ended && STATES[ended.kind].colour === "green") await this.closeVm();
       }
     })();
     this.emitStatus();
@@ -17437,6 +17595,7 @@ async function cmdKi(rawArgs) {
   info(`kandown ki l\xE4uft im Modus \u201E${mode}\u201C (L\xE4ufe gleichzeitig: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
   info(`Claude Code: ${claudeBin} (${claudeVersion(claudeBin) || "Version unbekannt"})`);
   let stop = false;
+  let replaced = false;
   process.on("SIGINT", () => {
     if (stop) {
       terminal.update([]);
@@ -17449,6 +17608,7 @@ async function cmdKi(rawArgs) {
   });
   process.on("SIGTERM", () => {
     stop = true;
+    replaced = true;
     runner.stopRuns();
     wakeAll();
     terminal.print(() => info("Wird von einer neuen Instanz ersetzt."));
@@ -17456,6 +17616,7 @@ async function cmdKi(rawArgs) {
   const statusTimer = setInterval(showStatus, STATUS_LINE_MS);
   try {
     await runner.run(() => stop);
+    if (!replaced) await runner.stopVmAtExit();
   } finally {
     clearInterval(statusTimer);
     terminal.update([]);
@@ -18054,7 +18215,7 @@ async function runPluginDev(kandownDir, projectDir, id, dir) {
 }
 
 // src/cli/lib/plugin-scaffold.ts
-import { existsSync as existsSync39, mkdirSync as mkdirSync20, writeFileSync as writeFileSync13 } from "fs";
+import { existsSync as existsSync39, mkdirSync as mkdirSync20, writeFileSync as writeFileSync14 } from "fs";
 import { join as join47 } from "path";
 var PLUGIN_KINDS = ["field", "panel", "gate", "sync", "command", "full"];
 function isValidPluginId(id) {
@@ -18315,7 +18476,7 @@ function scaffoldPlugin(projectDir, id, kind) {
   };
   const files = [];
   const write = (name, content) => {
-    writeFileSync13(join47(dir, name), content, "utf8");
+    writeFileSync14(join47(dir, name), content, "utf8");
     files.push(name);
   };
   write("manifest.json", `${JSON.stringify(manifest, null, 2)}
@@ -18580,7 +18741,7 @@ async function cmdPlugin(rawArgs) {
 }
 
 // src/cli/lib/themes-cli.ts
-import { existsSync as existsSync41, mkdirSync as mkdirSync21, readFileSync as readFileSync35, readdirSync as readdirSync16, writeFileSync as writeFileSync14 } from "fs";
+import { existsSync as existsSync41, mkdirSync as mkdirSync21, readFileSync as readFileSync35, readdirSync as readdirSync16, writeFileSync as writeFileSync15 } from "fs";
 import { join as join49, resolve as resolve17 } from "path";
 init_board_reader();
 init_cli_shared();
@@ -18667,7 +18828,7 @@ async function installFromTarget(projectDir, target) {
     if (!parsed.id) return { ok: false, error: "theme JSON is missing id" };
     const destDir = join49(projectDir, ".kandown", "themes");
     mkdirSync21(destDir, { recursive: true });
-    writeFileSync14(join49(destDir, `${parsed.id}.json`), text, "utf8");
+    writeFileSync15(join49(destDir, `${parsed.id}.json`), text, "utf8");
     return { ok: true, id: parsed.id };
   }
   return installTheme(projectDir, { url: target });
@@ -18768,7 +18929,7 @@ function scaffoldTheme(projectDir, name) {
     version: "0.1.0",
     created: today
   };
-  writeFileSync14(dest, `${JSON.stringify(starter, null, 2)}
+  writeFileSync15(dest, `${JSON.stringify(starter, null, 2)}
 `, "utf8");
 }
 function publishTheme(file, githubUser) {
@@ -18795,7 +18956,7 @@ function publishTheme(file, githubUser) {
       updated.author = githubUser;
       const updatedRaw = `${JSON.stringify(updated, null, 2)}
 `;
-      writeFileSync14(resolved, updatedRaw, "utf8");
+      writeFileSync15(resolved, updatedRaw, "utf8");
       info(`Set author to @${githubUser} in ${file}.`);
     } catch {
     }
