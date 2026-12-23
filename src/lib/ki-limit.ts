@@ -16,10 +16,11 @@
  * @functions
  *  → parseEurLimit: reads "2", "2,50", "2.5 €"
  *  → sessionEur, usedEur: € of one session, of all sessions of a ticket
+ *  → runShare: the row of one run of a session (t107 Q.38 B)
  *  → shownEur: amount and mark ("≥", "≈") for the Sessions table
  *  → eurPerToken, eurToTokens, tokensToEur: conversion for the two fields
  *
- * @exports DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, shownEur, eurPerToken, eurToTokens, tokensToEur
+ * @exports DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, runShare, usedEur, shownEur, eurPerToken, eurToTokens, tokensToEur
  */
 
 import { costAt, priceOrHighest } from './pricing.js';
@@ -57,9 +58,41 @@ function tokensUsd(t: Tokens, model: string | undefined): number {
   return costAt(usage, priceOrHighest(model));
 }
 
+function sessionUsd(record: SessionRecord): number {
+  return record.usd ?? tokensUsd(record, record.model);
+}
+
 export function sessionEur(record: SessionRecord, eurPerUsd: number | undefined): number {
   const written = record.knownUsd === undefined ? record.eur : undefined;
-  return written ?? (record.usd ?? tokensUsd(record, record.model)) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+  return written ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+}
+
+/**
+ * 📖 t107 Q.38 B: the row of one run. `whole` holds the numbers of the whole
+ * session (Claude Code's log), `earlier` the rows of the same session written
+ * by its earlier runs; the rest is this run's share. So the rows always add up
+ * to the session, and the € limit counts nothing twice and misses nothing.
+ */
+export function runShare(whole: SessionRecord, earlier: SessionRecord[], eurPerUsd: number | undefined): SessionRecord {
+  const rest = (total: number, of: (r: SessionRecord) => number, digits: number) =>
+    Math.max(0, Number((total - earlier.reduce((sum, r) => sum + of(r), 0)).toFixed(digits)));
+  const share: SessionRecord = {
+    ...whole,
+    input: rest(whole.input, r => r.input, 0),
+    cacheWrite: rest(whole.cacheWrite, r => r.cacheWrite, 0),
+    cacheRead: rest(whole.cacheRead, r => r.cacheRead, 0),
+    output: rest(whole.output, r => r.output, 0),
+  };
+  if (whole.usd !== undefined) share.usd = rest(whole.usd, sessionUsd, 4);
+  if (whole.knownUsd !== undefined) {
+    share.knownUsd = rest(whole.knownUsd, r => r.knownUsd ?? sessionUsd(r), 4);
+    // 📖 Only earlier runs used a model without price: this run's amount is exact, no "≥" (t102 Q.15).
+    if (share.usd !== undefined && share.usd - share.knownUsd < 0.0002) delete share.knownUsd;
+  }
+  if (whole.eur !== undefined) {
+    share.eur = rest(whole.eur, r => whole.knownUsd === undefined ? sessionEur(r, eurPerUsd) : shownEur([r], eurPerUsd).eur, 2);
+  }
+  return share;
 }
 
 export function usedEur(sessions: SessionRecord[], eurPerUsd: number | undefined): number {
