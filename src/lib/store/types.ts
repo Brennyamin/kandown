@@ -6,6 +6,7 @@
  */
 
 import type { Column, Filters, BoardTask, Density, ViewMode, Subtask, TaskFrontmatter, KandownConfig, TaskContent, SearchMatch, SessionIndexEntryPayload, DetectedHarness, PermissionMode } from '../types';
+import type { TaskSearchText } from '../text-filter';
 import type { RecentProject, ServerAgentHook, SkillPayload } from '../filesystem';
 import type { ConflictType, AgentEditsBoardEvent, AgentAutopilotEvent } from '../watcher';
 import type { AgentChatEvent, ChatFoldState } from '../agent-chat-events';
@@ -349,6 +350,8 @@ export interface State {
 
   // Content search cache (loaded lazily when >10 tasks, eagerly otherwise)
   taskContents: Map<string, TaskContent>;
+  /** 📖 t136: searchable text of every task for the text filter (src/lib/text-filter.ts), refilled on every board load. */
+  taskTexts: Map<string, TaskSearchText>;
   searchMatches: Map<string, SearchMatch[]>;
 
   // UI state

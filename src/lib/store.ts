@@ -71,6 +71,7 @@ import { buildColumnsFromTasks, extractSubtasks, injectSubtasks, parseTaskFile, 
 import { contentHash } from './task-content-hash';
 import { rankInsertIndex } from './open-task-move';
 import { resolveTransition, resolveDependencyStatus, terminalStatus } from './dependencies';
+import { buildTaskTexts, DEFAULT_TEXT_FILTER, type TaskSearchText } from './text-filter';
 import { doneDateOnWrite, isDoneColumn, withDoneDate } from './done-date';
 import { applyProjectTheme } from './theme';
 import { fileWatcher } from './watcher';
@@ -189,6 +190,8 @@ interface State {
 
   // Content search cache (loaded lazily when >10 tasks, eagerly otherwise)
   taskContents: Map<string, TaskContent>;
+  /** 📖 t136: searchable text of every task for the text filter (src/lib/text-filter.ts), refilled on every board load. */
+  taskTexts: Map<string, TaskSearchText>;
   searchMatches: Map<string, SearchMatch[]>;
 
   // UI state
@@ -631,6 +634,7 @@ export const useStore = create<State>((set, get, api) => ({
   showMetadata: true,
 
   taskContents: new Map(),
+  taskTexts: new Map(),
   searchMatches: new Map(),
 
   // 📖 Guarded: importing this module must not crash outside a browser
@@ -638,7 +642,7 @@ export const useStore = create<State>((set, get, api) => ({
   viewMode: ((typeof localStorage !== 'undefined' && localStorage.getItem('kandown:view')) as ViewMode) || 'board',
   density: ((typeof localStorage !== 'undefined' && localStorage.getItem('kandown:density')) as Density) || 'comfortable',
   sidebarExpanded: typeof localStorage !== 'undefined' && localStorage.getItem('kandown:sidebar') === 'expanded',
-  filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [] },
+  filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [], text: DEFAULT_TEXT_FILTER },
   commandOpen: false,
   cheatsheetOpen: false,
   drawerTaskId: null,
@@ -1101,6 +1105,7 @@ export const useStore = create<State>((set, get, api) => ({
         archivedTasks,
         boardTitle: 'Project Kanban',
         projectName,
+        taskTexts: buildTaskTexts(tasks),
         taskContents: nextContents,
         searchMatches: new Map(),
       });
@@ -1221,7 +1226,7 @@ export const useStore = create<State>((set, get, api) => ({
         }));
         const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
-        set({ boardTitle: 'Project Kanban', columns, archivedTasks });
+        set({ boardTitle: 'Project Kanban', columns, archivedTasks, taskTexts: buildTaskTexts(tasks) });
 
         const totalTasks = columns.reduce((acc, col) => acc + col.tasks.length, 0);
         const nextContents = new Map<string, TaskContent>();
@@ -1244,7 +1249,7 @@ export const useStore = create<State>((set, get, api) => ({
         }));
         const columns = buildColumnsFromTasks(parsedTasks, config.board.columns, terminalStatus(config));
         const archivedTasks = extractArchivedTasks(parsedTasks);
-        set({ boardTitle: 'Project Kanban', columns, archivedTasks });
+        set({ boardTitle: 'Project Kanban', columns, archivedTasks, taskTexts: buildTaskTexts(tasks) });
 
         const totalTasks = columns.reduce((acc, col) => acc + col.tasks.length, 0);
         const nextContents = new Map<string, TaskContent>();
@@ -2068,7 +2073,7 @@ export const useStore = create<State>((set, get, api) => ({
     }
   },
   clearFilters: () =>
-    set({ filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [] }, searchMatches: new Map() }),
+    set(state => ({ filters: { search: '', priority: null, tag: null, assignee: null, ownerType: null, category: [], priorities: [], elements: [], text: { ...state.filters.text, text: '' } }, searchMatches: new Map() })),
 
   setCommandOpen: (open) => set({ commandOpen: open }),
   setCheatsheetOpen: (open) => set({ cheatsheetOpen: open }),

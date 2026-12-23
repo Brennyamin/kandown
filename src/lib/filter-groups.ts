@@ -1,7 +1,7 @@
 /**
  * @file Which properties the filter row offers
  * @description The gear at the right of the filter row switches Category,
- * Element and Priority on or off in the row. Remembered in this browser only
+ * Element, Priority and Text (t136) on or off in the row. Remembered in this browser only
  * (user choice). A hidden property's filter is reset, so no invisible filter
  * stays active.
  *
@@ -11,13 +11,13 @@
  * @exports FilterGroup, FILTER_GROUPS, FILTER_GROUPS_STORAGE_KEY, readFilterGroups, writeFilterGroups
  */
 
-export const FILTER_GROUPS = ['category', 'element', 'priority'] as const;
+export const FILTER_GROUPS = ['category', 'element', 'priority', 'text'] as const;
 export type FilterGroup = typeof FILTER_GROUPS[number];
 
 export const FILTER_GROUPS_STORAGE_KEY = 'kandown:filter-groups';
 
 export function readFilterGroups(): Record<FilterGroup, boolean> {
-  const all = { category: true, element: true, priority: true };
+  const all = { category: true, element: true, priority: true, text: true };
   try {
     if (typeof localStorage === 'undefined') return all;
     const raw = JSON.parse(localStorage.getItem(FILTER_GROUPS_STORAGE_KEY) ?? 'null') as unknown;

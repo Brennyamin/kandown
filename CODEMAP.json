@@ -2266,7 +2266,7 @@
     },
     {
       "path": "src/components/Board.tsx",
-      "lines": 409,
+      "lines": 412,
       "title": "Board view",
       "summary": "Renders the horizontal kanban board, filters tasks per column, wires drag-and-drop state, and forwards content-search matches to cards.",
       "functions": [
@@ -2354,13 +2354,13 @@
     },
     {
       "path": "src/components/CategoryFilterRow.tsx",
-      "lines": 278,
+      "lines": 336,
       "title": "Filter row above the board, list and open task",
-      "summary": "Two chip groups: → Category: every category on the board, plus None.",
+      "summary": "One pill per property: → Category: every category on the board, plus None.",
       "functions": [
         {
-          "name": "CategoryFilterRow",
-          "summary": "the chip row, drives filters.category, filters.elements and filters.priorities"
+          "name": "CategoryFilterRow: the chip row, drives filters.category, filters.elements, filters.priorities and filters.text",
+          "summary": null
         }
       ],
       "exports": "CategoryFilterRow"
@@ -2663,7 +2663,7 @@
     },
     {
       "path": "src/components/ListView.tsx",
-      "lines": 510,
+      "lines": 513,
       "title": "List view",
       "summary": "Renders board columns as vertically stacked horizontal sections, with dense task rows, filter/search previews, task drops between sections, and vertical section reordering.",
       "functions": [
@@ -2868,7 +2868,7 @@
     },
     {
       "path": "src/components/TaskWorkspace.tsx",
-      "lines": 1139,
+      "lines": 1143,
       "title": "Desktop opened-task workspace",
       "summary": "Replaces the desktop task modal with a split workspace: a grouped task navigator on the left and the existing task editor surface on the right, including the shared markdown-backed subtask editor, while mobile keeps using the original…",
       "functions": [
@@ -4315,6 +4315,12 @@
       "summary": "→ Title and meta line (T91, category, ...) sit in the fixed header under Back; only the content below them scrolls (review t91)."
     },
     {
+      "path": "src/lib/__tests__/text-filter-t136.spec.ts",
+      "lines": 164,
+      "title": "Text filter of the filter row (t136)",
+      "summary": "The \"Text\" pill finds tasks by a piece of text, with \"Match case\" and five places to search, each on or off."
+    },
+    {
       "path": "src/lib/__tests__/token-refresh.spec.ts",
       "lines": 54,
       "title": "Daemon token refresh tests",
@@ -5357,7 +5363,7 @@
       "path": "src/lib/filter-groups.ts",
       "lines": 42,
       "title": "Which properties the filter row offers",
-      "summary": "The gear at the right of the filter row switches Category, Element and Priority on or off in the row.",
+      "summary": "The gear at the right of the filter row switches Category, Element, Priority and Text (t136) on or off in the row.",
       "functions": [
         {
           "name": "readFilterGroups",
@@ -5949,7 +5955,7 @@
     },
     {
       "path": "src/lib/store.ts",
-      "lines": 2500,
+      "lines": 2505,
       "title": "Kandown Zustand store",
       "summary": "Central state container for project handles, task-derived board data, config, filters, task drawer editing, content-search cache, recent projects, toast notifications, and watcher-driven browser/audio notifications.",
       "functions": [
@@ -6143,13 +6149,13 @@
     },
     {
       "path": "src/lib/store/projectSlice.ts",
-      "lines": 393,
+      "lines": 395,
       "title": "Zustand store slice — project lifecycle",
       "summary": "Opening a project (file-picker or recent), server-mode auto-open, config load/update, and the full board reload."
     },
     {
       "path": "src/lib/store/types.ts",
-      "lines": 595,
+      "lines": 598,
       "title": "Zustand store — shared types",
       "summary": "State shape and supporting interfaces used across every store slice."
     },
@@ -6383,6 +6389,35 @@
       "exports": "normalizeTaskRouteId, getProjectSlugFromLocation, getTaskIdFromLocation, buildBoardUrl, buildTaskUrl"
     },
     {
+      "path": "src/lib/text-filter.ts",
+      "lines": 109,
+      "title": "Text filter of the filter row (t136)",
+      "summary": "The \"Text\" pill of the filter row (CategoryFilterRow) finds tasks by a piece of text.",
+      "functions": [
+        {
+          "name": "taskSearchText       : the searchable text of one task, per place",
+          "summary": null
+        },
+        {
+          "name": "buildTaskTexts       : the same for all tasks of a load, by task id",
+          "summary": null
+        },
+        {
+          "name": "isTextFilterActive   : is there a text and at least one place to search?",
+          "summary": null
+        },
+        {
+          "name": "passesTextFilter     : does a task contain the text in a chosen place?",
+          "summary": null
+        },
+        {
+          "name": "readTextFilter / writeTextFilter : remembered per board",
+          "summary": null
+        }
+      ],
+      "exports": "TEXT_SECTIONS, TextSection, TextFilter, TaskSearchText, DEFAULT_TEXT_FILTER, taskSearchText, buildTaskTexts, isTextFilterActive, passesTextFilter, textFilterStorageKey, readTextFilter, writeTextFilter"
+    },
+    {
       "path": "src/lib/text-view.ts",
       "lines": 36,
       "title": "Write / Preview view of the plain text fields",
@@ -6469,7 +6504,7 @@
     },
     {
       "path": "src/lib/types.ts",
-      "lines": 704,
+      "lines": 708,
       "title": "Shared domain types",
       "summary": "Defines the board, task, config, filter, search, and appearance contracts shared by the Kandown web UI, CLI, TUI, and persistence adapters.",
       "exports": "Priority, OwnerType, Subtask, TaskProgress, BoardTask, Column, ParsedBoard, TaskFrontmatter, ParsedTask, MoveTaskResult, SearchMatchSection, SearchMatch, TaskContent, Density, ViewMode, ThemeMode, SkinId, FontId, NotificationSoundId, Filters, ColumnRole, ColumnAgentMeta, WorkflowSelectionConfig, TaskTrackingCadence, WorkOutputDetailMode, TuiConfig, AgentsConfig, AutopilotConfig, TaskFilenameMode, KandownConfig, DEFAULT_COLUMNS, DEFAULT_WORK_OUTPUT, DEFAULT_COLUMN_META, DEFAULT_CONFIG, PermissionMode, PERMISSION_MODES, PermissionSupport, DetectedHarness, SessionIndexEntryPayload, AgentSessionPayload"

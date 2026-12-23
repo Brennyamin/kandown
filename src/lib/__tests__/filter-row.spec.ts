@@ -51,9 +51,9 @@ describe('filter row', () => {
   it('shows "×" only for a property with a filter and resets only that one', () => {
     act(() => root.render(h(CategoryFilterRow)));
     expect(host.querySelectorAll('[data-clear-filter]')).toHaveLength(0);
-    // 📖 "Filter", three gray pills (Category, Element, Priority), no counts.
+    // 📖 "Filter", four gray pills (Category, Element, Priority, Text), no counts.
     expect(host.textContent).toMatch(/^Filter/);
-    expect([...host.querySelectorAll('[data-filter-group]')].map(g => (g as HTMLElement).dataset.filterGroup)).toEqual(['category', 'element', 'priority']);
+    expect([...host.querySelectorAll('[data-filter-group]')].map(g => (g as HTMLElement).dataset.filterGroup)).toEqual(['category', 'element', 'priority', 'text']);
     expect(host.querySelector('[data-category-key="bug"]')!.textContent).toBe('BUG');
     expect(host.querySelector('[data-priority-key="P1"]')!.textContent).toBe('P1');
 
@@ -91,11 +91,11 @@ describe('filter row', () => {
     expect(filters().elements).toEqual(['Export']);
     act(() => (host.querySelector('[data-filter-gear]') as HTMLButtonElement).click());
     act(() => (host.querySelector('[data-filter-group-toggle="element"]') as HTMLInputElement).click());
-    expect([...host.querySelectorAll('[data-filter-group]')].map(g => (g as HTMLElement).dataset.filterGroup)).toEqual(['category', 'priority']);
+    expect([...host.querySelectorAll('[data-filter-group]')].map(g => (g as HTMLElement).dataset.filterGroup)).toEqual(['category', 'priority', 'text']);
     expect(filters().elements).toEqual([]);
     act(() => root.render(null));
     act(() => root.render(h(CategoryFilterRow)));
-    expect([...host.querySelectorAll('[data-filter-group]')].map(g => (g as HTMLElement).dataset.filterGroup)).toEqual(['category', 'priority']);
+    expect([...host.querySelectorAll('[data-filter-group]')].map(g => (g as HTMLElement).dataset.filterGroup)).toEqual(['category', 'priority', 'text']);
   });
 });
 

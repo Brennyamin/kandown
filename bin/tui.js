@@ -56577,7 +56577,7 @@ import { spawn, execSync } from "child_process";
 import { homedir } from "os";
 
 // src/lib/version.ts
-var KANDOWN_VERSION = "0.59.77";
+var KANDOWN_VERSION = "0.59.80";
 
 // src/cli/lib/updater.ts
 import { fileURLToPath } from "url";
