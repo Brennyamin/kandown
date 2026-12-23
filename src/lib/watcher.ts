@@ -43,7 +43,7 @@ export type ConflictType = 'none' | 'body-only' | 'metadata-only' | 'full';
 
 /* ═════════════ Agent edit board events (t309, frozen daemon contract) ═════════════ */
 
-/** 📖 An agent session started editing one task. The UI shows a border beam
+/** 📖 An agent session started editing one task. The UI shows a glow
  * on the card and locks the open editor for that task. */
 export interface AgentEditStartedEvent {
   type: 'agent_edit_started';

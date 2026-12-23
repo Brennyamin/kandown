@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.74";
+    KANDOWN_VERSION = "0.59.75";
   }
 });
 
@@ -229,7 +229,7 @@ async function checkForUpdate(argv = process.argv) {
     }
   } catch {
   }
-  const latest = await new Promise((resolve16) => {
+  const latest = await new Promise((resolve17) => {
     const child2 = spawn("npm", ["view", "kandown", "version"], {
       timeout: 6e3,
       stdio: ["pipe", "pipe", "pipe"],
@@ -242,11 +242,11 @@ async function checkForUpdate(argv = process.argv) {
     });
     child2.stderr.on("data", () => {
     });
-    child2.on("error", () => resolve16(null));
+    child2.on("error", () => resolve17(null));
     child2.on("close", (code) => {
-      if (code !== 0) return resolve16(null);
+      if (code !== 0) return resolve17(null);
       const v = stdout.trim().replace(/^"|"$/g, "");
-      resolve16(v || null);
+      resolve17(v || null);
     });
   });
   if (!latest) return;
@@ -4478,16 +4478,16 @@ async function fetchDaemonInfo(port) {
   }
 }
 function isPortListening(port, timeoutMs = 400) {
-  return new Promise((resolve16) => {
+  return new Promise((resolve17) => {
     const socket = createConnection({ port, host: "127.0.0.1" }, () => {
       socket.destroy();
-      resolve16(true);
+      resolve17(true);
     });
-    socket.on("error", () => resolve16(false));
+    socket.on("error", () => resolve17(false));
     socket.setTimeout(timeoutMs);
     socket.on("timeout", () => {
       socket.destroy();
-      resolve16(false);
+      resolve17(false);
     });
   });
 }
@@ -4515,7 +4515,7 @@ async function waitForDaemon(kandownDir, timeoutMs = 8e3) {
     if (metadata && isProcessAlive(metadata.pid) && await isPortListening(metadata.port)) {
       return { running: true, metadata };
     }
-    await new Promise((resolve16) => setTimeout(resolve16, 120));
+    await new Promise((resolve17) => setTimeout(resolve17, 120));
   }
   return { running: false, metadata: null };
 }
@@ -4578,7 +4578,7 @@ async function stopProjectDaemon(kandownDir) {
   }
   const started = Date.now();
   while (Date.now() - started < 2500 && isProcessAlive(pid)) {
-    await new Promise((resolve16) => setTimeout(resolve16, 100));
+    await new Promise((resolve17) => setTimeout(resolve17, 100));
   }
   if (isProcessAlive(pid)) {
     try {
@@ -7163,7 +7163,7 @@ function cmdInit(rawArgs) {
 async function cmdUpdate(rawArgs) {
   const current = getCurrentVersion();
   log(`${c.bold}kandown update${c.reset} ${c.dim}\u2014 v${current}${c.reset}`);
-  const latest = await new Promise((resolve16) => {
+  const latest = await new Promise((resolve17) => {
     const child = spawn6("npm", ["view", "kandown", "version"], {
       timeout: 6e3,
       stdio: ["pipe", "pipe", "pipe"],
@@ -7176,11 +7176,11 @@ async function cmdUpdate(rawArgs) {
     });
     child.stderr.on("data", () => {
     });
-    child.on("error", () => resolve16(null));
+    child.on("error", () => resolve17(null));
     child.on("close", (code) => {
-      if (code !== 0) return resolve16(null);
+      if (code !== 0) return resolve17(null);
       const v = stdout.trim().replace(/^"|"$/g, "");
-      resolve16(v || null);
+      resolve17(v || null);
     });
   });
   if (latest && semverGt(latest, current) > 0) {
@@ -8085,12 +8085,12 @@ function cmdRank(rawArgs) {
 }
 
 // src/cli/commands/daemon.ts
-import { join as join36 } from "path";
+import { join as join39 } from "path";
 
 // src/cli/lib/server.ts
 import { createServer } from "http";
-import { existsSync as existsSync28, readFileSync as readFileSync26, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync14, statSync as statSync10, createReadStream as createReadStream4 } from "fs";
-import { basename as basename12, join as join35 } from "path";
+import { existsSync as existsSync31, readFileSync as readFileSync29, copyFileSync as copyFileSync3, unlinkSync as unlinkSync9, mkdirSync as mkdirSync16, statSync as statSync11, createReadStream as createReadStream4 } from "fs";
+import { basename as basename13, join as join38 } from "path";
 import { execFile as execFile2, spawn as spawn10 } from "child_process";
 import { promisify as promisify2 } from "util";
 
@@ -10938,7 +10938,7 @@ var NodeFsHandler = class {
         this._addToNodeFs(path, initialAdd, wh, depth + 1);
       }
     }).on(EV.ERROR, this._boundHandleError);
-    return new Promise((resolve16, reject) => {
+    return new Promise((resolve17, reject) => {
       if (!stream)
         return reject();
       stream.once(STR_END, () => {
@@ -10947,7 +10947,7 @@ var NodeFsHandler = class {
           return;
         }
         const wasThrottled = throttler ? throttler.clear() : false;
-        resolve16(void 0);
+        resolve17(void 0);
         previous.getChildren().filter((item) => {
           return item !== directory && !current.has(item);
         }).forEach((item) => {
@@ -11780,11 +11780,11 @@ init_task_filename();
 var CONTENT_CACHE_LIMIT = 200;
 var CONTENT_CACHE_MAX_BYTES = 512 * 1024;
 function hashFile2(filePath) {
-  return new Promise((resolve16, reject) => {
+  return new Promise((resolve17, reject) => {
     const hash = createHash3("sha256");
     const stream = createReadStream3(filePath);
     stream.on("data", (chunk) => hash.update(chunk));
-    stream.on("end", () => resolve16(hash.digest("hex")));
+    stream.on("end", () => resolve17(hash.digest("hex")));
     stream.on("error", reject);
   });
 }
@@ -13030,14 +13030,14 @@ function runAgentSync(opts) {
   const { taskId, kandownDir } = opts;
   const prepared = prepareAgentLaunch(opts);
   const { binary, args, contextFile, originalStatus, agentName } = prepared;
-  return new Promise((resolve16, reject) => {
+  return new Promise((resolve17, reject) => {
     const child = spawn8(binary, args, { stdio: "inherit", env: launchEnv(contextFile, taskId, kandownDir) });
     child.on("error", (e) => {
       rollbackTaskStatus(kandownDir, taskId, originalStatus);
       reject(new Error(`Failed to launch ${agentName}: ${e.message}`));
     });
     child.on("exit", (code) => {
-      resolve16({ exitCode: code ?? 0 });
+      resolve17({ exitCode: code ?? 0 });
     });
   });
 }
@@ -13211,6 +13211,605 @@ function getRunnerRegistry(kandownDir) {
   return cache;
 }
 
+// src/cli/lib/ki/live.ts
+import { spawnSync as spawnSync3 } from "child_process";
+import { resolve as resolve13 } from "path";
+
+// src/cli/lib/ki/instance.ts
+init_atomic_write();
+import { existsSync as existsSync28, mkdirSync as mkdirSync14, readFileSync as readFileSync26, rmSync as rmSync2, writeFileSync as writeFileSync9 } from "fs";
+import { join as join35 } from "path";
+
+// src/cli/lib/ki/types.ts
+var PERMISSION_MODE = {
+  vorsichtig: "acceptEdits",
+  auto: "auto",
+  alles: "bypassPermissions"
+};
+var ASSIGNEE_KI = "KI";
+var ASSIGNEE_HUMAN = "Human";
+var ASSIGNEE_MONEY = "Money";
+function claudeProjectKey(path) {
+  return path.replace(/[^a-zA-Z0-9]/g, "-");
+}
+function hhmm(date) {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+// src/cli/lib/ki/instance.ts
+var Instance = class {
+  constructor(stateDir, projectRoot, deps) {
+    this.deps = deps;
+    this.path = join35(stateDir, `instanz-${claudeProjectKey(projectRoot)}.json`);
+  }
+  deps;
+  path;
+  read() {
+    try {
+      const parsed = JSON.parse(readFileSync26(this.path, "utf8"));
+      return typeof parsed.pid === "number" ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  record(mode, status) {
+    const now = this.deps.now().toISOString();
+    return { pid: this.deps.pid, started: now, mode, status, updated: now };
+  }
+  acquire(mode) {
+    mkdirSync14(join35(this.path, ".."), { recursive: true });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        writeFileSync9(this.path, JSON.stringify(this.record(mode, { activity: "startet" })), { flag: "wx" });
+        return { ok: true };
+      } catch (e) {
+        if (e.code !== "EEXIST") throw e;
+      }
+      const other2 = this.read();
+      if (other2 && other2.pid !== this.deps.pid && this.deps.isScriptAlive(other2.pid)) return { ok: false, other: other2 };
+      rmSync2(this.path, { force: true });
+    }
+    const other = this.read();
+    return other ? { ok: false, other } : { ok: false, other: this.record(mode, { activity: "unbekannt" }) };
+  }
+  /** Ends the running script and takes its place. Fails when it has not ended within `timeoutMs`. */
+  async replace(mode, timeoutMs = 12e4) {
+    const first = this.acquire(mode);
+    if (first.ok) return first;
+    this.deps.sendStop(first.other.pid);
+    for (let waited = 0; waited < timeoutMs; waited += 500) {
+      await this.deps.sleep(500);
+      if (!existsSync28(this.path) || !this.deps.isScriptAlive(first.other.pid)) {
+        const next = this.acquire(mode);
+        if (next.ok) return next;
+      }
+    }
+    return this.acquire(mode);
+  }
+  update(status) {
+    const current = this.read();
+    if (!current || current.pid !== this.deps.pid) return;
+    atomicWriteFileSync(this.path, JSON.stringify({ ...current, status, updated: this.deps.now().toISOString() }));
+  }
+  release() {
+    const current = this.read();
+    if (current && current.pid === this.deps.pid) rmSync2(this.path, { force: true });
+  }
+};
+function dayTime(iso) {
+  if (!iso) return "?";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "?";
+  return `${d.getDate()}.${d.getMonth() + 1}. ${hhmm(d)}`;
+}
+function describeInstance(other, requestedMode = other.mode) {
+  const s = other.status ?? { activity: "?" };
+  const one = (ticket, sessionId, since) => `${ticket}${sessionId ? ` (Session ${sessionId.slice(0, 8)}\u2026, seit ${dayTime(since)})` : ""}`;
+  const runs = s.runs?.length ? s.runs : s.ticket ? [{ ticket: s.ticket, sessionId: s.sessionId, since: s.since }] : [];
+  const now = runs.length === 0 ? [`  Jetzt: ${s.activity}`] : runs.length === 1 ? [`  Jetzt: ${s.activity} ${one(runs[0].ticket, runs[0].sessionId, runs[0].since)}`] : [`  Jetzt: ${runs.length} L\xE4ufe`, ...runs.map((r) => `    ${one(r.ticket, r.sessionId, r.since)}`)];
+  return [
+    `kandown ki l\xE4uft schon f\xFCr dieses Projekt (Prozess ${other.pid}, seit ${dayTime(other.started)}, Modus \u201E${other.mode}\u201C).`,
+    ...now,
+    `  Stand von ${dayTime(other.updated)}`,
+    `Die laufende Instanz beenden und neu starten: kandown ki --modus ${requestedMode} --ersetzen`
+  ];
+}
+
+// src/cli/lib/ki/run.ts
+import { existsSync as existsSync30, mkdirSync as mkdirSync15, readdirSync as readdirSync12, readFileSync as readFileSync28, rmSync as rmSync3, writeFileSync as writeFileSync10 } from "fs";
+import { homedir as homedir15 } from "os";
+import { join as join37 } from "path";
+
+// src/cli/lib/ki/activity.ts
+import { basename as basename12 } from "path";
+var TARGET_LENGTH = 60;
+function targetOf(input) {
+  const text = (key) => typeof input[key] === "string" ? input[key] : "";
+  if (text("file_path")) return basename12(text("file_path"));
+  return text("status") || text("description") || text("pattern") || text("query") || text("skill");
+}
+function describeTool(name, input) {
+  const mcp = name.match(/^mcp__(.+?)__(.+)$/);
+  const short = !mcp ? name : mcp[1] === "kandown" ? mcp[2] : `${mcp[1]}: ${mcp[2]}`;
+  const target = input && typeof input === "object" ? targetOf(input).replace(/\s+/g, " ").trim() : "";
+  if (!target) return short;
+  return `${short} ${target.length > TARGET_LENGTH ? `${target.slice(0, TARGET_LENGTH - 1)}\u2026` : target}`;
+}
+function formatDuration(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1e3));
+  const two = (n2) => String(n2).padStart(2, "0");
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor(seconds / 60) % 60;
+  return h ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`;
+}
+function runStatusLine(run, now) {
+  const duration = formatDuration(now.getTime() - new Date(run.since).getTime());
+  const last = run.lastTool ? `, zuletzt: ${run.lastTool}` : "";
+  return `\u23F3 ${run.ticket} l\xE4uft seit ${duration}, ${run.output.toLocaleString("de-DE")} Output-Tokens${last}`;
+}
+var StatusLine = class {
+  constructor(out) {
+    this.out = out;
+  }
+  out;
+  lines = [];
+  /** Lines on the screen right now. */
+  drawn = 0;
+  /** Shows these lines at the bottom in place of the ones before. */
+  update(lines) {
+    this.clear();
+    this.lines = lines;
+    this.draw();
+  }
+  /** Other output: above the status lines. */
+  print(write) {
+    this.clear();
+    write();
+    this.draw();
+  }
+  clear() {
+    if (!this.drawn) return;
+    this.out.write(`\r\x1B[2K${"\x1B[1A\x1B[2K".repeat(this.drawn - 1)}`);
+    this.drawn = 0;
+  }
+  draw() {
+    if (!this.out.isTTY || !this.lines.length) return;
+    const width = Math.max(10, (this.out.columns || 80) - 2);
+    this.out.write(this.lines.map((l) => l.length > width ? `${l.slice(0, width - 1)}\u2026` : l).join("\n"));
+    this.drawn = this.lines.length;
+  }
+};
+
+// src/cli/lib/ki/session-log.ts
+import { existsSync as existsSync29, readdirSync as readdirSync11, readFileSync as readFileSync27, statSync as statSync10 } from "fs";
+import { join as join36 } from "path";
+function n(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+function messageUsage(usage) {
+  const write = n(usage.cache_creation_input_tokens);
+  const split = usage.cache_creation;
+  const write1h = split && typeof split === "object" ? n(split.ephemeral_1h_input_tokens) : 0;
+  return {
+    input: n(usage.input_tokens),
+    cacheWrite5m: Math.max(0, write - write1h),
+    cacheWrite1h: write1h,
+    cacheRead: n(usage.cache_read_input_tokens),
+    output: n(usage.output_tokens)
+  };
+}
+function answerOf(entry) {
+  if (entry.type !== "assistant") return null;
+  const message = entry.message;
+  if (!message || typeof message !== "object") return null;
+  const usage = message.usage;
+  if (!usage || typeof usage !== "object") return null;
+  const key = typeof message.id === "string" && message.id ? message.id : typeof entry.uuid === "string" ? entry.uuid : "";
+  if (!key) return null;
+  const model = typeof message.model === "string" && message.model && !message.model.startsWith("<") ? message.model : void 0;
+  return {
+    key,
+    answer: {
+      model,
+      effort: typeof entry.effort === "string" && entry.effort ? entry.effort : void 0,
+      time: typeof entry.timestamp === "string" ? entry.timestamp : void 0,
+      ...messageUsage(usage)
+    }
+  };
+}
+function summarizeSessionLog(texts) {
+  const answers = /* @__PURE__ */ new Map();
+  for (const text of texts) {
+    for (const line of text.split("\n")) {
+      if (!line.includes('"assistant"')) continue;
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!entry || typeof entry !== "object") continue;
+      const found = answerOf(entry);
+      if (found) answers.set(found.key, found.answer);
+    }
+  }
+  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, usd: 0, limitUsd: 0, unpricedModels: [] };
+  let lastModelTime = "";
+  let lastEffortTime = "";
+  for (const a of answers.values()) {
+    summary.input += a.input;
+    summary.cacheWrite += a.cacheWrite5m + a.cacheWrite1h;
+    summary.cacheRead += a.cacheRead;
+    summary.output += a.output;
+    const time = a.time ?? "";
+    if (time && (!summary.last || time > summary.last)) summary.last = time;
+    if (a.model && time >= lastModelTime) {
+      summary.model = a.model;
+      lastModelTime = time;
+    }
+    if (a.effort && time >= lastEffortTime) {
+      summary.effort = a.effort;
+      lastEffortTime = time;
+    }
+    const tokens = a.input + a.cacheWrite5m + a.cacheWrite1h + a.cacheRead + a.output;
+    if (tokens === 0) continue;
+    summary.limitUsd += costAt(a, priceOrHighest(a.model));
+    const cost = messageCostUsd(a, a.model);
+    if (cost === null) {
+      const name = a.model ?? "(unknown)";
+      if (!summary.unpricedModels.includes(name)) summary.unpricedModels.push(name);
+    } else {
+      summary.usd += cost;
+    }
+  }
+  return summary;
+}
+function findSessionLogFiles(projectsDir, sessionId) {
+  if (!existsSync29(projectsDir)) return { main: null, subagents: [] };
+  for (const project of readdirSync11(projectsDir)) {
+    const main2 = join36(projectsDir, project, `${sessionId}.jsonl`);
+    if (!existsSync29(main2)) continue;
+    const subDir = join36(projectsDir, project, sessionId, "subagents");
+    const subagents = existsSync29(subDir) ? readdirSync11(subDir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => join36(subDir, f)) : [];
+    return { main: main2, subagents };
+  }
+  return { main: null, subagents: [] };
+}
+function readSessionRecord(projectsDir, sessionId, options = {}) {
+  const { main: main2, subagents } = findSessionLogFiles(projectsDir, sessionId);
+  if (!main2) return null;
+  const texts = [main2, ...subagents].map((file) => readFileSync27(file, "utf8"));
+  const summary = summarizeSessionLog(texts);
+  const record = {
+    id: sessionId,
+    last: summary.last ?? "",
+    kb: Math.round(statSync10(main2).size / 1024),
+    input: summary.input,
+    cacheWrite: summary.cacheWrite,
+    cacheRead: summary.cacheRead,
+    output: summary.output,
+    source: options.source ?? "claude-code"
+  };
+  if (summary.model) record.model = summary.model;
+  if (summary.effort) record.effort = summary.effort;
+  if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 1e4) / 1e4;
+  if (summary.unpricedModels.length > 0) record.knownUsd = Math.round(summary.usd * 1e4) / 1e4;
+  if (options.eurPerUsd && options.eurPerUsd > 0) {
+    record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
+  }
+  if (options.note) record.note = options.note;
+  return record;
+}
+
+// src/cli/lib/ki/run.ts
+function versionOf(text) {
+  return (text.match(/(\d+(?:\.\d+)+)/)?.[1] ?? "0").split(".").map(Number);
+}
+function compareVersions(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+function findClaudeBin(onPath, home = homedir15(), askVersion = () => "") {
+  const candidates = [];
+  if (onPath) candidates.push(onPath);
+  for (const candidate of [join37(home, ".local", "bin", "claude"), join37(home, ".claude", "local", "claude")]) {
+    if (existsSync30(candidate)) candidates.push(candidate);
+  }
+  const extensions = join37(home, ".vscode", "extensions");
+  if (existsSync30(extensions)) {
+    const folders = readdirSync12(extensions).filter((f) => f.startsWith("anthropic.claude-code-")).sort((a, b) => compareVersions(versionOf(b), versionOf(a)));
+    for (const folder of folders) {
+      const bin = join37(extensions, folder, "resources", "native-binary", "claude");
+      if (existsSync30(bin)) {
+        candidates.push(bin);
+        break;
+      }
+    }
+  }
+  const unique = [...new Set(candidates)];
+  if (unique.length <= 1) return unique[0] ?? null;
+  const versions = new Map(unique.map((bin) => [bin, versionOf(askVersion(bin))]));
+  return unique.reduce((best, bin) => compareVersions(versions.get(bin), versions.get(best)) > 0 ? bin : best);
+}
+function mergeLines(folders, projectRoot = "") {
+  const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
+  return [
+    `Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
+    "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann alle Tests. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
+    "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist.",
+    "3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
+    "4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
+    "Test rot oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Bericht mit add_report, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Bericht und \u201ETodo\u201C, nicht \u201EDone\u201C.",
+    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
+  ];
+}
+function ruleLines(working, projectRoot = "") {
+  const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C)` : "";
+  return [
+    "Regeln f\xFCr die Arbeit am Ticket:",
+    "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
+    "- Nur bauen, was gew\xFCnscht ist. Ist etwas mehrdeutig oder h\xE4ltst du Zus\xE4tzliches f\xFCr sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.",
+    "- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabh\xE4ngig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abh\xE4ngen, kommen in der n\xE4chsten Runde.",
+    "- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
+    "- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.",
+    "- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter kl\xE4ren und offen lassen. Beantwortete Fragen bleiben stehen.",
+    "- Bemerkte Abh\xE4ngigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.",
+    ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`] : [],
+    "- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was ge\xE4ndert, wie getestet, was ungepr\xFCft ist. Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
+  ];
+}
+function dodOwnerLines() {
+  return [
+    "Zust\xE4ndigkeit der DODs (gilt vor \xE4lteren Regeln, auch vor \u201EDODs ohne Vorsilbe gelten als [Human]\u201C in CLAUDE.md):",
+    "- Steht am DOD oder in der Beschreibung \u201EHuman\u201C als Kennzeichnung, egal wie geschrieben (\u201EHUMAN:\u201C, \u201Ehuman:\u201C, \u201E[Human]\u201C, \u201E(human)\u201C), macht, pr\xFCft oder best\xE4tigt es der Nutzer. Solche DODs hakst du nie ab.",
+    "- Ohne diese Kennzeichnung entscheidest du selbst und machst es m\xF6glichst selbst: umsetzen, pr\xFCfen und mit Beleg (Test, VM, Foto) abhaken.",
+    "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD \u201EHUMAN: \u2026\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
+  ];
+}
+function buildPrompt2(input) {
+  const lines = [];
+  lines.push(input.resume ? `Weiter mit Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task neu: Neue Antworten stehen im Feld \u201Eanswer\u201C der Fragen.` : `Du arbeitest an Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task; Antworten stehen im Feld \u201Eanswer\u201C der Fragen.`);
+  if (input.instructions?.trim()) {
+    lines.push(`Arbeitsauftrag der Spalte \u201E${input.column}\u201C: ${input.instructions.trim()}`);
+  }
+  const reading = input.folders.filter((f) => f.readOnly);
+  if (reading.length) {
+    lines.push(`Lese-Ordner auf dem Hauptzweig (nur lesen, nichts \xE4ndern; \xC4nderungen dort werden vor dem n\xE4chsten Lauf verworfen): ${reading.map((f) => `${f.path} (${f.mainBranch})`).join("; ")}.`);
+  }
+  const working = input.folders.filter((f) => !f.readOnly);
+  if (working.length) {
+    lines.push(`Deine Ordner (nur dort arbeiten, nie im Projektordner des Nutzers): ${working.map((f) => `${f.path} (Zweig ${input.id}, Hauptzweig ${f.mainBranch})`).join("; ")}.`);
+    for (const f of input.folders.filter((f2) => f2.conflict)) {
+      lines.push(`Das Aktualisieren von ${f.path} auf ${f.mainBranch} (rebase) hat Konflikte. L\xF6se sie zuerst.`);
+    }
+  }
+  for (const line of input.extra ?? []) lines.push(line);
+  if (input.merge) {
+    lines.push(...mergeLines(input.folders, input.projectRoot));
+    return lines.join("\n");
+  }
+  lines.push(...dodOwnerLines());
+  lines.push(...ruleLines(working.length > 0, input.projectRoot));
+  return lines.join("\n");
+}
+function parseLimitReset(text, now) {
+  const epoch = text.match(/\|(\d{10})\b/);
+  if (epoch) return new Date(Number(epoch[1]) * 1e3);
+  const m = text.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = m[2] ? Number(m[2]) : 0;
+  const ampm = m[3]?.toLowerCase();
+  if (ampm === "pm" && hour < 12) hour += 12;
+  if (ampm === "am" && hour === 12) hour = 0;
+  if (hour > 23 || minute > 59) return null;
+  const at = new Date(now);
+  at.setHours(hour, minute, 0, 0);
+  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
+  return at;
+}
+function isLimitText(text) {
+  return /usage limit|session limit|weekly limit|limit reached|hit your .*limit/i.test(text);
+}
+function writeMcpConfig(input) {
+  const source = join37(input.projectRoot, ".mcp.json");
+  let servers = {};
+  if (existsSync30(source)) {
+    try {
+      servers = JSON.parse(readFileSync28(source, "utf8")).mcpServers ?? {};
+    } catch {
+      servers = {};
+    }
+  }
+  const existing = servers[input.serverName];
+  if (existing && Array.isArray(existing.args)) {
+    const args = existing.args.map(String);
+    const at = args.indexOf("--path");
+    if (at >= 0) args.splice(at, 2);
+    servers[input.serverName] = { ...existing, args: [...args, "--path", input.kandownDir] };
+  } else {
+    servers[input.serverName] = {
+      command: process.execPath,
+      args: [process.argv[1] ?? "kandown", "mcp", "--path", input.kandownDir],
+      env: { KANDOWN_NO_UPDATE: "1" }
+    };
+  }
+  for (const [name, entry] of Object.entries(input.replace ?? {})) servers[name] = entry;
+  mkdirSync15(input.stateDir, { recursive: true });
+  const file = join37(input.stateDir, `mcp-${input.fileKey}.json`);
+  writeFileSync10(file, JSON.stringify({ mcpServers: servers }, null, 2));
+  return file;
+}
+var RunRegistry = class {
+  constructor(stateDir, projectKey) {
+    this.stateDir = stateDir;
+    this.projectKey = projectKey;
+  }
+  stateDir;
+  projectKey;
+  path(id) {
+    return join37(this.stateDir, `${this.projectKey}-${id}.json`);
+  }
+  write(file) {
+    mkdirSync15(this.stateDir, { recursive: true });
+    writeFileSync10(this.path(file.ticket), JSON.stringify(file));
+  }
+  remove(id) {
+    rmSync3(this.path(id), { force: true });
+  }
+  all() {
+    if (!existsSync30(this.stateDir)) return [];
+    const prefix = `${this.projectKey}-`;
+    return readdirSync12(this.stateDir).filter((f) => f.startsWith(prefix) && f.endsWith(".json") && !f.startsWith("mcp-")).flatMap((f) => {
+      try {
+        const parsed = JSON.parse(readFileSync28(join37(this.stateDir, f), "utf8"));
+        return typeof parsed.ticket === "string" && typeof parsed.pid === "number" ? [parsed] : [];
+      } catch {
+        return [];
+      }
+    });
+  }
+};
+function startRun(request, events, deps) {
+  const expectedMode = PERMISSION_MODE[request.mode];
+  const args = [
+    "-p",
+    request.prompt,
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    expectedMode,
+    "--model",
+    request.model,
+    "--effort",
+    request.effort,
+    "--mcp-config",
+    request.mcpConfig,
+    ...request.resume ? ["--resume", request.sessionId] : ["--session-id", request.sessionId],
+    ...request.folders.slice(1).flatMap((f) => ["--add-dir", f.path])
+  ];
+  const cwd = request.folders[0]?.path ?? request.fallbackCwd;
+  mkdirSync15(cwd, { recursive: true });
+  let resultText = "";
+  let resultError = false;
+  let pauseNoted = false;
+  let currentSession = request.sessionId;
+  const pending = [];
+  const runEur = /* @__PURE__ */ new Map();
+  let limitStop = false;
+  let modeMismatch = null;
+  let handle = null;
+  let lastAssistantText = "";
+  const onLine = (line) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) return;
+    let event;
+    try {
+      event = JSON.parse(trimmed);
+    } catch {
+      return;
+    }
+    if (event.type === "system" && event.subtype === "init") {
+      if (typeof event.session_id === "string") currentSession = event.session_id;
+      const actual = typeof event.permissionMode === "string" ? event.permissionMode : typeof event.permission_mode === "string" ? event.permission_mode : null;
+      if (actual && actual !== expectedMode && !modeMismatch) {
+        modeMismatch = { expected: expectedMode, actual };
+        deps.log(`${request.ticket}: Modus \u201E${expectedMode}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C), Lauf wird beendet`);
+        handle?.stop();
+      }
+    } else if (event.type === "system" && event.subtype === "api_retry") {
+      const limit = event.usage_limit;
+      if (limit && typeof limit.resets_at === "number") {
+        pauseNoted = true;
+        const until = new Date(limit.resets_at * 1e3);
+        if (events.onUsagePause) pending.push(Promise.resolve(events.onUsagePause(currentSession, until)));
+      }
+    } else if (event.type === "assistant") {
+      if (pauseNoted) {
+        pauseNoted = false;
+        if (events.onUsageResume) pending.push(Promise.resolve(events.onUsageResume(currentSession)));
+      }
+      const message = event.message;
+      const usage = message?.usage;
+      if (Array.isArray(message?.content)) {
+        for (const block of message.content) {
+          if (block && typeof block === "object") {
+            const b = block;
+            if (b.type === "tool_use" && typeof b.name === "string") {
+              events.onTool?.(describeTool(b.name, b.input));
+            } else if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
+              lastAssistantText = b.text.trim();
+            }
+          }
+        }
+      }
+      if (message && typeof message.id === "string" && usage && typeof usage === "object") {
+        const model = typeof message.model === "string" && message.model ? message.model : request.model;
+        const usd = costAt(messageUsage(usage), priceOrHighest(model));
+        runEur.set(message.id, usd * (request.eurPerUsd ?? FALLBACK_EUR_PER_USD));
+        const fromStream = request.usedBefore + [...runEur.values()].reduce((a, b) => a + b, 0);
+        const total = Math.max(fromStream, request.spentFromLog?.(currentSession) ?? 0);
+        if (!limitStop && total >= request.stopAt) {
+          limitStop = true;
+          deps.log(`${request.ticket}: ${total.toFixed(2)} \u20AC, doppelte Grenze (${request.stopAt.toFixed(2)} \u20AC) erreicht, Lauf wird beendet`);
+          handle?.stop();
+        }
+      }
+    } else if (event.type === "result") {
+      resultError = event.is_error === true;
+      resultText = typeof event.result === "string" ? event.result : "";
+    }
+  };
+  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: "1" };
+  handle = deps.spawnClaude(args, cwd, env, onLine);
+  if (limitStop) handle.stop();
+  const started = handle;
+  const end = (async () => {
+    const code = await started.done;
+    await Promise.all(pending);
+    const failed = resultError || code !== 0;
+    const usageLimit = failed && isLimitText(resultText) ? { until: parseLimitReset(resultText, deps.now()) } : null;
+    const result = { code, resultError, usageLimit, limitStop, sessionId: currentSession };
+    if (modeMismatch) result.modeMismatch = modeMismatch;
+    if (lastAssistantText) result.lastAssistantText = lastAssistantText;
+    return result;
+  })();
+  return { handle: started, end };
+}
+
+// src/cli/lib/ki/live.ts
+function processCommands(pids) {
+  const commands = /* @__PURE__ */ new Map();
+  const valid = pids.filter((pid) => Number.isInteger(pid) && pid > 0);
+  if (!valid.length) return commands;
+  const r = spawnSync3("ps", ["-p", valid.join(","), "-o", "pid=,command="], { encoding: "utf8" });
+  for (const line of (r.stdout ?? "").split("\n")) {
+    const m = line.match(/^\s*(\d+)\s+(.*)$/);
+    if (m) commands.set(Number(m[1]), m[2] ?? "");
+  }
+  return commands;
+}
+function readKiLive(kandownDir, commandsOf = processCommands, settings = loadKiSettings(kandownDir)) {
+  const projectRoot = resolve13(kandownDir, "..");
+  const runs = new RunRegistry(settings.stateDir, claudeProjectKey(projectRoot)).all();
+  const script = new Instance(settings.stateDir, projectRoot, {
+    pid: -1,
+    now: () => /* @__PURE__ */ new Date(),
+    isScriptAlive: () => false,
+    sendStop: () => void 0,
+    sleep: () => Promise.resolve()
+  }).read();
+  const commands = commandsOf([...runs.map((r) => r.pid), ...script ? [script.pid] : []]);
+  return {
+    script: !!script && /\bki\b/.test(commands.get(script.pid) ?? ""),
+    tickets: runs.filter((r) => /claude/i.test(commands.get(r.pid) ?? "")).map((r) => r.ticket)
+  };
+}
+
 // src/cli/lib/agent/model-catalog.ts
 import { spawn as spawn9 } from "child_process";
 var BASELINE_MODELS = {
@@ -13333,7 +13932,7 @@ function mergeModels(baseline, discovered) {
   return { models: [...merged.values()], source: "discovered" };
 }
 async function discoverAcpModels(binPath, protocolArgs) {
-  return new Promise((resolve16) => {
+  return new Promise((resolve17) => {
     const child = spawn9(binPath, [...protocolArgs], {
       cwd: process.cwd(),
       stdio: ["pipe", "pipe", "ignore"]
@@ -13347,7 +13946,7 @@ async function discoverAcpModels(binPath, protocolArgs) {
       clearTimeout(timer);
       child.removeAllListeners();
       if (!child.killed) child.kill();
-      resolve16(result);
+      resolve17(result);
     };
     const timer = setTimeout(() => finish(null), DISCOVERY_TIMEOUT_MS);
     const send = (message) => {
@@ -13464,7 +14063,7 @@ function buildMentionSections(kandownDir, mentionedTaskIds) {
     const taskPath = findTaskPath(kandownDir, id);
     if (!taskPath) continue;
     try {
-      const content = readFileSync26(taskPath, "utf8");
+      const content = readFileSync29(taskPath, "utf8");
       const title2 = parseTaskFile(content).frontmatter.title || `Task ${id}`;
       sections += `## Task ${id}: ${title2}
 
@@ -13558,7 +14157,7 @@ var execFileAsync2 = promisify2(execFile2);
 async function isGitWorkTree(projectRoot) {
   const cached2 = gitWorkTreeCache.get(projectRoot);
   if (cached2 !== void 0) return cached2;
-  let inside = existsSync28(join35(projectRoot, ".git"));
+  let inside = existsSync31(join38(projectRoot, ".git"));
   if (!inside) {
     try {
       const { stdout } = await execFileAsync2("git", ["rev-parse", "--is-inside-work-tree"], {
@@ -13608,15 +14207,15 @@ function readRequestBody(req) {
 }
 function syncProjectKandownHtml(kandownDir) {
   try {
-    const projectHtml = join35(kandownDir, "kandown.html");
-    const distHtml = join35(PKG_ROOT, "dist", "index.html");
-    if (!existsSync28(distHtml)) return false;
-    if (!existsSync28(projectHtml)) {
+    const projectHtml = join38(kandownDir, "kandown.html");
+    const distHtml = join38(PKG_ROOT, "dist", "index.html");
+    if (!existsSync31(distHtml)) return false;
+    if (!existsSync31(projectHtml)) {
       copyFileSync3(distHtml, projectHtml);
       return true;
     }
-    const currentContent = readFileSync26(projectHtml, "utf8");
-    const newContent = readFileSync26(distHtml, "utf8");
+    const currentContent = readFileSync29(projectHtml, "utf8");
+    const newContent = readFileSync29(distHtml, "utf8");
     if (currentContent !== newContent) {
       atomicWriteFileSync(projectHtml, newContent);
       return true;
@@ -13627,7 +14226,7 @@ function syncProjectKandownHtml(kandownDir) {
 }
 function readDaemonPort(kandownDir) {
   try {
-    const raw = JSON.parse(readFileSync26(join35(kandownDir, "daemon.json"), "utf8"));
+    const raw = JSON.parse(readFileSync29(join38(kandownDir, "daemon.json"), "utf8"));
     return typeof raw.port === "number" && Number.isInteger(raw.port) ? raw.port : null;
   } catch {
     return null;
@@ -13697,7 +14296,7 @@ async function handleApi(req, res, url, kandownDir) {
       branch = null;
     }
     try {
-      worktree = statSync10(join35(projectRoot, ".git")).isFile();
+      worktree = statSync11(join38(projectRoot, ".git")).isFile();
     } catch {
       worktree = false;
     }
@@ -13705,7 +14304,7 @@ async function handleApi(req, res, url, kandownDir) {
   }
   if (path === "/api/update/check" && method === "GET") {
     const current = getCurrentVersion();
-    const latest = await new Promise((resolve16) => {
+    const latest = await new Promise((resolve17) => {
       const child = spawn10("npm", ["view", "kandown", "version"], {
         timeout: 4e3,
         stdio: ["pipe", "pipe", "pipe"],
@@ -13718,10 +14317,10 @@ async function handleApi(req, res, url, kandownDir) {
       });
       child.stderr.on("data", () => {
       });
-      child.on("error", () => resolve16(null));
+      child.on("error", () => resolve17(null));
       child.on("close", (code) => {
-        if (code !== 0) return resolve16(null);
-        resolve16(stdout.trim().replace(/^"|"$/g, "") || null);
+        if (code !== 0) return resolve17(null);
+        resolve17(stdout.trim().replace(/^"|"$/g, "") || null);
       });
     });
     const installed = getInstalledVersion() ?? current;
@@ -13737,7 +14336,7 @@ async function handleApi(req, res, url, kandownDir) {
   }
   if (path === "/api/update/apply" && method === "POST") {
     const current = getCurrentVersion();
-    const latest = await new Promise((resolve16) => {
+    const latest = await new Promise((resolve17) => {
       const child = spawn10("npm", ["view", "kandown", "version"], {
         timeout: 4e3,
         stdio: ["pipe", "pipe", "pipe"],
@@ -13748,8 +14347,8 @@ async function handleApi(req, res, url, kandownDir) {
       child.stdout.on("data", (d) => {
         stdout += d;
       });
-      child.on("error", () => resolve16(null));
-      child.on("close", (code) => resolve16(code === 0 ? stdout.trim() : null));
+      child.on("error", () => resolve17(null));
+      child.on("close", (code) => resolve17(code === 0 ? stdout.trim() : null));
     });
     const targetVersion = latest || current;
     const ok = await performGlobalPackageUpdate(`kandown@${targetVersion}`);
@@ -13781,8 +14380,8 @@ async function handleApi(req, res, url, kandownDir) {
   if (path === "/api/board") {
     if (method === "GET") {
       const tasksDir = getTasksDir(kandownDir);
-      const boardPath = join35(tasksDir, "board.md");
-      const text = existsSync28(boardPath) ? readFileSync26(boardPath, "utf8") : "";
+      const boardPath = join38(tasksDir, "board.md");
+      const text = existsSync31(boardPath) ? readFileSync29(boardPath, "utf8") : "";
       return writeText(res, 200, text);
     }
     if (method === "PUT") {
@@ -13792,8 +14391,8 @@ async function handleApi(req, res, url, kandownDir) {
       });
       req.on("end", () => {
         const tasksDir = getTasksDir(kandownDir);
-        if (!existsSync28(tasksDir)) mkdirSync14(tasksDir, { recursive: true });
-        atomicWriteFileSync(join35(tasksDir, "board.md"), body);
+        if (!existsSync31(tasksDir)) mkdirSync16(tasksDir, { recursive: true });
+        atomicWriteFileSync(join38(tasksDir, "board.md"), body);
         broadcastSseEvent({ type: "board" });
         writeJson(res, 200, { ok: true });
       });
@@ -13827,8 +14426,8 @@ async function handleApi(req, res, url, kandownDir) {
     }
   }
   if (path === "/api/instructions") {
-    const instructionsPath = join35(kandownDir, "kandown_work.md");
-    if (method === "GET") return writeText(res, 200, existsSync28(instructionsPath) ? readFileSync26(instructionsPath, "utf8") : "");
+    const instructionsPath = join38(kandownDir, "kandown_work.md");
+    if (method === "GET") return writeText(res, 200, existsSync31(instructionsPath) ? readFileSync29(instructionsPath, "utf8") : "");
     if (method === "PUT") {
       try {
         atomicWriteFileSync(instructionsPath, await readRequestBody(req));
@@ -14173,6 +14772,13 @@ ${message}`;
     const edits = agentEditRuntime && agentEditRuntimeDir === kandownDir ? agentEditRuntime.tracker.pendingPairs() : [];
     return writeJson(res, 200, { edits });
   }
+  if (path === "/api/agent/ki-live" && method === "GET") {
+    try {
+      return writeJson(res, 200, readKiLive(kandownDir));
+    } catch (error) {
+      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+  }
   const pendingMatch = path.match(/^\/api\/agent\/sessions\/([^/]+)\/pending$/);
   if (pendingMatch && method === "GET") {
     const sessionId = decodeURIComponent(pendingMatch[1]);
@@ -14297,9 +14903,9 @@ ${body.message}` : body.message;
       if (!ext) return writeText(res, 404, "Extension not found");
       const rel = parts.slice(2).join("/");
       if (!/^[a-zA-Z0-9._\/-]+$/.test(rel) || rel.includes("..")) return writeText(res, 400, "Bad path");
-      const file = join35(ext.dir, rel);
-      if (!existsSync28(file)) return writeText(res, 404, "File not found");
-      return writeText(res, 200, readFileSync26(file, "utf8"));
+      const file = join38(ext.dir, rel);
+      if (!existsSync31(file)) return writeText(res, 404, "File not found");
+      return writeText(res, 200, readFileSync29(file, "utf8"));
     }
   }
   if (path === "/api/extensions/registry" && method === "GET") {
@@ -14412,7 +15018,7 @@ ${body.message}` : body.message;
     if (!hookUrl) {
       return writeJson(res, 400, { ok: false, error: "No agent hook is configured on this daemon (KANDOWN_AGENT_HOOK_URL is not set)." });
     }
-    const content = readFileSync26(taskPath, "utf8");
+    const content = readFileSync29(taskPath, "utf8");
     const parsed = parseTaskFile(content);
     const fm = parsed.frontmatter;
     const payload = {
@@ -14472,8 +15078,8 @@ ${body.message}` : body.message;
     const file = latestDownload(process.env.KANDOWN_DOWNLOADS_DIR || void 0);
     if (!file) return writeJson(res, 404, { ok: false, error: "No file in Downloads" });
     try {
-      const stored = await storeAttachment(getTasksDir(kandownDir), basename12(file), createReadStream4(file));
-      return writeJson(res, 200, { ok: true, path: stored, source: basename12(file) });
+      const stored = await storeAttachment(getTasksDir(kandownDir), basename13(file), createReadStream4(file));
+      return writeJson(res, 200, { ok: true, path: stored, source: basename13(file) });
     } catch (error) {
       return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
@@ -14501,7 +15107,7 @@ ${body.message}` : body.message;
     if (!file) return writeText(res, 404, "Attachment not found");
     res.writeHead(200, {
       "Content-Type": contentTypeFor(name),
-      "Content-Length": statSync10(file).size,
+      "Content-Length": statSync11(file).size,
       "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
       // 📖 No scripts from attachments (HTML/SVG) with the board's rights.
       "Content-Security-Policy": "sandbox",
@@ -14520,10 +15126,10 @@ ${body.message}` : body.message;
     }
     if (!/^[a-zA-Z0-9_-]+$/.test(taskId)) return writeText(res, 400, "Invalid task id");
     const tasksDir = getTasksDir(kandownDir);
-    const archiveDir = join35(tasksDir, "archive");
+    const archiveDir = join38(tasksDir, "archive");
     const resolveIn = (directory) => {
       const match = resolveTaskFilename(taskId, listTaskFilenames(directory));
-      return match ? join35(directory, match.filename) : null;
+      return match ? join38(directory, match.filename) : null;
     };
     const activePath = resolveIn(tasksDir);
     const archivedPath = resolveIn(archiveDir);
@@ -14583,13 +15189,13 @@ ${body.message}` : body.message;
         return writeText(res, 404, "Task not found");
       }
       const destinationDir = archiving ? archiveDir : tasksDir;
-      const destination = existingDestination ?? join35(destinationDir, basename12(source));
+      const destination = existingDestination ?? join38(destinationDir, basename13(source));
       try {
-        if (!existsSync28(tasksDir)) mkdirSync14(tasksDir, { recursive: true });
-        if (!existsSync28(archiveDir)) mkdirSync14(archiveDir, { recursive: true });
+        if (!existsSync31(tasksDir)) mkdirSync16(tasksDir, { recursive: true });
+        if (!existsSync31(archiveDir)) mkdirSync16(archiveDir, { recursive: true });
         const body = await readRequestBody(req);
         atomicWriteFileSync(destination, body);
-        if (source && source !== destination && existsSync28(source)) unlinkSync9(source);
+        if (source && source !== destination && existsSync31(source)) unlinkSync9(source);
         broadcastSseEvent({ type: "task", id: taskId });
         return writeJson(res, 200, { ok: true });
       } catch (error) {
@@ -14602,20 +15208,20 @@ ${body.message}` : body.message;
     if (method === "GET") {
       const taskPath = findTaskPath(kandownDir, taskId);
       if (!taskPath) return writeText(res, 404, "Task not found");
-      return writeText(res, 200, readFileSync26(taskPath, "utf8"));
+      return writeText(res, 200, readFileSync29(taskPath, "utf8"));
     }
     if (method === "PUT") {
       try {
-        if (!existsSync28(tasksDir)) mkdirSync14(tasksDir, { recursive: true });
+        if (!existsSync31(tasksDir)) mkdirSync16(tasksDir, { recursive: true });
         const body = await readRequestBody(req);
         const rawBaseHash = req.headers["x-kandown-base-hash"];
         const baseHash = Array.isArray(rawBaseHash) ? rawBaseHash[0] : rawBaseHash;
         if (typeof baseHash === "string" && baseHash.trim()) {
           const currentPath = activePath ?? archivedPath;
-          if (currentPath && existsSync28(currentPath)) {
+          if (currentPath && existsSync31(currentPath)) {
             let currentContent = "";
             try {
-              currentContent = readFileSync26(currentPath, "utf8");
+              currentContent = readFileSync29(currentPath, "utf8");
             } catch (readError) {
               return writeJson(res, 500, {
                 error: `Failed to read current task before write: ${readError instanceof Error ? readError.message : String(readError)}`
@@ -14637,8 +15243,8 @@ ${body.message}` : body.message;
     }
     if (method === "DELETE") {
       try {
-        if (activePath && existsSync28(activePath)) unlinkSync9(activePath);
-        if (archivedPath && existsSync28(archivedPath)) unlinkSync9(archivedPath);
+        if (activePath && existsSync31(activePath)) unlinkSync9(activePath);
+        if (archivedPath && existsSync31(archivedPath)) unlinkSync9(archivedPath);
         broadcastSseEvent({ type: "task_delete", id: taskId });
         return writeJson(res, 200, { ok: true });
       } catch (error) {
@@ -14663,9 +15269,9 @@ window.__KANDOWN_TOKEN__ = ${tokenLiteral};</script>
 }
 function serveApp(res, kandownDir) {
   syncProjectKandownHtml(kandownDir);
-  const htmlPath = join35(kandownDir, "kandown.html");
-  if (existsSync28(htmlPath)) {
-    const html = readFileSync26(htmlPath, "utf8");
+  const htmlPath = join38(kandownDir, "kandown.html");
+  if (existsSync31(htmlPath)) {
+    const html = readFileSync29(htmlPath, "utf8");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(injectServerRoot(html, kandownDir));
   } else {
@@ -14737,7 +15343,7 @@ async function cmdDaemon(rest) {
     setActiveToken(token);
     const { port } = await listenOnAvailablePort(kandownDir, Number.isInteger(preferredPort) ? preferredPort : null);
     const url = `http://localhost:${port}`;
-    const metadataPath2 = join36(kandownDir, "daemon.json");
+    const metadataPath2 = join39(kandownDir, "daemon.json");
     atomicWriteFileSync(metadataPath2, JSON.stringify({
       pid: process.pid,
       port,
@@ -15137,16 +15743,16 @@ async function cmdRun(rawArgs) {
 
 // src/cli/commands/agents.ts
 init_cli_shared();
-import { existsSync as existsSync29 } from "fs";
-import { join as join37 } from "path";
+import { existsSync as existsSync32 } from "fs";
+import { join as join40 } from "path";
 init_agents_config();
 function cmdAgents(rawArgs) {
   const args = parseArgs(rawArgs);
   const kandownDir = resolveKandownDir(args.path, process.cwd());
   const sub = args.positional[0];
   if (sub === "init") {
-    const target = join37(kandownDir, "agents.json");
-    if (existsSync29(target)) {
+    const target = join40(kandownDir, "agents.json");
+    if (existsSync32(target)) {
       info(`${c.bold}agents.json${c.reset} already exists at ${target}`);
       return;
     }
@@ -15159,10 +15765,10 @@ function cmdAgents(rawArgs) {
   const catalog = loadCatalog(kandownDir);
   const installed = detectInstalledAgents(kandownDir);
   const cascade = getCascadeConfig(kandownDir);
-  const agentsFile = join37(kandownDir, "agents.json");
+  const agentsFile = join40(kandownDir, "agents.json");
   log("");
   log(`${c.bold}Agent catalog${c.reset} ${c.dim}(${installed.length}/${catalog.length} installed)${c.reset}`);
-  log(`${c.dim}catalog: ${existsSync29(agentsFile) ? agentsFile : "built-in defaults (run `kandown agents init` to commit one)"}${c.reset}`);
+  log(`${c.dim}catalog: ${existsSync32(agentsFile) ? agentsFile : "built-in defaults (run `kandown agents init` to commit one)"}${c.reset}`);
   log("");
   for (const a of catalog) {
     const ok = isAgentInstalled(a.bin);
@@ -15182,78 +15788,20 @@ function cmdAgents(rawArgs) {
 }
 
 // src/cli/commands/ki.ts
-import { spawn as spawn11, spawnSync as spawnSync3 } from "child_process";
+import { spawn as spawn11, spawnSync as spawnSync4 } from "child_process";
 import { existsSync as existsSync35 } from "fs";
 import { randomUUID as randomUUID3 } from "crypto";
-import { resolve as resolve14 } from "path";
+import { resolve as resolve15 } from "path";
 import { createInterface } from "readline";
 init_cli_shared();
 init_config2();
 
-// src/cli/lib/ki/activity.ts
-import { basename as basename13 } from "path";
-var TARGET_LENGTH = 60;
-function targetOf(input) {
-  const text = (key) => typeof input[key] === "string" ? input[key] : "";
-  if (text("file_path")) return basename13(text("file_path"));
-  return text("status") || text("description") || text("pattern") || text("query") || text("skill");
-}
-function describeTool(name, input) {
-  const mcp = name.match(/^mcp__(.+?)__(.+)$/);
-  const short = !mcp ? name : mcp[1] === "kandown" ? mcp[2] : `${mcp[1]}: ${mcp[2]}`;
-  const target = input && typeof input === "object" ? targetOf(input).replace(/\s+/g, " ").trim() : "";
-  if (!target) return short;
-  return `${short} ${target.length > TARGET_LENGTH ? `${target.slice(0, TARGET_LENGTH - 1)}\u2026` : target}`;
-}
-function formatDuration(ms) {
-  const seconds = Math.max(0, Math.floor(ms / 1e3));
-  const two = (n2) => String(n2).padStart(2, "0");
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor(seconds / 60) % 60;
-  return h ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`;
-}
-function runStatusLine(run, now) {
-  const duration = formatDuration(now.getTime() - new Date(run.since).getTime());
-  const last = run.lastTool ? `, zuletzt: ${run.lastTool}` : "";
-  return `\u23F3 ${run.ticket} l\xE4uft seit ${duration}, ${run.output.toLocaleString("de-DE")} Output-Tokens${last}`;
-}
-var StatusLine = class {
-  constructor(out) {
-    this.out = out;
-  }
-  out;
-  lines = [];
-  /** Lines on the screen right now. */
-  drawn = 0;
-  /** Shows these lines at the bottom in place of the ones before. */
-  update(lines) {
-    this.clear();
-    this.lines = lines;
-    this.draw();
-  }
-  /** Other output: above the status lines. */
-  print(write) {
-    this.clear();
-    write();
-    this.draw();
-  }
-  clear() {
-    if (!this.drawn) return;
-    this.out.write(`\r\x1B[2K${"\x1B[1A\x1B[2K".repeat(this.drawn - 1)}`);
-    this.drawn = 0;
-  }
-  draw() {
-    if (!this.out.isTTY || !this.lines.length) return;
-    const width = Math.max(10, (this.out.columns || 80) - 2);
-    this.out.write(this.lines.map((l) => l.length > width ? `${l.slice(0, width - 1)}\u2026` : l).join("\n"));
-    this.drawn = this.lines.length;
-  }
-};
-
 // src/cli/lib/ki/control.ts
-import { resolve as resolve13 } from "path";
+import { resolve as resolve14 } from "path";
 
 // src/lib/sessions.ts
+var SESSION_RUNNING_NOTE = "l\xE4uft";
+var SESSION_PAUSED_PREFIX = "pausiert";
 function num(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 }
@@ -15327,164 +15875,27 @@ init_board_reader();
 init_cli_shared();
 init_config2();
 
-// src/cli/lib/ki/session-log.ts
-import { existsSync as existsSync30, readdirSync as readdirSync12, readFileSync as readFileSync27, statSync as statSync11 } from "fs";
-import { join as join38 } from "path";
-function n(value) {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
-}
-function messageUsage(usage) {
-  const write = n(usage.cache_creation_input_tokens);
-  const split = usage.cache_creation;
-  const write1h = split && typeof split === "object" ? n(split.ephemeral_1h_input_tokens) : 0;
-  return {
-    input: n(usage.input_tokens),
-    cacheWrite5m: Math.max(0, write - write1h),
-    cacheWrite1h: write1h,
-    cacheRead: n(usage.cache_read_input_tokens),
-    output: n(usage.output_tokens)
-  };
-}
-function answerOf(entry) {
-  if (entry.type !== "assistant") return null;
-  const message = entry.message;
-  if (!message || typeof message !== "object") return null;
-  const usage = message.usage;
-  if (!usage || typeof usage !== "object") return null;
-  const key = typeof message.id === "string" && message.id ? message.id : typeof entry.uuid === "string" ? entry.uuid : "";
-  if (!key) return null;
-  const model = typeof message.model === "string" && message.model && !message.model.startsWith("<") ? message.model : void 0;
-  return {
-    key,
-    answer: {
-      model,
-      effort: typeof entry.effort === "string" && entry.effort ? entry.effort : void 0,
-      time: typeof entry.timestamp === "string" ? entry.timestamp : void 0,
-      ...messageUsage(usage)
-    }
-  };
-}
-function summarizeSessionLog(texts) {
-  const answers = /* @__PURE__ */ new Map();
-  for (const text of texts) {
-    for (const line of text.split("\n")) {
-      if (!line.includes('"assistant"')) continue;
-      let entry;
-      try {
-        entry = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (!entry || typeof entry !== "object") continue;
-      const found = answerOf(entry);
-      if (found) answers.set(found.key, found.answer);
-    }
-  }
-  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, usd: 0, limitUsd: 0, unpricedModels: [] };
-  let lastModelTime = "";
-  let lastEffortTime = "";
-  for (const a of answers.values()) {
-    summary.input += a.input;
-    summary.cacheWrite += a.cacheWrite5m + a.cacheWrite1h;
-    summary.cacheRead += a.cacheRead;
-    summary.output += a.output;
-    const time = a.time ?? "";
-    if (time && (!summary.last || time > summary.last)) summary.last = time;
-    if (a.model && time >= lastModelTime) {
-      summary.model = a.model;
-      lastModelTime = time;
-    }
-    if (a.effort && time >= lastEffortTime) {
-      summary.effort = a.effort;
-      lastEffortTime = time;
-    }
-    const tokens = a.input + a.cacheWrite5m + a.cacheWrite1h + a.cacheRead + a.output;
-    if (tokens === 0) continue;
-    summary.limitUsd += costAt(a, priceOrHighest(a.model));
-    const cost = messageCostUsd(a, a.model);
-    if (cost === null) {
-      const name = a.model ?? "(unknown)";
-      if (!summary.unpricedModels.includes(name)) summary.unpricedModels.push(name);
-    } else {
-      summary.usd += cost;
-    }
-  }
-  return summary;
-}
-function findSessionLogFiles(projectsDir, sessionId) {
-  if (!existsSync30(projectsDir)) return { main: null, subagents: [] };
-  for (const project of readdirSync12(projectsDir)) {
-    const main2 = join38(projectsDir, project, `${sessionId}.jsonl`);
-    if (!existsSync30(main2)) continue;
-    const subDir = join38(projectsDir, project, sessionId, "subagents");
-    const subagents = existsSync30(subDir) ? readdirSync12(subDir).filter((f) => f.endsWith(".jsonl")).sort().map((f) => join38(subDir, f)) : [];
-    return { main: main2, subagents };
-  }
-  return { main: null, subagents: [] };
-}
-function readSessionRecord(projectsDir, sessionId, options = {}) {
-  const { main: main2, subagents } = findSessionLogFiles(projectsDir, sessionId);
-  if (!main2) return null;
-  const texts = [main2, ...subagents].map((file) => readFileSync27(file, "utf8"));
-  const summary = summarizeSessionLog(texts);
-  const record = {
-    id: sessionId,
-    last: summary.last ?? "",
-    kb: Math.round(statSync11(main2).size / 1024),
-    input: summary.input,
-    cacheWrite: summary.cacheWrite,
-    cacheRead: summary.cacheRead,
-    output: summary.output,
-    source: options.source ?? "claude-code"
-  };
-  if (summary.model) record.model = summary.model;
-  if (summary.effort) record.effort = summary.effort;
-  if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 1e4) / 1e4;
-  if (summary.unpricedModels.length > 0) record.knownUsd = Math.round(summary.usd * 1e4) / 1e4;
-  if (options.eurPerUsd && options.eurPerUsd > 0) {
-    record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
-  }
-  if (options.note) record.note = options.note;
-  return record;
-}
-
-// src/cli/lib/ki/types.ts
-var PERMISSION_MODE = {
-  vorsichtig: "acceptEdits",
-  auto: "auto",
-  alles: "bypassPermissions"
-};
-var ASSIGNEE_KI = "KI";
-var ASSIGNEE_HUMAN = "Human";
-var ASSIGNEE_MONEY = "Money";
-function claudeProjectKey(path) {
-  return path.replace(/[^a-zA-Z0-9]/g, "-");
-}
-function hhmm(date) {
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
-
 // src/cli/lib/ki/states.ts
 var NOTES = {
-  running: "l\xE4uft",
+  running: SESSION_RUNNING_NOTE,
   aborted: "abgebrochen",
   questions: "beendet: R\xFCckfragen \u2192 Todo",
   review: "beendet: fertig \u2192 Review",
   notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
   limit: "own-token-limit-for-this-ticket-exceeded",
   noMove: "beendet: ohne Spaltenwechsel",
-  vmCrashed: "pausiert: VM abgest\xFCrzt",
-  vmInUse: "pausiert: VM in Benutzung"
+  vmCrashed: `${SESSION_PAUSED_PREFIX}: VM abgest\xFCrzt`,
+  vmInUse: `${SESSION_PAUSED_PREFIX}: VM in Benutzung`
 };
 function modeMismatchNote(expected, actual) {
   return `abgebrochen: Modus \u201E${expected}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C)`;
 }
 function vmBusyNote(holder) {
-  return `pausiert: VM belegt (${holder})`;
+  return `${SESSION_PAUSED_PREFIX}: VM belegt (${holder})`;
 }
 var FALLBACK_PAUSE_MINUTES = 30;
 function pausedNote(until) {
-  return until ? `pausiert: Nutzungslimit bis ${hhmm(until)}` : "pausiert: Nutzungslimit";
+  return until ? `${SESSION_PAUSED_PREFIX}: Nutzungslimit bis ${hhmm(until)}` : `${SESSION_PAUSED_PREFIX}: Nutzungslimit`;
 }
 var STATES = {
   questions: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
@@ -15669,8 +16080,8 @@ function checkStart(task, generalLimit, eurPerUsd) {
 }
 
 // src/cli/lib/ki/folders.ts
-import { existsSync as existsSync31, lstatSync, mkdirSync as mkdirSync15, readdirSync as readdirSync13, rmdirSync, symlinkSync } from "fs";
-import { join as join39 } from "path";
+import { existsSync as existsSync33, lstatSync, mkdirSync as mkdirSync17, readdirSync as readdirSync14, rmdirSync, symlinkSync } from "fs";
+import { join as join41 } from "path";
 var Folders = class {
   constructor(projectRoot, settings, deps) {
     this.projectRoot = projectRoot;
@@ -15681,7 +16092,7 @@ var Folders = class {
   settings;
   deps;
   worktreePath(repo, id) {
-    return join39(this.settings.worktreeRoot, `${repo.key}-${id}`);
+    return join41(this.settings.worktreeRoot, `${repo.key}-${id}`);
   }
   gitIdentity() {
     const args = [];
@@ -15692,9 +16103,9 @@ var Folders = class {
   /** t107 Q.17 A: the folder's memory points to the project's memory folder. */
   linkMemory(folder) {
     const projects = this.settings.claudeProjectsDir;
-    const target = join39(projects, claudeProjectKey(this.projectRoot), "memory");
-    const link = join39(projects, claudeProjectKey(folder), "memory");
-    if (!existsSync31(target)) mkdirSync15(target, { recursive: true });
+    const target = join41(projects, claudeProjectKey(this.projectRoot), "memory");
+    const link = join41(projects, claudeProjectKey(folder), "memory");
+    if (!existsSync33(target)) mkdirSync17(target, { recursive: true });
     let stat4 = null;
     try {
       stat4 = lstatSync(link);
@@ -15703,13 +16114,13 @@ var Folders = class {
     }
     if (stat4?.isSymbolicLink()) return;
     if (stat4?.isDirectory()) {
-      if (readdirSync13(link).length > 0) {
+      if (readdirSync14(link).length > 0) {
         this.deps.log(`Ged\xE4chtnis von ${folder} hat eigene Notizen; nicht verkn\xFCpft`);
         return;
       }
       rmdirSync(link);
     }
-    mkdirSync15(join39(projects, claudeProjectKey(folder)), { recursive: true });
+    mkdirSync17(join41(projects, claudeProjectKey(folder)), { recursive: true });
     symlinkSync(target, link);
   }
   /**
@@ -15728,8 +16139,8 @@ var Folders = class {
     const out = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const path = this.worktreePath(repo, task.id);
-      if (!existsSync31(path)) {
-        mkdirSync15(this.settings.worktreeRoot, { recursive: true });
+      if (!existsSync33(path)) {
+        mkdirSync17(this.settings.worktreeRoot, { recursive: true });
         const branchExists = this.deps.git(["rev-parse", "--verify", "--quiet", `refs/heads/${task.id}`], repo.path).status === 0;
         const add = this.deps.git(
           branchExists ? ["worktree", "add", path, task.id] : ["worktree", "add", "-b", task.id, path, repo.mainBranch],
@@ -15754,9 +16165,9 @@ var Folders = class {
     const out = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const name = slot > 1 ? `${repo.key}-main-${slot}` : `${repo.key}-main`;
-      const path = join39(this.settings.worktreeRoot, name);
-      if (!existsSync31(path)) {
-        mkdirSync15(this.settings.worktreeRoot, { recursive: true });
+      const path = join41(this.settings.worktreeRoot, name);
+      if (!existsSync33(path)) {
+        mkdirSync17(this.settings.worktreeRoot, { recursive: true });
         const add = this.deps.git(["worktree", "add", "--detach", path, repo.mainBranch], repo.path);
         if (add.status !== 0) {
           throw new Error(`Lese-Ordner ${name} nicht angelegt: ${(add.stderr || add.stdout).trim().split("\n")[0]}`);
@@ -15797,8 +16208,8 @@ var Folders = class {
   }
   /** Q.9 A: Done or archived → worktree and merged branch away; back in Backlog → only the worktree. */
   cleanup(tasks, roleOf) {
-    if (!existsSync31(this.settings.worktreeRoot)) return;
-    const entries = readdirSync13(this.settings.worktreeRoot);
+    if (!existsSync33(this.settings.worktreeRoot)) return;
+    const entries = readdirSync14(this.settings.worktreeRoot);
     for (const repo of this.settings.repos) {
       const pattern = new RegExp(`^${repo.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(t\\d+)$`);
       for (const entry of entries) {
@@ -15809,7 +16220,7 @@ var Folders = class {
         const role = roleOf(task.status);
         const done = task.archived || role === "terminal";
         if (!done && role !== "backlog") continue;
-        const path = join39(this.settings.worktreeRoot, entry);
+        const path = join41(this.settings.worktreeRoot, entry);
         const removed = this.deps.git(["worktree", "remove", path], repo.path);
         if (removed.status !== 0) {
           this.deps.log(`${task.id}: Ordner ${path} nicht gel\xF6scht (nicht committete \xC4nderungen?)`);
@@ -15824,289 +16235,6 @@ var Folders = class {
     }
   }
 };
-
-// src/cli/lib/ki/run.ts
-import { existsSync as existsSync32, mkdirSync as mkdirSync16, readdirSync as readdirSync14, readFileSync as readFileSync28, rmSync as rmSync2, writeFileSync as writeFileSync9 } from "fs";
-import { homedir as homedir15 } from "os";
-import { join as join40 } from "path";
-function versionOf(text) {
-  return (text.match(/(\d+(?:\.\d+)+)/)?.[1] ?? "0").split(".").map(Number);
-}
-function compareVersions(a, b) {
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const d = (a[i] ?? 0) - (b[i] ?? 0);
-    if (d) return d;
-  }
-  return 0;
-}
-function findClaudeBin(onPath, home = homedir15(), askVersion = () => "") {
-  const candidates = [];
-  if (onPath) candidates.push(onPath);
-  for (const candidate of [join40(home, ".local", "bin", "claude"), join40(home, ".claude", "local", "claude")]) {
-    if (existsSync32(candidate)) candidates.push(candidate);
-  }
-  const extensions = join40(home, ".vscode", "extensions");
-  if (existsSync32(extensions)) {
-    const folders = readdirSync14(extensions).filter((f) => f.startsWith("anthropic.claude-code-")).sort((a, b) => compareVersions(versionOf(b), versionOf(a)));
-    for (const folder of folders) {
-      const bin = join40(extensions, folder, "resources", "native-binary", "claude");
-      if (existsSync32(bin)) {
-        candidates.push(bin);
-        break;
-      }
-    }
-  }
-  const unique = [...new Set(candidates)];
-  if (unique.length <= 1) return unique[0] ?? null;
-  const versions = new Map(unique.map((bin) => [bin, versionOf(askVersion(bin))]));
-  return unique.reduce((best, bin) => compareVersions(versions.get(bin), versions.get(best)) > 0 ? bin : best);
-}
-function mergeLines(folders, projectRoot = "") {
-  const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
-  return [
-    `Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
-    "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann alle Tests. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
-    "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist.",
-    "3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
-    "4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
-    "Test rot oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Bericht mit add_report, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Bericht und \u201ETodo\u201C, nicht \u201EDone\u201C.",
-    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
-  ];
-}
-function ruleLines(working, projectRoot = "") {
-  const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C)` : "";
-  return [
-    "Regeln f\xFCr die Arbeit am Ticket:",
-    "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
-    "- Nur bauen, was gew\xFCnscht ist. Ist etwas mehrdeutig oder h\xE4ltst du Zus\xE4tzliches f\xFCr sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.",
-    "- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabh\xE4ngig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abh\xE4ngen, kommen in der n\xE4chsten Runde.",
-    "- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
-    "- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.",
-    "- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter kl\xE4ren und offen lassen. Beantwortete Fragen bleiben stehen.",
-    "- Bemerkte Abh\xE4ngigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.",
-    ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`] : [],
-    "- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was ge\xE4ndert, wie getestet, was ungepr\xFCft ist. Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
-  ];
-}
-function dodOwnerLines() {
-  return [
-    "Zust\xE4ndigkeit der DODs (gilt vor \xE4lteren Regeln, auch vor \u201EDODs ohne Vorsilbe gelten als [Human]\u201C in CLAUDE.md):",
-    "- Steht am DOD oder in der Beschreibung \u201EHuman\u201C als Kennzeichnung, egal wie geschrieben (\u201EHUMAN:\u201C, \u201Ehuman:\u201C, \u201E[Human]\u201C, \u201E(human)\u201C), macht, pr\xFCft oder best\xE4tigt es der Nutzer. Solche DODs hakst du nie ab.",
-    "- Ohne diese Kennzeichnung entscheidest du selbst und machst es m\xF6glichst selbst: umsetzen, pr\xFCfen und mit Beleg (Test, VM, Foto) abhaken.",
-    "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD \u201EHUMAN: \u2026\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
-  ];
-}
-function buildPrompt2(input) {
-  const lines = [];
-  lines.push(input.resume ? `Weiter mit Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task neu: Neue Antworten stehen im Feld \u201Eanswer\u201C der Fragen.` : `Du arbeitest an Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task; Antworten stehen im Feld \u201Eanswer\u201C der Fragen.`);
-  if (input.instructions?.trim()) {
-    lines.push(`Arbeitsauftrag der Spalte \u201E${input.column}\u201C: ${input.instructions.trim()}`);
-  }
-  const reading = input.folders.filter((f) => f.readOnly);
-  if (reading.length) {
-    lines.push(`Lese-Ordner auf dem Hauptzweig (nur lesen, nichts \xE4ndern; \xC4nderungen dort werden vor dem n\xE4chsten Lauf verworfen): ${reading.map((f) => `${f.path} (${f.mainBranch})`).join("; ")}.`);
-  }
-  const working = input.folders.filter((f) => !f.readOnly);
-  if (working.length) {
-    lines.push(`Deine Ordner (nur dort arbeiten, nie im Projektordner des Nutzers): ${working.map((f) => `${f.path} (Zweig ${input.id}, Hauptzweig ${f.mainBranch})`).join("; ")}.`);
-    for (const f of input.folders.filter((f2) => f2.conflict)) {
-      lines.push(`Das Aktualisieren von ${f.path} auf ${f.mainBranch} (rebase) hat Konflikte. L\xF6se sie zuerst.`);
-    }
-  }
-  for (const line of input.extra ?? []) lines.push(line);
-  if (input.merge) {
-    lines.push(...mergeLines(input.folders, input.projectRoot));
-    return lines.join("\n");
-  }
-  lines.push(...dodOwnerLines());
-  lines.push(...ruleLines(working.length > 0, input.projectRoot));
-  return lines.join("\n");
-}
-function parseLimitReset(text, now) {
-  const epoch = text.match(/\|(\d{10})\b/);
-  if (epoch) return new Date(Number(epoch[1]) * 1e3);
-  const m = text.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
-  if (!m) return null;
-  let hour = Number(m[1]);
-  const minute = m[2] ? Number(m[2]) : 0;
-  const ampm = m[3]?.toLowerCase();
-  if (ampm === "pm" && hour < 12) hour += 12;
-  if (ampm === "am" && hour === 12) hour = 0;
-  if (hour > 23 || minute > 59) return null;
-  const at = new Date(now);
-  at.setHours(hour, minute, 0, 0);
-  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
-  return at;
-}
-function isLimitText(text) {
-  return /usage limit|session limit|weekly limit|limit reached|hit your .*limit/i.test(text);
-}
-function writeMcpConfig(input) {
-  const source = join40(input.projectRoot, ".mcp.json");
-  let servers = {};
-  if (existsSync32(source)) {
-    try {
-      servers = JSON.parse(readFileSync28(source, "utf8")).mcpServers ?? {};
-    } catch {
-      servers = {};
-    }
-  }
-  const existing = servers[input.serverName];
-  if (existing && Array.isArray(existing.args)) {
-    const args = existing.args.map(String);
-    const at = args.indexOf("--path");
-    if (at >= 0) args.splice(at, 2);
-    servers[input.serverName] = { ...existing, args: [...args, "--path", input.kandownDir] };
-  } else {
-    servers[input.serverName] = {
-      command: process.execPath,
-      args: [process.argv[1] ?? "kandown", "mcp", "--path", input.kandownDir],
-      env: { KANDOWN_NO_UPDATE: "1" }
-    };
-  }
-  for (const [name, entry] of Object.entries(input.replace ?? {})) servers[name] = entry;
-  mkdirSync16(input.stateDir, { recursive: true });
-  const file = join40(input.stateDir, `mcp-${input.fileKey}.json`);
-  writeFileSync9(file, JSON.stringify({ mcpServers: servers }, null, 2));
-  return file;
-}
-var RunRegistry = class {
-  constructor(stateDir, projectKey) {
-    this.stateDir = stateDir;
-    this.projectKey = projectKey;
-  }
-  stateDir;
-  projectKey;
-  path(id) {
-    return join40(this.stateDir, `${this.projectKey}-${id}.json`);
-  }
-  write(file) {
-    mkdirSync16(this.stateDir, { recursive: true });
-    writeFileSync9(this.path(file.ticket), JSON.stringify(file));
-  }
-  remove(id) {
-    rmSync2(this.path(id), { force: true });
-  }
-  all() {
-    if (!existsSync32(this.stateDir)) return [];
-    const prefix = `${this.projectKey}-`;
-    return readdirSync14(this.stateDir).filter((f) => f.startsWith(prefix) && f.endsWith(".json") && !f.startsWith("mcp-")).flatMap((f) => {
-      try {
-        const parsed = JSON.parse(readFileSync28(join40(this.stateDir, f), "utf8"));
-        return typeof parsed.ticket === "string" && typeof parsed.pid === "number" ? [parsed] : [];
-      } catch {
-        return [];
-      }
-    });
-  }
-};
-function startRun(request, events, deps) {
-  const expectedMode = PERMISSION_MODE[request.mode];
-  const args = [
-    "-p",
-    request.prompt,
-    "--output-format",
-    "stream-json",
-    "--verbose",
-    "--permission-mode",
-    expectedMode,
-    "--model",
-    request.model,
-    "--effort",
-    request.effort,
-    "--mcp-config",
-    request.mcpConfig,
-    ...request.resume ? ["--resume", request.sessionId] : ["--session-id", request.sessionId],
-    ...request.folders.slice(1).flatMap((f) => ["--add-dir", f.path])
-  ];
-  const cwd = request.folders[0]?.path ?? request.fallbackCwd;
-  mkdirSync16(cwd, { recursive: true });
-  let resultText = "";
-  let resultError = false;
-  let pauseNoted = false;
-  let currentSession = request.sessionId;
-  const pending = [];
-  const runEur = /* @__PURE__ */ new Map();
-  let limitStop = false;
-  let modeMismatch = null;
-  let handle = null;
-  let lastAssistantText = "";
-  const onLine = (line) => {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("{")) return;
-    let event;
-    try {
-      event = JSON.parse(trimmed);
-    } catch {
-      return;
-    }
-    if (event.type === "system" && event.subtype === "init") {
-      if (typeof event.session_id === "string") currentSession = event.session_id;
-      const actual = typeof event.permissionMode === "string" ? event.permissionMode : typeof event.permission_mode === "string" ? event.permission_mode : null;
-      if (actual && actual !== expectedMode && !modeMismatch) {
-        modeMismatch = { expected: expectedMode, actual };
-        deps.log(`${request.ticket}: Modus \u201E${expectedMode}\u201C nicht \xFCbernommen (Claude Code meldet \u201E${actual}\u201C), Lauf wird beendet`);
-        handle?.stop();
-      }
-    } else if (event.type === "system" && event.subtype === "api_retry") {
-      const limit = event.usage_limit;
-      if (limit && typeof limit.resets_at === "number") {
-        pauseNoted = true;
-        const until = new Date(limit.resets_at * 1e3);
-        if (events.onUsagePause) pending.push(Promise.resolve(events.onUsagePause(currentSession, until)));
-      }
-    } else if (event.type === "assistant") {
-      if (pauseNoted) {
-        pauseNoted = false;
-        if (events.onUsageResume) pending.push(Promise.resolve(events.onUsageResume(currentSession)));
-      }
-      const message = event.message;
-      const usage = message?.usage;
-      if (Array.isArray(message?.content)) {
-        for (const block of message.content) {
-          if (block && typeof block === "object") {
-            const b = block;
-            if (b.type === "tool_use" && typeof b.name === "string") {
-              events.onTool?.(describeTool(b.name, b.input));
-            } else if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
-              lastAssistantText = b.text.trim();
-            }
-          }
-        }
-      }
-      if (message && typeof message.id === "string" && usage && typeof usage === "object") {
-        const model = typeof message.model === "string" && message.model ? message.model : request.model;
-        const usd = costAt(messageUsage(usage), priceOrHighest(model));
-        runEur.set(message.id, usd * (request.eurPerUsd ?? FALLBACK_EUR_PER_USD));
-        const fromStream = request.usedBefore + [...runEur.values()].reduce((a, b) => a + b, 0);
-        const total = Math.max(fromStream, request.spentFromLog?.(currentSession) ?? 0);
-        if (!limitStop && total >= request.stopAt) {
-          limitStop = true;
-          deps.log(`${request.ticket}: ${total.toFixed(2)} \u20AC, doppelte Grenze (${request.stopAt.toFixed(2)} \u20AC) erreicht, Lauf wird beendet`);
-          handle?.stop();
-        }
-      }
-    } else if (event.type === "result") {
-      resultError = event.is_error === true;
-      resultText = typeof event.result === "string" ? event.result : "";
-    }
-  };
-  const env = { ...process.env, CLAUDE_CODE_RETRY_WATCHDOG: "1" };
-  handle = deps.spawnClaude(args, cwd, env, onLine);
-  if (limitStop) handle.stop();
-  const started = handle;
-  const end = (async () => {
-    const code = await started.done;
-    await Promise.all(pending);
-    const failed = resultError || code !== 0;
-    const usageLimit = failed && isLimitText(resultText) ? { until: parseLimitReset(resultText, deps.now()) } : null;
-    const result = { code, resultError, usageLimit, limitStop, sessionId: currentSession };
-    if (modeMismatch) result.modeMismatch = modeMismatch;
-    if (lastAssistantText) result.lastAssistantText = lastAssistantText;
-    return result;
-  })();
-  return { handle: started, end };
-}
 
 // src/cli/lib/ki/selection.ts
 init_config();
@@ -16148,17 +16276,17 @@ function pickNext(tasks, config, skip) {
 }
 
 // src/cli/lib/ki/vm.ts
-import { existsSync as existsSync33, mkdirSync as mkdirSync17, readFileSync as readFileSync29, renameSync as renameSync7, rmSync as rmSync3, writeFileSync as writeFileSync10 } from "fs";
-import { basename as basename14, join as join41 } from "path";
+import { existsSync as existsSync34, mkdirSync as mkdirSync18, readFileSync as readFileSync30, renameSync as renameSync7, rmSync as rmSync4, writeFileSync as writeFileSync11 } from "fs";
+import { basename as basename14, join as join42 } from "path";
 var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
 function vmFolder(path) {
   return `${VM_SHARE_ROOT}/${basename14(path)}`;
 }
 function readServerEntry(projectRoot, name) {
-  const file = join41(projectRoot, ".mcp.json");
-  if (!existsSync33(file)) return null;
+  const file = join42(projectRoot, ".mcp.json");
+  if (!existsSync34(file)) return null;
   try {
-    const entry = (JSON.parse(readFileSync29(file, "utf8")).mcpServers ?? {})[name];
+    const entry = (JSON.parse(readFileSync30(file, "utf8")).mcpServers ?? {})[name];
     return entry && typeof entry.command === "string" ? entry : null;
   } catch {
     return null;
@@ -16166,12 +16294,12 @@ function readServerEntry(projectRoot, name) {
 }
 function writeJson2(path, value) {
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync10(tmp, JSON.stringify(value));
+  writeFileSync11(tmp, JSON.stringify(value));
   renameSync7(tmp, path);
 }
 function readJson(path) {
   try {
-    return JSON.parse(readFileSync29(path, "utf8"));
+    return JSON.parse(readFileSync30(path, "utf8"));
   } catch {
     return null;
   }
@@ -16184,17 +16312,17 @@ var VmFiles = class {
   stateDir;
   vm;
   get lockPath() {
-    return join41(this.stateDir, `vm-${this.vm.name}.json`);
+    return join42(this.stateDir, `vm-${this.vm.name}.json`);
   }
   get toolsPath() {
-    return join41(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`);
+    return join42(this.stateDir, `vm-${this.vm.name}-werkzeuge.json`);
   }
   /** t107 Q.39: a marker file the broker writes when it started the VM; without it the VM is treated as externally used. */
   get startedByScriptPath() {
-    return join41(this.stateDir, `vm-${this.vm.name}-gestartet-von-skript.json`);
+    return join42(this.stateDir, `vm-${this.vm.name}-gestartet-von-skript.json`);
   }
   reportPath(project, ticket) {
-    return join41(this.stateDir, `vm-meldung-${project}-${ticket}.json`);
+    return join42(this.stateDir, `vm-meldung-${project}-${ticket}.json`);
   }
   lock() {
     const lock = readJson(this.lockPath);
@@ -16202,9 +16330,9 @@ var VmFiles = class {
   }
   /** Takes the VM in one step; fails when the file exists. */
   tryCreate(lock) {
-    mkdirSync17(this.stateDir, { recursive: true });
+    mkdirSync18(this.stateDir, { recursive: true });
     try {
-      writeFileSync10(this.lockPath, JSON.stringify(lock), { flag: "wx" });
+      writeFileSync11(this.lockPath, JSON.stringify(lock), { flag: "wx" });
       return true;
     } catch (e) {
       if (e.code === "EEXIST") return false;
@@ -16215,17 +16343,17 @@ var VmFiles = class {
     writeJson2(this.lockPath, lock);
   }
   free() {
-    rmSync3(this.lockPath, { force: true });
+    rmSync4(this.lockPath, { force: true });
   }
   markStartedByScript() {
-    mkdirSync17(this.stateDir, { recursive: true });
+    mkdirSync18(this.stateDir, { recursive: true });
     writeJson2(this.startedByScriptPath, { since: (/* @__PURE__ */ new Date()).toISOString() });
   }
   forgetStartedByScript() {
-    rmSync3(this.startedByScriptPath, { force: true });
+    rmSync4(this.startedByScriptPath, { force: true });
   }
   startedByScript() {
-    return existsSync33(this.startedByScriptPath);
+    return existsSync34(this.startedByScriptPath);
   }
 };
 var VmResource = class {
@@ -16275,7 +16403,7 @@ var VmResource = class {
   endOfRun(ticket) {
     const reportPath = this.files.reportPath(this.project, ticket);
     const report = readJson(reportPath);
-    rmSync3(reportPath, { force: true });
+    rmSync4(reportPath, { force: true });
     let end = report && (report.kind === "busy" || report.kind === "crashed" || report.kind === "inUse") ? report : null;
     if (this.crashed.delete(ticket)) end = { kind: "crashed" };
     const lock = this.owner();
@@ -16384,7 +16512,7 @@ var VmBroker = class {
     return Array.isArray(tools) && tools.length ? tools : null;
   }
   report(end) {
-    mkdirSync17(this.stateDir, { recursive: true });
+    mkdirSync18(this.stateDir, { recursive: true });
     writeJson2(this.files.reportPath(this.project, this.input.ticket), end);
   }
   /** Takes the VM for this session. Returns the ticket that has it when that is another one. */
@@ -16525,7 +16653,7 @@ var KiRunner = class {
     this.mode = mode;
     this.settings = settings;
     this.deps = deps;
-    this.projectRoot = resolve13(kandownDir, "..");
+    this.projectRoot = resolve14(kandownDir, "..");
     this.board = new Board(kandownDir, settings.claudeProjectsDir, deps);
     this.folders = new Folders(this.projectRoot, settings, deps);
     this.registry = new RunRegistry(settings.stateDir, claudeProjectKey(this.projectRoot));
@@ -16804,88 +16932,6 @@ var KiRunner = class {
   }
 };
 
-// src/cli/lib/ki/instance.ts
-init_atomic_write();
-import { existsSync as existsSync34, mkdirSync as mkdirSync18, readFileSync as readFileSync30, rmSync as rmSync4, writeFileSync as writeFileSync11 } from "fs";
-import { join as join42 } from "path";
-var Instance = class {
-  constructor(stateDir, projectRoot, deps) {
-    this.deps = deps;
-    this.path = join42(stateDir, `instanz-${claudeProjectKey(projectRoot)}.json`);
-  }
-  deps;
-  path;
-  read() {
-    try {
-      const parsed = JSON.parse(readFileSync30(this.path, "utf8"));
-      return typeof parsed.pid === "number" ? parsed : null;
-    } catch {
-      return null;
-    }
-  }
-  record(mode, status) {
-    const now = this.deps.now().toISOString();
-    return { pid: this.deps.pid, started: now, mode, status, updated: now };
-  }
-  acquire(mode) {
-    mkdirSync18(join42(this.path, ".."), { recursive: true });
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        writeFileSync11(this.path, JSON.stringify(this.record(mode, { activity: "startet" })), { flag: "wx" });
-        return { ok: true };
-      } catch (e) {
-        if (e.code !== "EEXIST") throw e;
-      }
-      const other2 = this.read();
-      if (other2 && other2.pid !== this.deps.pid && this.deps.isScriptAlive(other2.pid)) return { ok: false, other: other2 };
-      rmSync4(this.path, { force: true });
-    }
-    const other = this.read();
-    return other ? { ok: false, other } : { ok: false, other: this.record(mode, { activity: "unbekannt" }) };
-  }
-  /** Ends the running script and takes its place. Fails when it has not ended within `timeoutMs`. */
-  async replace(mode, timeoutMs = 12e4) {
-    const first = this.acquire(mode);
-    if (first.ok) return first;
-    this.deps.sendStop(first.other.pid);
-    for (let waited = 0; waited < timeoutMs; waited += 500) {
-      await this.deps.sleep(500);
-      if (!existsSync34(this.path) || !this.deps.isScriptAlive(first.other.pid)) {
-        const next = this.acquire(mode);
-        if (next.ok) return next;
-      }
-    }
-    return this.acquire(mode);
-  }
-  update(status) {
-    const current = this.read();
-    if (!current || current.pid !== this.deps.pid) return;
-    atomicWriteFileSync(this.path, JSON.stringify({ ...current, status, updated: this.deps.now().toISOString() }));
-  }
-  release() {
-    const current = this.read();
-    if (current && current.pid === this.deps.pid) rmSync4(this.path, { force: true });
-  }
-};
-function dayTime(iso) {
-  if (!iso) return "?";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "?";
-  return `${d.getDate()}.${d.getMonth() + 1}. ${hhmm(d)}`;
-}
-function describeInstance(other, requestedMode = other.mode) {
-  const s = other.status ?? { activity: "?" };
-  const one = (ticket, sessionId, since) => `${ticket}${sessionId ? ` (Session ${sessionId.slice(0, 8)}\u2026, seit ${dayTime(since)})` : ""}`;
-  const runs = s.runs?.length ? s.runs : s.ticket ? [{ ticket: s.ticket, sessionId: s.sessionId, since: s.since }] : [];
-  const now = runs.length === 0 ? [`  Jetzt: ${s.activity}`] : runs.length === 1 ? [`  Jetzt: ${s.activity} ${one(runs[0].ticket, runs[0].sessionId, runs[0].since)}`] : [`  Jetzt: ${runs.length} L\xE4ufe`, ...runs.map((r) => `    ${one(r.ticket, r.sessionId, r.since)}`)];
-  return [
-    `kandown ki l\xE4uft schon f\xFCr dieses Projekt (Prozess ${other.pid}, seit ${dayTime(other.started)}, Modus \u201E${other.mode}\u201C).`,
-    ...now,
-    `  Stand von ${dayTime(other.updated)}`,
-    `Die laufende Instanz beenden und neu starten: kandown ki --modus ${requestedMode} --ersetzen`
-  ];
-}
-
 // src/cli/commands/ki.ts
 var STATUS_LINE_MS = 5e3;
 var sleepers = /* @__PURE__ */ new Set();
@@ -16904,7 +16950,7 @@ function wakeAll() {
   for (const finish of [...sleepers]) finish();
 }
 function claudeVersion(bin) {
-  const r = spawnSync3(bin, ["--version"], { encoding: "utf8", timeout: 15e3 });
+  const r = spawnSync4(bin, ["--version"], { encoding: "utf8", timeout: 15e3 });
   return r.status === 0 ? (r.stdout ?? "").trim() : "";
 }
 function realKiDeps(claudeBin, terminal = new StatusLine(process.stderr)) {
@@ -16925,12 +16971,12 @@ function realKiDeps(claudeBin, terminal = new StatusLine(process.stderr)) {
       }, done };
     },
     git(args, cwd) {
-      const r = spawnSync3("git", args, { cwd, encoding: "utf8" });
+      const r = spawnSync4("git", args, { cwd, encoding: "utf8" });
       return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? String(r.error ?? "") };
     },
     isClaudeAlive(pid) {
       if (pid <= 0) return false;
-      const r = spawnSync3("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+      const r = spawnSync4("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
       return r.status === 0 && /claude/i.test(r.stdout ?? "");
     },
     newSessionId: () => randomUUID3(),
@@ -17024,10 +17070,10 @@ function realVmDeps(log2) {
       child.unref();
     },
     stopVm(name) {
-      spawnSync3(tart, ["stop", name], { encoding: "utf8", timeout: 9e4 });
+      spawnSync4(tart, ["stop", name], { encoding: "utf8", timeout: 9e4 });
     },
     isVmRunning(name) {
-      const r = spawnSync3(tart, ["list", "--format", "json"], { encoding: "utf8", timeout: 2e4 });
+      const r = spawnSync4(tart, ["list", "--format", "json"], { encoding: "utf8", timeout: 2e4 });
       try {
         const list = JSON.parse(r.stdout ?? "[]");
         return list.some((vm) => vm.Name === name && String(vm.State).toLowerCase() === "running");
@@ -17050,7 +17096,7 @@ function realVmDeps(log2) {
 }
 async function cmdBroker(rawArgs) {
   const args = parseArgs(rawArgs);
-  const kandownDir = resolve14(typeof args.flags.path === "string" ? args.flags.path : ".kandown");
+  const kandownDir = resolve15(typeof args.flags.path === "string" ? args.flags.path : ".kandown");
   const settings = loadKiSettings(kandownDir);
   const ticket = typeof args.flags.ticket === "string" ? args.flags.ticket : "";
   const sessionId = typeof args.flags.session === "string" ? args.flags.session : "";
@@ -17068,7 +17114,7 @@ async function cmdBroker(rawArgs) {
   const broker = new VmBroker(settings.vm, settings.stateDir, {
     ticket,
     sessionId,
-    projectRoot: resolve14(kandownDir, ".."),
+    projectRoot: resolve15(kandownDir, ".."),
     worktreeRoot: settings.worktreeRoot,
     pid: process.pid
   }, realVmDeps(log2), send);
@@ -17097,7 +17143,7 @@ function realInstanceDeps() {
     now: () => /* @__PURE__ */ new Date(),
     isScriptAlive(pid) {
       if (pid <= 0) return false;
-      const r = spawnSync3("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+      const r = spawnSync4("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
       return r.status === 0 && /\bki\b/.test(r.stdout ?? "");
     },
     sendStop(pid) {
@@ -17127,7 +17173,7 @@ async function cmdKi(rawArgs) {
     process.exit(1);
   }
   const settings = loadKiSettings(kandownDir);
-  const instance = new Instance(settings.stateDir, resolve14(kandownDir, ".."), realInstanceDeps());
+  const instance = new Instance(settings.stateDir, resolve15(kandownDir, ".."), realInstanceDeps());
   const replace = args.flags.ersetzen === true || args.flags.ersetzen === "true";
   if (replace) info("Beende die laufende Instanz (ihr Lauf wird angehalten und sp\xE4ter fortgesetzt) \u2026");
   const lock = replace ? await instance.replace(mode) : instance.acquire(mode);
@@ -17139,7 +17185,7 @@ async function cmdKi(rawArgs) {
   for (const name of settings.unknownSources ?? []) {
     err(`Quelle \u201E${name}\u201C aus ki.json kann das Skript noch nicht starten; sie wird \xFCbergangen.`);
   }
-  if (settings.vm && !readServerEntry(resolve14(kandownDir, ".."), settings.vm.server)) {
+  if (settings.vm && !readServerEntry(resolve15(kandownDir, ".."), settings.vm.server)) {
     err(`VM: Server \u201E${settings.vm.server}\u201C steht nicht in der .mcp.json des Projekts; die L\xE4ufe bekommen keine VM.`);
   }
   info(`\u20AC-Grenze je Ticket: ${settings.eurLimit.toFixed(2)} \u20AC (ki.json "euroGrenze"), Modell ${settings.model}, Aufwand ${settings.effort}; ein Ticket kann eigene Werte haben.`);
@@ -17148,7 +17194,7 @@ async function cmdKi(rawArgs) {
   }
   const terminal = new StatusLine(process.stderr);
   const kiDeps = realKiDeps(claudeBin, terminal);
-  const vmOk = settings.vm && readServerEntry(resolve14(kandownDir, ".."), settings.vm.server);
+  const vmOk = settings.vm && readServerEntry(resolve15(kandownDir, ".."), settings.vm.server);
   const runner = new KiRunner(kandownDir, mode, settings, kiDeps, vmOk ? realVmDeps(kiDeps.log) : void 0);
   const showStatus = () => {
     if (!process.stderr.isTTY) return;
@@ -17614,7 +17660,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
         commandErrors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    await new Promise((resolve16) => setTimeout(resolve16, 25));
+    await new Promise((resolve17) => setTimeout(resolve17, 25));
     const after = host.get(manifest.id);
     const newFailures = (after?.failures ?? 0) - failuresBefore;
     if (commandErrors.length > 0) {
@@ -17772,9 +17818,9 @@ async function runPluginDev(kandownDir, projectDir, id, dir) {
   watcher.on("all", () => {
     void trigger();
   });
-  await new Promise((resolve16) => {
+  await new Promise((resolve17) => {
     const stop = () => {
-      void watcher.close().then(() => resolve16());
+      void watcher.close().then(() => resolve17());
     };
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
@@ -18122,13 +18168,13 @@ async function delegateToAgent(kandownDir, id, dir, kind, description, requested
     taskId: id
   });
   success(`Handing "${id}" to ${agent.name}`);
-  await new Promise((resolve16) => {
+  await new Promise((resolve17) => {
     const child = spawn12(binary, args, { stdio: "inherit", env: process.env });
     child.on("error", (error) => {
       err(`Could not launch ${agent.name}: ${error.message}`);
-      resolve16();
+      resolve17();
     });
-    child.on("close", () => resolve16());
+    child.on("close", () => resolve17());
   });
 }
 async function cmdPlugin(rawArgs) {
@@ -18309,7 +18355,7 @@ async function cmdPlugin(rawArgs) {
 
 // src/cli/lib/themes-cli.ts
 import { existsSync as existsSync41, mkdirSync as mkdirSync20, readFileSync as readFileSync34, readdirSync as readdirSync16, writeFileSync as writeFileSync13 } from "fs";
-import { join as join48, resolve as resolve15 } from "path";
+import { join as join48, resolve as resolve16 } from "path";
 init_board_reader();
 init_cli_shared();
 
@@ -18388,7 +18434,7 @@ async function cmdTheme(rawArgs) {
   }
 }
 async function installFromTarget(projectDir, target) {
-  const src = resolve15(target);
+  const src = resolve16(target);
   if (existsSync41(src) && src.endsWith(".json")) {
     const text = readFileSync34(src, "utf8");
     const parsed = JSON.parse(text);
@@ -18500,7 +18546,7 @@ function scaffoldTheme(projectDir, name) {
 `, "utf8");
 }
 function publishTheme(file, githubUser) {
-  const resolved = resolve15(file);
+  const resolved = resolve16(file);
   if (!existsSync41(resolved)) {
     err(`Theme file not found: ${file}`);
     process.exit(1);
