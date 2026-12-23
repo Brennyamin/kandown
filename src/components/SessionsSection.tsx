@@ -14,7 +14,7 @@
  */
 
 import { useTranslation } from 'react-i18next';
-import { parseEurLimit, sessionEur, usedEur } from '../lib/ki-limit';
+import { parseEurLimit, shownEur } from '../lib/ki-limit';
 import { formatModelName, formatTokenCount, parseSessions, sumSessions } from '../lib/sessions';
 
 interface SessionsSectionProps {
@@ -46,9 +46,11 @@ export function SessionsSection({ value, limit, eurPerUsd }: SessionsSectionProp
   const totals = sumSessions(sessions);
   const tokens = (n: number) => formatTokenCount(n, language);
   const ownLimit = parseEurLimit(limit);
-  // 📖 t121: the same amounts the script's limit counts; "≈" when the session was written without a € amount.
-  const estimated = sessions.some(s => s.eur === undefined);
-  const total = `${estimated ? '≈ ' : ''}${formatEuro(usedEur(sessions, eurPerUsd), language)}`;
+  const euro = (list: typeof sessions) => {
+    const { eur, mark } = shownEur(list, eurPerUsd);
+    return `${mark ? `${mark} ` : ''}${formatEuro(eur, language)}`;
+  };
+  const total = euro(sessions);
   const cell = 'px-2 py-1.5 whitespace-nowrap';
   const num = `${cell} text-right tabular-nums`;
 
@@ -99,7 +101,7 @@ export function SessionsSection({ value, limit, eurPerUsd }: SessionsSectionProp
                   <td className={cell} title={s.model}>{formatModelName(s.model)}</td>
                   <td className={cell}>{s.effort ?? ''}</td>
                   <td className={cell}>{s.source ?? ''}</td>
-                  <td className={num}>{s.eur === undefined ? '≈ ' : ''}{formatEuro(sessionEur(s, eurPerUsd), language)}</td>
+                  <td className={num}>{euro([s])}</td>
                   <td className={`${cell} ${paused ? 'font-semibold text-amber-700 dark:text-amber-400' : ''}`}>{s.note ?? ''}</td>
                 </tr>
               );

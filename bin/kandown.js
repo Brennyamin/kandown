@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.65";
+    KANDOWN_VERSION = "0.59.74";
   }
 });
 
@@ -5721,6 +5721,16 @@ function loaded(manifest, dir, source, health, error, failures = 0) {
   return { manifest, dir, source, health, error, failures };
 }
 
+// src/lib/checklist.ts
+init_parser();
+function checklistState(body) {
+  const { subtasks } = extractSubtasks(body);
+  return { dods: subtasks.filter((item) => typeof item.question !== "number").length, total: subtasks.length, open: subtasks.filter((item) => !item.done).length };
+}
+function isChecklistComplete(state) {
+  return !!state && state.dods > 0 && state.open === 0;
+}
+
 // src/cli/lib/extensions-cli.ts
 init_board_reader();
 init_config2();
@@ -5779,14 +5789,16 @@ async function loadExtensionHost(kandownDir) {
 }
 async function runExtensionMoveGates(host, kandownDir, taskId, fromStatus, to, source) {
   let task;
+  let checklist;
   try {
     const parsed = readTask(kandownDir, taskId);
+    checklist = checklistState(parsed.body);
     const fm = parsed.frontmatter;
     task = { id: taskId, frontmatter: fm, plugins: fm.plugins };
   } catch {
     task = { id: taskId, frontmatter: {} };
   }
-  return host.runGates({ type: "task:beforeMove", task, from: fromStatus, to, source });
+  return host.runGates({ type: "task:beforeMove", task, from: fromStatus, to, source, checklist });
 }
 async function runExtensionCreateGates(host, title2, to, source) {
   const task = { id: "", frontmatter: { title: title2, ...to ? { status: to } : {} } };
@@ -6252,7 +6264,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "add_subtask",
-            description: "Add a checklist item to the task's ## Subtasks section (shown as Subtasks or DOD in the browser).",
+            description: `Add a checklist item to the task's ## Subtasks section (shown as Subtasks or DOD in the browser). Start the text with "HUMAN: " when only a human can do or test it, and say exactly what to check; an item without a human mark is yours to do.`,
             inputSchema: {
               type: "object",
               properties: {
@@ -6266,7 +6278,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "check_subtask",
-            description: "Check or uncheck one checklist item. get_task lists the items with their index.",
+            description: 'Check or uncheck one checklist item. get_task lists the items with their index. Never check an item marked for a human in any spelling ("HUMAN:", "human:", "[Human]", "(human)"): only the user does. Check any other item yourself once you have verified it.',
             inputSchema: {
               type: "object",
               properties: {
@@ -8167,7 +8179,8 @@ function sessionUsd(record) {
   return record.usd ?? tokensUsd(record, record.model);
 }
 function sessionEur(record, eurPerUsd) {
-  return record.eur ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+  const written = record.knownUsd === void 0 ? record.eur : void 0;
+  return written ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
 }
 function runShare(whole, earlier, eurPerUsd) {
   const rest = (total, of, digits) => Math.max(0, Number((total - earlier.reduce((sum, r) => sum + of(r), 0)).toFixed(digits)));
@@ -8179,11 +8192,22 @@ function runShare(whole, earlier, eurPerUsd) {
     output: rest(whole.output, (r) => r.output, 0)
   };
   if (whole.usd !== void 0) share.usd = rest(whole.usd, sessionUsd, 4);
-  if (whole.eur !== void 0) share.eur = rest(whole.eur, (r) => sessionEur(r, eurPerUsd), 2);
+  if (whole.knownUsd !== void 0) {
+    share.knownUsd = rest(whole.knownUsd, (r) => r.knownUsd ?? sessionUsd(r), 4);
+    if (share.usd !== void 0 && share.usd - share.knownUsd < 2e-4) delete share.knownUsd;
+  }
+  if (whole.eur !== void 0) {
+    share.eur = rest(whole.eur, (r) => whole.knownUsd === void 0 ? sessionEur(r, eurPerUsd) : shownEur([r], eurPerUsd).eur, 2);
+  }
   return share;
 }
 function usedEur(sessions2, eurPerUsd) {
   return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
+}
+function shownEur(sessions2, eurPerUsd) {
+  const eur = sessions2.reduce((sum, s) => sum + (s.knownUsd === void 0 ? sessionEur(s, eurPerUsd) : s.eur ?? s.knownUsd * (eurPerUsd ?? FALLBACK_EUR_PER_USD)), 0);
+  const mark = sessions2.some((s) => s.knownUsd !== void 0) ? "\u2265" : sessions2.some((s) => s.eur === void 0) ? "\u2248" : "";
+  return { eur, mark };
 }
 
 // src/cli/lib/ki/settings.ts
@@ -15259,6 +15283,7 @@ function toRecord(raw) {
   const source = str(o.source);
   if (source) record.source = source;
   if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
+  if (typeof o.knownUsd === "number" && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
   if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
   const note = str(o.note);
   if (note) record.note = note;
@@ -15355,9 +15380,7 @@ function summarizeSessionLog(texts) {
       if (found) answers.set(found.key, found.answer);
     }
   }
-  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, limitUsd: 0, unpricedModels: [] };
-  let usd = 0;
-  let priced = true;
+  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, usd: 0, limitUsd: 0, unpricedModels: [] };
   let lastModelTime = "";
   let lastEffortTime = "";
   for (const a of answers.values()) {
@@ -15380,14 +15403,12 @@ function summarizeSessionLog(texts) {
     summary.limitUsd += costAt(a, priceOrHighest(a.model));
     const cost = messageCostUsd(a, a.model);
     if (cost === null) {
-      priced = false;
       const name = a.model ?? "(unknown)";
       if (!summary.unpricedModels.includes(name)) summary.unpricedModels.push(name);
     } else {
-      usd += cost;
+      summary.usd += cost;
     }
   }
-  if (priced) summary.usd = usd;
   return summary;
 }
 function findSessionLogFiles(projectsDir, sessionId) {
@@ -15419,7 +15440,8 @@ function readSessionRecord(projectsDir, sessionId, options = {}) {
   if (summary.model) record.model = summary.model;
   if (summary.effort) record.effort = summary.effort;
   if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 1e4) / 1e4;
-  if (summary.usd !== void 0 && options.eurPerUsd && options.eurPerUsd > 0) {
+  if (summary.unpricedModels.length > 0) record.knownUsd = Math.round(summary.usd * 1e4) / 1e4;
+  if (options.eurPerUsd && options.eurPerUsd > 0) {
     record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
   }
   if (options.note) record.note = options.note;
@@ -15448,6 +15470,7 @@ var NOTES = {
   aborted: "abgebrochen",
   questions: "beendet: R\xFCckfragen \u2192 Todo",
   review: "beendet: fertig \u2192 Review",
+  notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
   limit: "own-token-limit-for-this-ticket-exceeded",
   noMove: "beendet: ohne Spaltenwechsel",
   vmCrashed: "pausiert: VM abgest\xFCrzt",
@@ -15469,6 +15492,8 @@ var STATES = {
   moved: { assignee: "Human", toReady: "never", again: "byChoice", colour: "green" },
   noMove: { assignee: "Human", toReady: "fromActive", again: "byChoice", colour: "green" },
   limit: { assignee: "Money", toReady: "always", again: "byChoice", colour: "green" },
+  // 📖 t127 Q.2: a finished ticket stays in Review; the selection takes it again once its limit is raised.
+  limitReview: { assignee: "Money", toReady: "never", again: "byChoice", colour: "green" },
   error: { assignee: "Human", toReady: "never", again: "afterRestart", colour: "green" },
   paused: { assignee: null, toReady: "never", again: "afterWait", colour: "yellow" },
   aborted: { assignee: null, toReady: "never", again: "afterPoll", colour: "yellow" },
@@ -15530,7 +15555,8 @@ var Board = class {
           sessions: typeof fm.sessions === "string" ? fm.sessions : void 0,
           eurLimit: parseEurLimit(fm.eur_limit),
           model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
-          effort: parseEffort(fm.effort)
+          effort: parseEffort(fm.effort),
+          checklist: checklistState(t.body)
         });
       } catch {
       }
@@ -15693,8 +15719,12 @@ var Folders = class {
   prepare(task, active, slot = 1) {
     return active ? this.prepareWorktrees(task) : this.prepareReadFolders(task, slot);
   }
-  /** Worktree per repo, created on first use and rebased before every run. */
-  prepareWorktrees(task) {
+  /**
+   * Worktree per repo, created on first use and rebased before every run.
+   * 📖 `rebase` false for the merge run (t127): the reviewed and pushed commits stay
+   * as they are; a rebase would need a force push onto the open PR.
+   */
+  prepareWorktrees(task, rebase = true) {
     const out = [];
     for (const repo of reposForElements(this.settings.repos, task.elements)) {
       const path = this.worktreePath(repo, task.id);
@@ -15710,9 +15740,9 @@ var Folders = class {
         }
         this.deps.log(`${task.id}: Ordner ${path} angelegt (Zweig ${task.id})`);
       }
-      const rebase = this.deps.git([...this.gitIdentity(), "rebase", "--autostash", repo.mainBranch], path);
+      const conflict = rebase && this.deps.git([...this.gitIdentity(), "rebase", "--autostash", repo.mainBranch], path).status !== 0;
       this.linkMemory(path);
-      out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict: rebase.status !== 0 });
+      out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict });
     }
     return out;
   }
@@ -15740,6 +15770,30 @@ var Folders = class {
       out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict: false, readOnly: true });
     }
     return out;
+  }
+  /**
+   * t127: moves the local main branch of the ticket's repos forward to its
+   * upstream, which the merge run has fetched (worktrees share the remote
+   * branches, so no network and no token here). 📖 Only forward: own commits or
+   * changed files of the user in the way stop git, nothing is overwritten.
+   * Returns one line per repo that could not be moved.
+   */
+  updateMain(task) {
+    const problems = [];
+    for (const repo of reposForElements(this.settings.repos, task.elements)) {
+      const upstream = this.deps.git(["rev-parse", "--abbrev-ref", `${repo.mainBranch}@{upstream}`], repo.path);
+      if (upstream.status !== 0) {
+        problems.push(`${repo.key}: ${repo.mainBranch} hat keinen Zweig auf GitHub zugeordnet`);
+        continue;
+      }
+      const remote = upstream.stdout.trim();
+      if (this.deps.git(["merge-base", "--is-ancestor", remote, repo.mainBranch], repo.path).status === 0) continue;
+      const head = this.deps.git(["rev-parse", "--abbrev-ref", "HEAD"], repo.path).stdout.trim();
+      const moved = head === repo.mainBranch ? this.deps.git(["merge", "--ff-only", remote], repo.path) : this.deps.git(["fetch", ".", `${remote}:${repo.mainBranch}`], repo.path);
+      if (moved.status === 0) this.deps.log(`${task.id}: ${repo.mainBranch} in ${repo.path} nachgezogen auf ${remote}`);
+      else problems.push(`${repo.key}: ${repo.mainBranch} nicht auf ${remote} nachgezogen: ${(moved.stderr || moved.stdout).trim().split("\n")[0]}`);
+    }
+    return problems;
   }
   /** Q.9 A: Done or archived → worktree and merged branch away; back in Backlog → only the worktree. */
   cleanup(tasks, roleOf) {
@@ -15807,6 +15861,41 @@ function findClaudeBin(onPath, home = homedir15(), askVersion = () => "") {
   const versions = new Map(unique.map((bin) => [bin, versionOf(askVersion(bin))]));
   return unique.reduce((best, bin) => compareVersions(versions.get(bin), versions.get(best)) > 0 ? bin : best);
 }
+function mergeLines(folders, projectRoot = "") {
+  const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
+  return [
+    `Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
+    "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann alle Tests. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
+    "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist.",
+    "3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
+    "4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
+    "Test rot oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Bericht mit add_report, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Bericht und \u201ETodo\u201C, nicht \u201EDone\u201C.",
+    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
+  ];
+}
+function ruleLines(working, projectRoot = "") {
+  const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C)` : "";
+  return [
+    "Regeln f\xFCr die Arbeit am Ticket:",
+    "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
+    "- Nur bauen, was gew\xFCnscht ist. Ist etwas mehrdeutig oder h\xE4ltst du Zus\xE4tzliches f\xFCr sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.",
+    "- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabh\xE4ngig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abh\xE4ngen, kommen in der n\xE4chsten Runde.",
+    "- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
+    "- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.",
+    "- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter kl\xE4ren und offen lassen. Beantwortete Fragen bleiben stehen.",
+    "- Bemerkte Abh\xE4ngigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.",
+    ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`] : [],
+    "- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was ge\xE4ndert, wie getestet, was ungepr\xFCft ist. Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
+  ];
+}
+function dodOwnerLines() {
+  return [
+    "Zust\xE4ndigkeit der DODs (gilt vor \xE4lteren Regeln, auch vor \u201EDODs ohne Vorsilbe gelten als [Human]\u201C in CLAUDE.md):",
+    "- Steht am DOD oder in der Beschreibung \u201EHuman\u201C als Kennzeichnung, egal wie geschrieben (\u201EHUMAN:\u201C, \u201Ehuman:\u201C, \u201E[Human]\u201C, \u201E(human)\u201C), macht, pr\xFCft oder best\xE4tigt es der Nutzer. Solche DODs hakst du nie ab.",
+    "- Ohne diese Kennzeichnung entscheidest du selbst und machst es m\xF6glichst selbst: umsetzen, pr\xFCfen und mit Beleg (Test, VM, Foto) abhaken.",
+    "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD \u201EHUMAN: \u2026\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
+  ];
+}
 function buildPrompt2(input) {
   const lines = [];
   lines.push(input.resume ? `Weiter mit Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task neu: Neue Antworten stehen im Feld \u201Eanswer\u201C der Fragen.` : `Du arbeitest an Ticket ${input.id} im Kandown-Board (MCP-Server \u201Ekandown\u201C). Lies das Ticket zuerst mit get_task; Antworten stehen im Feld \u201Eanswer\u201C der Fragen.`);
@@ -15825,7 +15914,12 @@ function buildPrompt2(input) {
     }
   }
   for (const line of input.extra ?? []) lines.push(line);
-  lines.push("Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C (Regeln in CLAUDE.md).");
+  if (input.merge) {
+    lines.push(...mergeLines(input.folders, input.projectRoot));
+    return lines.join("\n");
+  }
+  lines.push(...dodOwnerLines());
+  lines.push(...ruleLines(working.length > 0, input.projectRoot));
   return lines.join("\n");
 }
 function parseLimitReset(text, now) {
@@ -16029,9 +16123,12 @@ function byRank(a, b) {
   if (!ra && rb) return 1;
   return taskNumber(a.id) - taskNumber(b.id);
 }
+function isMoney(assignee) {
+  return (assignee ?? "").trim().toLowerCase() === ASSIGNEE_MONEY.toLowerCase();
+}
 function isUsersTicket(assignee) {
   const name = (assignee ?? "").trim().toLowerCase();
-  return name === ASSIGNEE_HUMAN.toLowerCase() || name === ASSIGNEE_MONEY.toLowerCase();
+  return name === ASSIGNEE_HUMAN.toLowerCase() || isMoney(assignee);
 }
 function pickNext(tasks, config, skip) {
   const columns = [...config.board.columns].reverse();
@@ -16041,7 +16138,9 @@ function pickNext(tasks, config, skip) {
     const role = resolveColumnRole(config, column);
     const candidates = tasks.filter((t) => !t.archived && t.status.toLowerCase() === column.toLowerCase()).filter((t) => !skip(t.id)).sort(byRank);
     for (const task of candidates) {
-      if (isUsersTicket(task.assignee) && role !== "active") continue;
+      if (role === "review") {
+        if (!isChecklistComplete(task.checklist)) continue;
+      } else if (isUsersTicket(task.assignee) && role !== "active") continue;
       return { task, column };
     }
   }
@@ -16521,14 +16620,15 @@ var KiRunner = class {
     const model = task.model ?? this.settings.model;
     const effort = task.effort ?? this.settings.effort;
     const eurPerUsd = config.agent?.eurPerUsd;
-    const active = this.board.roleOf(column) === "active";
+    const merge = this.board.roleOf(column) === "review";
+    const active = merge || this.board.roleOf(column) === "active";
     const sessions2 = parseSessions(task.sessions);
     const latest = sessions2[sessions2.length - 1];
     const resume = !!latest;
     const sessionId = latest?.id ?? this.deps.newSessionId();
     let folders;
     try {
-      folders = this.folders.prepare(task, active, slot);
+      folders = merge ? this.folders.prepareWorktrees(task, false) : this.folders.prepare(task, active, slot);
     } catch (e) {
       const outcome = { kind: "error", note: `abgebrochen: ${e.message}` };
       await this.board.applyState(task.id, outcome, latest ?? null, active);
@@ -16544,7 +16644,9 @@ var KiRunner = class {
       instructions: config.board.columnMeta?.[column]?.instructions,
       resume,
       folders,
-      extra: this.vm?.promptLines(folders)
+      extra: this.vm?.promptLines(folders),
+      merge,
+      projectRoot: this.projectRoot
     });
     const mcpConfig = writeMcpConfig({
       projectRoot: this.projectRoot,
@@ -16590,6 +16692,7 @@ var KiRunner = class {
     const entry = {
       info: { ticket: task.id, sessionId, since, source },
       slot,
+      merge,
       handle: started.handle,
       done: Promise.resolve(null)
     };
@@ -16600,10 +16703,17 @@ var KiRunner = class {
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
+        if (merge && outcome.kind === "questions") outcome.note = NOTES.notMerged;
+        if (merge && outcome.kind === "limit") outcome.kind = "limitReview";
         if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
         if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+        }
+        if (merge && STATES[outcome.kind].colour === "green") {
+          const problems = this.folders.updateMain(task);
+          for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
+          if (problems.length) await this.board.appendReport(task.id, problems.join("\n"));
         }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
@@ -16626,15 +16736,21 @@ var KiRunner = class {
     const live = await this.recoverAborted();
     const tasks = this.board.readTasks();
     this.folders.cleanup(tasks.filter((t) => !this.active.has(t.id)), (c2) => this.board.roleOf(c2));
-    const pick = pickNext(tasks, this.board.config(), (id) => live.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
+    const merging = [...this.active.values()].some((a) => a.merge);
+    const inReview = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "review").map((t) => t.id));
+    const eurPerUsd = this.board.config().agent?.eurPerUsd;
+    const blocked = new Set(tasks.filter((t) => inReview.has(t.id) && isMoney(t.assignee) && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map((t) => t.id));
+    const pick = pickNext(tasks, this.board.config(), (id) => live.has(id) || merging && inReview.has(id) || blocked.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
     if (!pick.task || !pick.column) return { kind: "idle" };
     const task = pick.task;
-    const check2 = checkStart(task, this.settings.eurLimit, this.board.config().agent?.eurPerUsd);
+    const check2 = checkStart(task, this.settings.eurLimit, eurPerUsd);
     if (!check2.ok) {
+      const review = inReview.has(task.id);
+      if (review) check2.outcome.kind = "limitReview";
       const sessions2 = parseSessions(task.sessions);
       await this.board.applyState(task.id, check2.outcome, sessions2[sessions2.length - 1] ?? null, true);
       this.follow(task.id, check2.outcome, source);
-      this.deps.log(`${task.id}: \u20AC-Grenze \xFCberschritten (${check2.used.toFixed(2)} \u20AC von ${check2.limit.toFixed(2)} \u20AC) \u2192 Todo`);
+      this.deps.log(`${task.id}: \u20AC-Grenze \xFCberschritten (${check2.used.toFixed(2)} \u20AC von ${check2.limit.toFixed(2)} \u20AC) \u2192 ${review ? "bleibt in Review, Money" : "Todo"}`);
       return { kind: "done", outcome: check2.outcome };
     }
     return this.launch(task, pick.column, check2.stopAt, check2.used, source, this.freeSlot(source));

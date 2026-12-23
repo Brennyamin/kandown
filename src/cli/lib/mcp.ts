@@ -297,7 +297,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           },
           {
             name: 'add_subtask',
-            description: 'Add a checklist item to the task\'s ## Subtasks section (shown as Subtasks or DOD in the browser).',
+            description: 'Add a checklist item to the task\'s ## Subtasks section (shown as Subtasks or DOD in the browser). Start the text with "HUMAN: " when only a human can do or test it, and say exactly what to check; an item without a human mark is yours to do.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -311,7 +311,7 @@ export function handleJsonRpc(kandownDir: string, req: JsonRpcRequest): void | P
           },
           {
             name: 'check_subtask',
-            description: 'Check or uncheck one checklist item. get_task lists the items with their index.',
+            description: 'Check or uncheck one checklist item. get_task lists the items with their index. Never check an item marked for a human in any spelling ("HUMAN:", "human:", "[Human]", "(human)"): only the user does. Check any other item yourself once you have verified it.',
             inputSchema: {
               type: 'object',
               properties: {

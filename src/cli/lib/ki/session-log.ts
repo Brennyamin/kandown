@@ -32,8 +32,8 @@ export interface SessionLogSummary {
   effort?: string;
   /** ISO time of the last answer. */
   last?: string;
-  /** API-equivalent cost in $; absent when an answer used a model without price. */
-  usd?: number;
+  /** API-equivalent cost in $ of all answers whose model has a price. */
+  usd: number;
   /** The same, with the highest price for models without one (t121: the limit must not miss them). */
   limitUsd: number;
   /** Models without a price in src/lib/pricing.ts. */
@@ -102,9 +102,7 @@ export function summarizeSessionLog(texts: string[]): SessionLogSummary {
       if (found) answers.set(found.key, found.answer);
     }
   }
-  const summary: SessionLogSummary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, limitUsd: 0, unpricedModels: [] };
-  let usd = 0;
-  let priced = true;
+  const summary: SessionLogSummary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, usd: 0, limitUsd: 0, unpricedModels: [] };
   let lastModelTime = '';
   let lastEffortTime = '';
   for (const a of answers.values()) {
@@ -121,14 +119,12 @@ export function summarizeSessionLog(texts: string[]): SessionLogSummary {
     summary.limitUsd += costAt(a, priceOrHighest(a.model));
     const cost = messageCostUsd(a, a.model);
     if (cost === null) {
-      priced = false;
       const name = a.model ?? '(unknown)';
       if (!summary.unpricedModels.includes(name)) summary.unpricedModels.push(name);
     } else {
-      usd += cost;
+      summary.usd += cost;
     }
   }
-  if (priced) summary.usd = usd;
   return summary;
 }
 
@@ -149,8 +145,9 @@ export function findSessionLogFiles(projectsDir: string, sessionId: string): { m
 
 /**
  * Builds the task's session record from the log files. `eurPerUsd` comes from
- * Settings (agent.eurPerUsd); without it, or with an unpriced model, `eur`
- * stays empty. Returns null when the log is not found.
+ * Settings (agent.eurPerUsd); without it `eur` stays empty.
+ * With an unpriced model `eur` covers only the priced answers and `knownUsd`
+ * marks it as a minimum (t102 Q.15). Returns null when the log is not found.
  */
 export function readSessionRecord(
   projectsDir: string,
@@ -174,7 +171,8 @@ export function readSessionRecord(
   if (summary.model) record.model = summary.model;
   if (summary.effort) record.effort = summary.effort;
   if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 10_000) / 10_000;
-  if (summary.usd !== undefined && options.eurPerUsd && options.eurPerUsd > 0) {
+  if (summary.unpricedModels.length > 0) record.knownUsd = Math.round(summary.usd * 10_000) / 10_000;
+  if (options.eurPerUsd && options.eurPerUsd > 0) {
     record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
   }
   if (options.note) record.note = options.note;

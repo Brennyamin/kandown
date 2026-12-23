@@ -11,6 +11,9 @@
  *  5. start or resume the run (6) with the VM's go-between (4) and mark the
  *     ticket "läuft" (7),
  *  6. turn the end of the run into a state (states.ts) and write it (7).
+ * A complete ticket in Review (t127) gets a merge run: only one at a time, so
+ * its trial merge is never outdated by another one; afterwards the local main
+ * branch is moved forward (5).
  * Between the passes the VM block checks the VM (4). What follows a state
  * (wait, retry, skip, wait for the VM) comes from the table in states.ts.
  *
@@ -26,7 +29,7 @@ import { checkStart } from './checks.js';
 import { Folders } from './folders.js';
 import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
-import { pickNext } from './selection.js';
+import { isMoney, pickNext } from './selection.js';
 import type { KiSettings } from './settings.js';
 import { endState, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
 import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
@@ -56,6 +59,8 @@ export type StepResult = 'paused' | 'idle' | OutcomeKind;
 interface ActiveRun {
   info: RunInfo;
   slot: number;
+  /** t127: this run merges its ticket. */
+  merge: boolean;
   handle: SpawnedRun | null;
   /** Last tool the AI used, e.g. "add_report" (status line, t107 Q.37 C). */
   lastTool?: string;
@@ -178,7 +183,10 @@ export class KiRunner {
     const model = task.model ?? this.settings.model;
     const effort = task.effort ?? this.settings.effort;
     const eurPerUsd = config.agent?.eurPerUsd;
-    const active = this.board.roleOf(column) === 'active';
+    const merge = this.board.roleOf(column) === 'review';
+    // 📖 t127: a merge run is a working run too; ended without a move, the ticket goes to Todo
+    // (as from In Progress, Q.21). In Review it would be picked again at once, forever.
+    const active = merge || this.board.roleOf(column) === 'active';
     const sessions = parseSessions(task.sessions);
     const latest = sessions[sessions.length - 1];
     const resume = !!latest;
@@ -186,7 +194,7 @@ export class KiRunner {
 
     let folders: KiFolder[];
     try {
-      folders = this.folders.prepare(task, active, slot);
+      folders = merge ? this.folders.prepareWorktrees(task, false) : this.folders.prepare(task, active, slot);
     } catch (e) {
       const outcome: Outcome = { kind: 'error', note: `abgebrochen: ${(e as Error).message}` };
       await this.board.applyState(task.id, outcome, latest ?? null, active);
@@ -204,6 +212,8 @@ export class KiRunner {
       resume,
       folders,
       extra: this.vm?.promptLines(folders),
+      merge,
+      projectRoot: this.projectRoot,
     });
     const mcpConfig = writeMcpConfig({
       projectRoot: this.projectRoot,
@@ -253,6 +263,7 @@ export class KiRunner {
     const entry: ActiveRun = {
       info: { ticket: task.id, sessionId, since, source },
       slot,
+      merge,
       handle: started.handle,
       done: Promise.resolve(null as unknown as Outcome),
     };
@@ -263,11 +274,19 @@ export class KiRunner {
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
+        if (merge && outcome.kind === 'questions') outcome.note = NOTES.notMerged;
+        if (merge && outcome.kind === 'limit') outcome.kind = 'limitReview';
         if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
         // 📖 t107 Q.34: when the AI ends a run without moving the ticket, its last text goes into the report so the user sees why.
         if (end.lastAssistantText && (outcome.kind === 'noMove' || outcome.kind === 'aborted' || outcome.kind === 'error')) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+        }
+        // 📖 Not after a pause or crash (yellow): that run goes on later and would report the same again.
+        if (merge && STATES[outcome.kind].colour === 'green') {
+          const problems = this.folders.updateMain(task);
+          for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
+          if (problems.length) await this.board.appendReport(task.id, problems.join('\n'));
         }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
@@ -291,20 +310,31 @@ export class KiRunner {
     const live = await this.recoverAborted();
     const tasks = this.board.readTasks();
     this.folders.cleanup(tasks.filter(t => !this.active.has(t.id)), c => this.board.roleOf(c));
+    const merging = [...this.active.values()].some(a => a.merge);
+    const inReview = new Set(tasks.filter(t => this.board.roleOf(t.status) === 'review').map(t => t.id));
+    // 📖 t127 Q.2: "Money" in Review only blocks while the € limit is really used up; raising it is enough,
+    // the assignee may stay. Already marked tickets are left out here, so they are not written on every pass.
+    const eurPerUsd = this.board.config().agent?.eurPerUsd;
+    const blocked = new Set(tasks.filter(t => inReview.has(t.id) && isMoney(t.assignee)
+      && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map(t => t.id));
     const pick = pickNext(tasks, this.board.config(), id =>
       live.has(id)
+      || (merging && inReview.has(id))
+      || blocked.has(id)
       || this.skipped.has(id)
       || (this.retryAfter.get(id) ?? 0) > now
       || (this.waitingForVm.has(id) && !!this.vm?.busyFor(id)));
     if (!pick.task || !pick.column) return { kind: 'idle' };
     const task = pick.task;
 
-    const check = checkStart(task, this.settings.eurLimit, this.board.config().agent?.eurPerUsd);
+    const check = checkStart(task, this.settings.eurLimit, eurPerUsd);
     if (!check.ok) {
+      const review = inReview.has(task.id);
+      if (review) check.outcome.kind = 'limitReview';
       const sessions = parseSessions(task.sessions);
       await this.board.applyState(task.id, check.outcome, sessions[sessions.length - 1] ?? null, true);
       this.follow(task.id, check.outcome, source);
-      this.deps.log(`${task.id}: €-Grenze überschritten (${check.used.toFixed(2)} € von ${check.limit.toFixed(2)} €) → Todo`);
+      this.deps.log(`${task.id}: €-Grenze überschritten (${check.used.toFixed(2)} € von ${check.limit.toFixed(2)} €) → ${review ? 'bleibt in Review, Money' : 'Todo'}`);
       return { kind: 'done', outcome: check.outcome };
     }
     return this.launch(task, pick.column, check.stopAt, check.used, source, this.freeSlot(source));

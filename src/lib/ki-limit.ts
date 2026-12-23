@@ -4,7 +4,9 @@
  * table, the check before a run and the stop during a run. A session counts
  * with the € amount it was written with; without one (no exchange rate in
  * Settings, or a model without price) with its $ amount, and rows older than
- * that field with their four token kinds at the price of their model.
+ * that field with their four token kinds at the price of their model. Answers
+ * of a model without price count for the limit at the highest price, but the
+ * table shows only the known part as a minimum ("≥", t102 Q.15).
  *
  * The ticket stores only the € amount (`eur_limit`). The token number next to
  * it is computed for display: all four token kinds together, in the mix this
@@ -15,9 +17,10 @@
  *  → parseEurLimit: reads "2", "2,50", "2.5 €"
  *  → sessionEur, usedEur: € of one session, of all sessions of a ticket
  *  → runShare: the row of one run of a session (t107 Q.38 B)
+ *  → shownEur: amount and mark ("≥", "≈") for the Sessions table
  *  → eurPerToken, eurToTokens, tokensToEur: conversion for the two fields
  *
- * @exports DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, runShare, usedEur, eurPerToken, eurToTokens, tokensToEur
+ * @exports DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, runShare, usedEur, shownEur, eurPerToken, eurToTokens, tokensToEur
  */
 
 import { costAt, priceOrHighest } from './pricing.js';
@@ -60,7 +63,8 @@ function sessionUsd(record: SessionRecord): number {
 }
 
 export function sessionEur(record: SessionRecord, eurPerUsd: number | undefined): number {
-  return record.eur ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+  const written = record.knownUsd === undefined ? record.eur : undefined;
+  return written ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
 }
 
 /**
@@ -80,12 +84,28 @@ export function runShare(whole: SessionRecord, earlier: SessionRecord[], eurPerU
     output: rest(whole.output, r => r.output, 0),
   };
   if (whole.usd !== undefined) share.usd = rest(whole.usd, sessionUsd, 4);
-  if (whole.eur !== undefined) share.eur = rest(whole.eur, r => sessionEur(r, eurPerUsd), 2);
+  if (whole.knownUsd !== undefined) {
+    share.knownUsd = rest(whole.knownUsd, r => r.knownUsd ?? sessionUsd(r), 4);
+    // 📖 Only earlier runs used a model without price: this run's amount is exact, no "≥" (t102 Q.15).
+    if (share.usd !== undefined && share.usd - share.knownUsd < 0.0002) delete share.knownUsd;
+  }
+  if (whole.eur !== undefined) {
+    share.eur = rest(whole.eur, r => whole.knownUsd === undefined ? sessionEur(r, eurPerUsd) : shownEur([r], eurPerUsd).eur, 2);
+  }
   return share;
 }
 
 export function usedEur(sessions: SessionRecord[], eurPerUsd: number | undefined): number {
   return sessions.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
+}
+
+/** 📖 "≥": a model without price is involved, only the known part is shown. "≈": no € amount was written. */
+export function shownEur(sessions: SessionRecord[], eurPerUsd: number | undefined): { eur: number; mark: '' | '≈' | '≥' } {
+  const eur = sessions.reduce((sum, s) => sum + (s.knownUsd === undefined
+    ? sessionEur(s, eurPerUsd)
+    : s.eur ?? s.knownUsd * (eurPerUsd ?? FALLBACK_EUR_PER_USD)), 0);
+  const mark = sessions.some(s => s.knownUsd !== undefined) ? '≥' : sessions.some(s => s.eur === undefined) ? '≈' : '';
+  return { eur, mark };
 }
 
 /** 📖 Token mix of the six ordinary runs of 2026-12-21 (t117, t89, t99, t102, t119, t100). */

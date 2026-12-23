@@ -41,6 +41,8 @@ export interface SessionRecord {
   source?: string;
   /** API-equivalent cost in $ (each answer at the price of its model); basis of the € limit when `eur` is absent (t121). */
   usd?: number;
+  /** 📖 t102 Q.15: only when an answer used a model without price: $ of the priced answers. `eur` is then a minimum. */
+  knownUsd?: number;
   /** API-equivalent cost in € at the time of writing; absent when unknown. */
   eur?: number;
   /** Note of this session, e.g. "beendet: fertig → Review". */
@@ -84,6 +86,7 @@ function toRecord(raw: unknown): SessionRecord | null {
   const effort = str(o.effort); if (effort) record.effort = effort;
   const source = str(o.source); if (source) record.source = source;
   if (typeof o.usd === 'number' && Number.isFinite(o.usd)) record.usd = o.usd;
+  if (typeof o.knownUsd === 'number' && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
   if (typeof o.eur === 'number' && Number.isFinite(o.eur)) record.eur = o.eur;
   const note = str(o.note); if (note) record.note = note;
   return record;

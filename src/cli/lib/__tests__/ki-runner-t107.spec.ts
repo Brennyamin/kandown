@@ -486,6 +486,19 @@ describe('a row per run (Q.38 B)', () => {
     expect(runShare(first, [whole], 0.9)).toMatchObject({ output: 0, usd: 0, eur: 0 });
   });
 
+  it('a model without price (t102 Q.15) stays with the run that used it', () => {
+    const base = { id: 'a', last: '', input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+    const priced = { ...base, usd: 1, eur: 0.9 };
+    const mixed = { ...base, usd: 4, knownUsd: 2, eur: 1.8 };
+    const second = runShare(mixed, [priced], 0.9);
+    expect(second).toMatchObject({ usd: 3, knownUsd: 1, eur: 0.9 });
+    expect(usedEur([priced, second], 0.9)).toBeCloseTo(3.6);
+    const third = runShare({ ...base, usd: 5, knownUsd: 3, eur: 2.7 }, [priced, second], 0.9);
+    expect(third).toMatchObject({ usd: 1, eur: 0.9 });
+    expect(third.knownUsd).toBeUndefined();
+    expect(usedEur([priced, second, third], 0.9)).toBeCloseTo(4.5);
+  });
+
   it('the history of a session counts once in the sum row', () => {
     expect(sumSessions(parseSessions(`${row(1)}\n${row(2, ',"run":"x"').replace('"kb":5', '"kb":9')}`)).kb).toBe(9);
   });
@@ -582,9 +595,49 @@ describe('pieces', () => {
     expect(c.board.columnMeta.Todo.aiWorks).toBeUndefined();
   });
 
+  it('t133: the prompt says whose DOD it is; the merge run does not need it', () => {
+    const input = { id: 't3', column: 'In Progress', folders: [] };
+    for (const resume of [false, true]) {
+      const p = buildPrompt({ ...input, resume });
+      for (const spelling of ['„HUMAN:“', '„human:“', '„[Human]“', '„(human)“']) expect(p).toContain(spelling);
+      expect(p).toContain('Solche DODs hakst du nie ab');
+      expect(p).toContain('Ohne diese Kennzeichnung entscheidest du selbst');
+      expect(p).toContain('mit add_subtask einen DOD „HUMAN: …“ an');
+    }
+    expect(buildPrompt({ ...input, resume: false, merge: true })).not.toContain('Zuständigkeit der DODs');
+  });
+
   it('prompt names the rebase conflict', () => {
     const p = buildPrompt({ id: 't3', column: 'In Progress', resume: false, folders: [{ key: 'beatcut', path: '/k/beatcut-t3', mainBranch: 'main', conflict: true }] });
     expect(p).toContain('Konflikte');
     expect(p).toContain('/k/beatcut-t3 (Zweig t3, Hauptzweig main)');
+  });
+
+  describe('working rules in the prompt (t99 Q.19 A)', () => {
+    const folder = { key: 'kandown', path: '/k/kandown-t3', mainBranch: 'main', conflict: false };
+
+    it('every repo gets the question workflow, new and resumed', () => {
+      for (const resume of [false, true]) {
+        for (const key of ['kandown', 'beatcut']) {
+          const p = buildPrompt({ id: 't3', column: 'In Progress', resume, folders: [{ ...folder, key }], projectRoot: '/p' });
+          for (const part of ['add_question', 'auf einmal', 'Optionen A, B, C', 'add_attachment', 'Rückfragen → „Todo“', 'Im Chat nur eine Zeile', '/p/CLAUDE.md']) {
+            expect(p).toContain(part);
+          }
+          expect(p.match(/Regeln für die Arbeit am Ticket/g)).toHaveLength(1);
+        }
+      }
+    });
+
+    it('a reading run gets the question workflow, but nothing about commits', () => {
+      const p = buildPrompt({ id: 't3', column: 'Backlog', resume: false, folders: [{ ...folder, readOnly: true }], projectRoot: '/p' });
+      expect(p).toContain('add_question');
+      expect(p).not.toContain('committen');
+    });
+
+    it('the merge run keeps its own steps', () => {
+      const p = buildPrompt({ id: 't3', column: 'Review', resume: true, folders: [folder], merge: true, projectRoot: '/p' });
+      expect(p).not.toContain('Regeln für die Arbeit am Ticket');
+      expect(p).toContain('ohne Rückfrage');
+    });
   });
 });
