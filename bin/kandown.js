@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.81";
+    KANDOWN_VERSION = "0.59.82";
   }
 });
 
@@ -8481,6 +8481,12 @@ function describeTool(name, input = {}) {
   })();
   return where + (known || str2("description") || `Werkzeug ${tool}`);
 }
+function messageText(block) {
+  if (!block || typeof block !== "object") return "";
+  const b = block;
+  const text = b.type === "text" ? b.text : b.type === "thinking" ? b.thinking : "";
+  return typeof text === "string" ? text.trim() : "";
+}
 function progressLine(block) {
   if (!block || typeof block !== "object") return null;
   const b = block;
@@ -8488,11 +8494,8 @@ function progressLine(block) {
     const input = b.input && typeof b.input === "object" ? b.input : {};
     return { kind: "step", text: clean(describeTool(b.name, input), STEP_LENGTH) };
   }
-  if (b.type === "text" && typeof b.text === "string") {
-    const text = clean(b.text, MESSAGE_LENGTH);
-    return text ? { kind: "message", text } : null;
-  }
-  return null;
+  const text = clean(messageText(block), MESSAGE_LENGTH);
+  return text ? { kind: "message", text } : null;
 }
 var ProgressFile = class {
   constructor(stateDir, projectKey) {
@@ -8930,12 +8933,7 @@ function startRun(request, events, deps) {
             deps.log(`${request.ticket}${line2.kind === "message" ? ":" : ""} ${line2.text}`, line2.kind);
             events.onProgress?.(line2);
           }
-          if (block && typeof block === "object") {
-            const b = block;
-            if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
-              lastAssistantText = b.text.trim();
-            }
-          }
+          lastAssistantText = messageText(block) || lastAssistantText;
         }
       }
       if (message && typeof message.id === "string" && usage && typeof usage === "object") {

@@ -36,7 +36,9 @@ describe('progress lines', () => {
     expect(progressLine({ type: 'text', text: 'Sperre eingebaut,\n\njetzt \x1b[31mTests' })).toEqual({ kind: 'message', text: 'Sperre eingebaut, jetzt Tests' });
     expect(progressLine({ type: 'text', text: 'a'.repeat(900) })?.text).toHaveLength(400);
     expect(progressLine({ type: 'text', text: '  ' })).toBeNull();
-    expect(progressLine({ type: 'thinking', thinking: 'x' })).toBeNull();
+    // 📖 Claude Code delivers some messages between two tools as thinking with text; the thinking itself is empty.
+    expect(progressLine({ type: 'thinking', thinking: 'Tests grün,\nToken ghp_geheim123456abcdef' })).toEqual({ kind: 'message', text: 'Tests grün, Token •••' });
+    expect(progressLine({ type: 'thinking', thinking: '', signature: 'x' })).toBeNull();
     expect(progressLine(null)).toBeNull();
   });
 
