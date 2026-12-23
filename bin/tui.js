@@ -55416,23 +55416,6 @@ function resolveTransition(task, targetStatus, snapshot, config = DEFAULT_CONFIG
   return { allowed: true, reason: "allowed" };
 }
 
-// src/lib/elements.ts
-var keyOf = (value) => value.trim().toLowerCase();
-function taskElements(value) {
-  const raw = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
-  const out = [];
-  for (const entry of raw) {
-    if (typeof entry !== "string") continue;
-    const label = entry.trim();
-    if (label && !hasElement(out, label)) out.push(label);
-  }
-  return out;
-}
-function hasElement(list, value) {
-  const key = keyOf(value);
-  return list.some((entry) => keyOf(entry) === key);
-}
-
 // src/lib/task-meta.ts
 function nowStamp() {
   return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -55465,6 +55448,42 @@ function formatAge(timestampMs, now = Date.now()) {
   if (delta < MONTH) return `${Math.floor(delta / WEEK)}w`;
   if (delta < YEAR) return `${Math.floor(delta / MONTH)}mo`;
   return `${Math.floor(delta / YEAR)}y`;
+}
+
+// src/lib/done-date.ts
+function isDoneColumn(status, config) {
+  return typeof status === "string" && status.trim().toLowerCase() === terminalStatus(config).toLowerCase();
+}
+function doneDateOnWrite(frontmatter, wasDone, isDone) {
+  const next = { ...frontmatter };
+  if (!isDone) delete next.done_at;
+  else if (!wasDone) next.done_at = (/* @__PURE__ */ new Date()).toISOString();
+  else if (!next.done_at) next.done_at = next.updated || next.created || (/* @__PURE__ */ new Date()).toISOString();
+  return next;
+}
+function withDoneDate(frontmatter, from, config) {
+  return doneDateOnWrite(frontmatter, isDoneColumn(from, config), isDoneColumn(frontmatter.status, config));
+}
+function doneTime(frontmatter) {
+  const parsed = typeof frontmatter.done_at === "string" ? Date.parse(frontmatter.done_at.trim()) : NaN;
+  return Number.isFinite(parsed) ? parsed : taskTimestamp(frontmatter) ?? 0;
+}
+
+// src/lib/elements.ts
+var keyOf = (value) => value.trim().toLowerCase();
+function taskElements(value) {
+  const raw = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  const out = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const label = entry.trim();
+    if (label && !hasElement(out, label)) out.push(label);
+  }
+  return out;
+}
+function hasElement(list, value) {
+  const key = keyOf(value);
+  return list.some((entry) => keyOf(entry) === key);
 }
 
 // src/lib/task-title-category.ts
@@ -55757,7 +55776,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
   const total = subtasks.length;
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
-  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
   return {
     id: frontmatter.id || "",
     title: frontmatter.title || frontmatter.id || "Untitled task",
@@ -55780,7 +55799,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
     frontmatter: metadata
   };
 }
-function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
+function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS, doneColumn) {
   const columnNames = configuredColumns.length > 0 ? configuredColumns : DEFAULT_COLUMNS;
   const defaultStatus = columnNames[0] ?? DEFAULT_COLUMNS[0];
   const columnsByName = /* @__PURE__ */ new Map();
@@ -55797,7 +55816,13 @@ function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
     if (byOrder !== 0) return byOrder;
     return a.frontmatter.id.localeCompare(b.frontmatter.id, void 0, { numeric: true });
   });
-  for (const task of sortedTasks) {
+  const doneKey = doneColumn?.toLowerCase();
+  const isDone = (task) => normalizeStatus(task.frontmatter.status, defaultStatus).toLowerCase() === doneKey;
+  const orderedTasks = doneKey === void 0 ? sortedTasks : [
+    ...sortedTasks.filter((task) => !isDone(task)),
+    ...sortedTasks.filter(isDone).sort((a, b) => doneTime(b.frontmatter) - doneTime(a.frontmatter))
+  ];
+  for (const task of orderedTasks) {
     const status = normalizeStatus(task.frontmatter.status, defaultStatus);
     let column = columnsByName.get(status.toLowerCase());
     if (!column) {
@@ -56245,7 +56270,7 @@ function readBoard(kandownDir) {
   return {
     frontmatter: null,
     title: "Project Kanban",
-    columns: buildColumnsFromTasks(tasks, config.board.columns)
+    columns: buildColumnsFromTasks(tasks, config.board.columns, terminalStatus(config))
   };
 }
 function readTask(kandownDir, taskId, defaultStatus) {
@@ -56301,11 +56326,11 @@ function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
       };
     }
     const prevContent = readFileSync3(taskPath, "utf8");
-    const newContent = serializeTaskFile(stampUpdated({
+    const newContent = serializeTaskFile(stampUpdated(withDoneDate({
       ...parsed.frontmatter,
       id: taskId,
       status: targetColumn
-    }), parsed.body);
+    }, parsed.frontmatter.status, cfg)), parsed.body);
     atomicWriteFileSync(taskPath, newContent);
     pushUndo(kandownDir, {
       type: "move",
@@ -56461,13 +56486,13 @@ function createTaskInBoard(kandownDir, rawInput, status) {
       return null;
     }
   }));
-  const fm = stampUpdated({
+  const fm = stampUpdated(withDoneDate({
     id: newId,
     rank,
     title: category ? cleanTitle : title,
     status: targetStatus,
     created: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
-  });
+  }, void 0, loadConfig(kandownDir)));
   if (category) fm.category = category;
   if (priority) fm.priority = priority;
   if (assignee) fm.assignee = assignee;
@@ -56552,7 +56577,7 @@ import { spawn, execSync } from "child_process";
 import { homedir } from "os";
 
 // src/lib/version.ts
-var KANDOWN_VERSION = "0.59.75";
+var KANDOWN_VERSION = "0.59.76";
 
 // src/cli/lib/updater.ts
 import { fileURLToPath } from "url";

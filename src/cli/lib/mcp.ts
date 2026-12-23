@@ -31,6 +31,7 @@ import { atomicWriteFileSync } from './atomic-write.js';
 import { loadExtensionHost, runExtensionCreateGates, runExtensionMoveGates } from './extensions-cli.js';
 import { serializeTaskFile } from '../../lib/serializer.js';
 import { stampUpdated } from '../../lib/task-meta.js';
+import { withDoneDate } from '../../lib/done-date.js';
 import { extractSubtasks, injectSubtasks, nextQuestionNumber, parseTaskFile } from '../../lib/parser.js';
 import { appendReportField, applyTextEdits } from '../../lib/task-body-edit.js';
 import type { Subtask, TaskFrontmatter } from '../../lib/types.js';
@@ -135,7 +136,7 @@ function loadTaskForEdit(kandownDir: string, taskId: unknown): { id: string; fro
 
 /** 📖 Writes the task back where it lives, with a fresh `updated` stamp. */
 function saveEditedTask(kandownDir: string, id: string, frontmatter: TaskFrontmatter & Record<string, unknown>, body: string): void {
-  writeTaskContent(kandownDir, id, serializeTaskFile(stampUpdated(frontmatter), body), { useGit: false });
+  writeTaskContent(kandownDir, id, serializeTaskFile(stampUpdated(withDoneDate(frontmatter, frontmatter.status, loadConfig(kandownDir))), body), { useGit: false });
 }
 
 /** 📖 Local calendar date (YYYY-MM-DD) for report entries. */

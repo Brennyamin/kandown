@@ -154,13 +154,22 @@ describe('moveTaskWithGates', () => {
   });
 
   it('drops a task between two ranked tasks and keeps their ranks', async () => {
-    writeTask('t1', { status: 'Done', rank: 'a0', plugins: { burndown: { points: 1 } } });
-    writeTask('t2', { status: 'Done', rank: 'a1', plugins: { burndown: { points: 1 } } });
+    writeTask('t1', { status: 'Backlog', rank: 'a0', plugins: { burndown: { points: 1 } } });
+    writeTask('t2', { status: 'Backlog', rank: 'a1', plugins: { burndown: { points: 1 } } });
     writeTask('t3', { plugins: { burndown: { points: 1 } } });
-    await moveTaskWithGates(await enabledHost(), kandownDir, 't3', 'Done', 1);
-    expect(columnIds('Done')).toEqual(['t1', 't3', 't2']);
+    await moveTaskWithGates(await enabledHost(), kandownDir, 't3', 'Backlog', 1);
+    expect(columnIds('Backlog')).toEqual(['t1', 't3', 't2']);
     expect(readFrontmatter('t1').rank).toBe('a0');
     expect(readFrontmatter('t2').rank).toBe('a1');
+  });
+
+  it('a drop position in Done does not change the rank: that column is sorted by date (t135)', async () => {
+    writeTask('t1', { status: 'Done', rank: 'a0', plugins: { burndown: { points: 1 } } });
+    writeTask('t2', { status: 'Done', rank: 'a1', plugins: { burndown: { points: 1 } } });
+    writeTask('t3', { rank: 'a5', plugins: { burndown: { points: 1 } } });
+    await moveTaskWithGates(await enabledHost(), kandownDir, 't3', 'Done', 1);
+    expect(columnIds('Done')).toEqual(['t3', 't1', 't2']);
+    expect(readFrontmatter('t3').rank).toBe('a5');
   });
 
   it('serializes concurrent moves so stale layouts cannot overwrite each other', async () => {

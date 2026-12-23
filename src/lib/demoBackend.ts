@@ -46,7 +46,8 @@
  */
 
 import { registerDemoApi } from './filesystem';
-import { DependencyGateError, resolveDependencyStatus, resolveTransition } from './dependencies';
+import { DependencyGateError, resolveDependencyStatus, resolveTransition, terminalStatus } from './dependencies';
+import { withDoneDate } from './done-date';
 import { buildColumnsFromTasks, parseTaskFile } from './parser';
 import { serializeTaskFile } from './serializer';
 import { stampUpdated } from './task-meta';
@@ -254,7 +255,7 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
       };
       const activeTasks = [...store.tasks.entries()].map(([taskId, content]) => toParsedTask(taskId, content, false));
       const archivedTasks = [...store.archived.entries()].map(([taskId, content]) => toParsedTask(taskId, content, true));
-      const columns = buildColumnsFromTasks([...activeTasks, ...archivedTasks], config.board.columns);
+      const columns = buildColumnsFromTasks([...activeTasks, ...archivedTasks], config.board.columns, terminalStatus(config));
       const sourceColumn = columns.find((column) => column.tasks.some((task) => task.id === id));
       const targetColumn = columns.find((column) => column.name.toLowerCase() === targetStatus.toLowerCase());
       if (!sourceColumn || !targetColumn) {
@@ -306,12 +307,12 @@ export async function demoApi(path: string, options?: RequestInit): Promise<Resp
           const currentRaw = store.tasks.get(taskId);
           if (currentRaw === undefined) return;
           const current = parseTaskFile(currentRaw);
-          store.tasks.set(taskId, serializeTaskFile(stampUpdated({
+          store.tasks.set(taskId, serializeTaskFile(stampUpdated(withDoneDate({
             ...current.frontmatter,
             id: taskId,
             status: layout.status,
             order,
-          }), current.body));
+          }, current.frontmatter.status, config)), current.body));
         });
       }
       const result: MoveTaskResult = {

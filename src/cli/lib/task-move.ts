@@ -19,6 +19,7 @@ import { loadConfig } from './config';
 import { runExtensionMoveGates } from './extensions-cli';
 import { DependencyGateError, resolveDependencyStatus, resolveTransition } from '../../lib/dependencies';
 import type { ExtensionHost } from '../../lib/extensions/host';
+import { isDoneColumn, withDoneDate } from '../../lib/done-date';
 import { serializeTaskFile } from '../../lib/serializer';
 import { stampUpdated } from '../../lib/task-meta';
 import type { MoveTaskResult } from '../../lib/types';
@@ -128,9 +129,12 @@ async function performTaskMove(
     if (!id) return null;
     try { return readTask(kandownDir, id).frontmatter.rank; } catch { return null; }
   };
+  // 📖 t135: the Done column is sorted by date, so a drop position there says
+  // nothing about importance: the task keeps its rank.
+  const ranked = !isDoneColumn(target, config);
   const newRank = rankForPosition(
-    rankOf(targetIds[insertionIndex - 1]),
-    rankOf(targetIds[insertionIndex + 1]),
+    ranked ? rankOf(targetIds[insertionIndex - 1]) : null,
+    ranked ? rankOf(targetIds[insertionIndex + 1]) : null,
     listTaskIds(kandownDir).map(rankOf),
     rankOf(taskId),
   );
@@ -142,12 +146,12 @@ async function performTaskMove(
   } else {
     try {
       const current = readTask(kandownDir, taskId);
-      const nextContent = serializeTaskFile(stampUpdated({
+      const nextContent = serializeTaskFile(stampUpdated(withDoneDate({
         ...current.frontmatter,
         id: taskId,
         status: target,
         rank: newRank,
-      }), current.body);
+      }, current.frontmatter.status, config)), current.body);
       // 📖 Journal the move so `kandown undo` sees web moves too.
       const prevContent = readFileSync(path, 'utf8');
       atomicWriteFileSync(path, nextContent);

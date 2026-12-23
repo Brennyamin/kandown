@@ -34,7 +34,8 @@
 
 import { existsSync, readdirSync, readFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, join, sep, basename } from 'node:path';
-import { resolveDependencyStatus, resolveTransition } from '../../lib/dependencies.js';
+import { resolveDependencyStatus, resolveTransition, terminalStatus } from '../../lib/dependencies.js';
+import { withDoneDate } from '../../lib/done-date.js';
 import { atomicWriteFileSync } from './atomic-write.js';
 import { buildColumnsFromTasks, isArchived, parseTaskFile } from '../../lib/parser.js';
 import { serializeTaskFile } from '../../lib/serializer.js';
@@ -298,7 +299,7 @@ export function readBoard(kandownDir: string): ParsedBoard {
   return {
     frontmatter: null,
     title: 'Project Kanban',
-    columns: buildColumnsFromTasks(tasks, config.board.columns),
+    columns: buildColumnsFromTasks(tasks, config.board.columns, terminalStatus(config)),
   };
 }
 
@@ -411,11 +412,11 @@ export function moveTaskToColumnDetailed(
     }
 
     const prevContent = readFileSync(taskPath, 'utf8');
-    const newContent = serializeTaskFile(stampUpdated({
+    const newContent = serializeTaskFile(stampUpdated(withDoneDate({
       ...parsed.frontmatter,
       id: taskId,
       status: targetColumn,
-    }), parsed.body);
+    }, parsed.frontmatter.status, cfg)), parsed.body);
     atomicWriteFileSync(taskPath, newContent);
     pushUndo(kandownDir, {
       type: 'move',
@@ -654,13 +655,13 @@ export function createTaskInBoard(kandownDir: string, rawInput: string, status?:
   const rank = rankAfterAll(ids.map((id) => {
     try { return readTask(kandownDir, id).frontmatter.rank; } catch { return null; }
   }));
-  const fm: TaskFrontmatter = stampUpdated({
+  const fm: TaskFrontmatter = stampUpdated(withDoneDate<TaskFrontmatter>({
     id: newId,
     rank,
     title: category ? cleanTitle : title,
     status: targetStatus,
     created: new Date().toISOString().slice(0, 10),
-  });
+  }, undefined, loadConfig(kandownDir)));
   if (category) fm.category = category;
   if (priority) fm.priority = priority;
   if (assignee) fm.assignee = assignee;

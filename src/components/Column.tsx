@@ -34,6 +34,7 @@ import { useStore } from '../lib/store';
 import { extractGroupKey } from '../lib/grouping';
 import { dragGroup } from '../lib/multi-select';
 import { terminalStatus } from '../lib/dependencies';
+import { isDoneColumn } from '../lib/done-date';
 import type { Column as ColumnType, BoardTask, Density, SearchMatch, ColumnColor } from '../lib/types';
 import { dropPosition } from '../lib/drop-position';
 import { useDragAutoScroll } from './useDragAutoScroll';
@@ -129,6 +130,7 @@ export function Column({
   // 📖 Drop position (src/lib/drop-position.ts): a card lands where it is
   // dropped, also inside its own column, so dragging B above A makes B more
   // important (global rank, src/lib/rank.ts). A thin line shows the spot.
+  const sortedByDate = isDoneColumn(column.name, config);
   const cardsRef = useRef<HTMLDivElement>(null);
   // 📖 t91: dragging a task near the top / bottom edge scrolls the list
   // (src/lib/drag-autoscroll.ts).
@@ -143,7 +145,9 @@ export function Column({
       const r = el.getBoundingClientRect();
       return { id: el.dataset.taskId ?? '', top: r.top - origin, bottom: r.bottom - origin };
     });
-    return dropPosition(column.tasks.map(task => task.id), boxes, clientY - origin, draggedTaskId);
+    // 📖 t135: Done is sorted by date, a finished task always lands on top.
+    const pointerY = sortedByDate ? -Infinity : clientY - origin;
+    return dropPosition(column.tasks.map(task => task.id), boxes, pointerY, draggedTaskId);
   };
   useEffect(() => {
     if (!draggedTaskId) setDropLineY(null);
@@ -155,7 +159,8 @@ export function Column({
     e.dataTransfer.dropEffect = 'move';
     setIsOver(true);
     const position = measureDrop(e.clientY);
-    setDropLineY(position ? position.lineY : null);
+    // No line inside Done itself: its order cannot be changed by dragging.
+    setDropLineY(position && !(sortedByDate && draggedFromCol === column.name) ? position.lineY : null);
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
@@ -182,6 +187,7 @@ export function Column({
       return;
     }
     // Same column: only a real change of place is a move.
+    if (sortedByDate) return;
     const currentIndex = column.tasks.findIndex(task => task.id === draggedTaskId);
     if (position && position.index !== currentIndex) onDrop(column.name, position.index);
   };
