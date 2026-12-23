@@ -8730,6 +8730,8 @@ function mergeLines(folders, projectRoot = "") {
     `Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
     "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann alle Tests. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
     "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist.",
+    // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
+    "Nur f\xFCr Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: \u201Enode scripts/generated-files.mjs take <Hauptzweig auf GitHub>\u201C im Ticket-Zweig. Nach dem Zusammenf\xFChren des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, \u201Egit checkout --detach <Hauptzweig auf GitHub>\u201C, \u201Enode scripts/generated-files.mjs release\u201C (z\xE4hlt die Version hoch, baut und merkt die erzeugten Dateien vor), alle Tests, committen (z. B. \u201E0.59.81: t137\u201C) und mit \u201Egit push <Remote> HEAD:<Hauptzweig>\u201C direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von \u201Enie auf dem Hauptzweig\u201C). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss \u201Egit checkout <Ticket-Zweig>\u201C.",
     "3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
     "4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
     "Test rot oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Bericht mit add_report, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Bericht und \u201ETodo\u201C, nicht \u201EDone\u201C.",
@@ -8748,6 +8750,7 @@ function ruleLines(working, projectRoot = "") {
     "- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter kl\xE4ren und offen lassen. Beantwortete Fragen bleiben stehen.",
     "- Bemerkte Abh\xE4ngigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.",
     ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`] : [],
+    ...working ? ["- Hat das Repo scripts/generated-files.mjs (Kandown-Fork): Auf dem Ticket-Zweig nur echten Code committen, keine erzeugten Dateien (Liste: .githooks/generated-files) und keine neue Versionsnummer in package.json oder package-lock.json; beides entsteht beim Zusammenf\xFChren auf dem Hauptzweig. Bauen zum Testen ist erlaubt, der Commit-Hook l\xE4sst die Dateien weg. Vor dem PR mit \u201Egit diff --name-only <Hauptzweig>...HEAD\u201C pr\xFCfen."] : [],
     "- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was ge\xE4ndert, wie getestet, was ungepr\xFCft ist. Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
   ];
 }
@@ -13419,11 +13422,11 @@ function listInstalledThemes(projectDir) {
   const dir = join33(projectDir, ".kandown", "themes");
   if (!existsSync26(dir)) return [];
   const themes = [];
-  const { readFileSync: readFileSync36, readdirSync: readdirSync17 } = __require("fs");
+  const { readFileSync: readFileSync37, readdirSync: readdirSync17 } = __require("fs");
   for (const file of readdirSync17(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync36(join33(dir, file), "utf8");
+      const raw = readFileSync37(join33(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed && parsed.id && parsed.light && parsed.dark) {
         themes.push({ ...parsed, isCustom: true });
@@ -16406,7 +16409,7 @@ function checkStart(task, generalLimit, eurPerUsd) {
 }
 
 // src/cli/lib/ki/folders.ts
-import { existsSync as existsSync33, lstatSync, mkdirSync as mkdirSync18, readdirSync as readdirSync14, rmdirSync, symlinkSync } from "fs";
+import { existsSync as existsSync33, lstatSync, mkdirSync as mkdirSync18, readdirSync as readdirSync14, readFileSync as readFileSync31, rmdirSync, symlinkSync } from "fs";
 import { join as join42 } from "path";
 var Folders = class {
   constructor(projectRoot, settings, deps) {
@@ -16450,6 +16453,19 @@ var Folders = class {
     symlinkSync(target, link);
   }
   /**
+   * t137: ticket branches do not commit build output, so it lies changed in the
+   * folder and would block rebase, merge and the clean-up. A repo that works
+   * this way lists the files in `.githooks/generated-files`; only those are reset.
+   */
+  dropGenerated(path) {
+    const list = join42(path, ".githooks", "generated-files");
+    if (!existsSync33(list)) return;
+    const files = readFileSync31(list, "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!files.length) return;
+    const tracked = this.deps.git(["ls-files", "--", ...files], path).stdout.split("\n").filter(Boolean);
+    if (tracked.length) this.deps.git(["checkout", "HEAD", "--", ...tracked], path);
+  }
+  /**
    * The folders of a run: worktrees in the active column, reading folders elsewhere. Throws when one cannot be created.
    * `slot` is the number of the run among the runs at the same time (t107 Q.31); each has its own reading folder.
    */
@@ -16477,6 +16493,7 @@ var Folders = class {
         }
         this.deps.log(`${task.id}: Ordner ${path} angelegt (Zweig ${task.id})`);
       }
+      this.dropGenerated(path);
       const conflict = rebase && this.deps.git([...this.gitIdentity(), "rebase", "--autostash", repo.mainBranch], path).status !== 0;
       this.linkMemory(path);
       out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict });
@@ -16547,6 +16564,7 @@ var Folders = class {
         const done = task.archived || role === "terminal";
         if (!done && role !== "backlog") continue;
         const path = join42(this.settings.worktreeRoot, entry);
+        this.dropGenerated(path);
         const removed = this.deps.git(["worktree", "remove", path], repo.path);
         if (removed.status !== 0) {
           this.deps.log(`${task.id}: Ordner ${path} nicht gel\xF6scht (nicht committete \xC4nderungen?)`);
@@ -16602,7 +16620,7 @@ function pickNext(tasks, config, skip) {
 }
 
 // src/cli/lib/ki/vm.ts
-import { existsSync as existsSync34, mkdirSync as mkdirSync19, readFileSync as readFileSync31, renameSync as renameSync7, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
+import { existsSync as existsSync34, mkdirSync as mkdirSync19, readFileSync as readFileSync32, renameSync as renameSync7, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
 import { basename as basename14, join as join43 } from "path";
 var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
 function vmFolder(path) {
@@ -16612,7 +16630,7 @@ function readServerEntry(projectRoot, name) {
   const file = join43(projectRoot, ".mcp.json");
   if (!existsSync34(file)) return null;
   try {
-    const entry = (JSON.parse(readFileSync31(file, "utf8")).mcpServers ?? {})[name];
+    const entry = (JSON.parse(readFileSync32(file, "utf8")).mcpServers ?? {})[name];
     return entry && typeof entry.command === "string" ? entry : null;
   } catch {
     return null;
@@ -16625,7 +16643,7 @@ function writeJson2(path, value) {
 }
 function readJson(path) {
   try {
-    return JSON.parse(readFileSync31(path, "utf8"));
+    return JSON.parse(readFileSync32(path, "utf8"));
   } catch {
     return null;
   }
@@ -17583,14 +17601,14 @@ async function cmdKi(rawArgs) {
 
 // src/cli/lib/plugin-cli.ts
 import { spawn as spawn12 } from "child_process";
-import { existsSync as existsSync40, readFileSync as readFileSync34 } from "fs";
+import { existsSync as existsSync40, readFileSync as readFileSync35 } from "fs";
 import { basename as basename18, join as join48 } from "path";
 
 // src/lib/extensions/agent-brief.ts
 var EXTENSION_AGENT_BRIEF = "# Kandown plugin brief (for coding agents)\n\n<!-- Generated by scripts/build-extension-brief.js from src/lib/extensions/types.ts.\n     Do not edit by hand: run `pnpm extension-brief`. -->\n\nYou are writing a **kandown plugin**. This document is the complete contract.\nEverything below is extracted from the shipped type definitions, so it matches\nthe runtime you will be loaded into. Read it once, write the code, then run the\nloop at the bottom until it is green.\n\n## 1. What a plugin is\n\nA directory under `.kandown/extensions/<id>/` containing:\n\n| File | Required | Purpose |\n|---|---|---|\n| `manifest.json` | yes | identity, permissions, display hints |\n| `index.ts` | yes | the Node entry, loaded with jiti (no build step in dev) |\n| `index.js` | to ship | bundled entry, the only thing the browser can execute |\n| `web.tsx` / `web.js` | panels only | the panel module, bundled the same way |\n| `README.md` | no | human documentation |\n\n`index.ts` default-exports a factory. It is called once at load, it registers\ncontributions, and it must not do slow or throwing work at module scope.\n\n```typescript\nimport type { KandownExtensionAPI } from 'kandown';\n\nexport default function (kd: KandownExtensionAPI) {\n  // register here\n}\n```\n\n## 2. The API you are handed\n\n```typescript\nexport interface KandownExtensionAPI {\n  readonly id: string;\n  contributeField(def: FieldContribution): void;\n  contributeWebPanel(def: WebPanelContribution): void;\n  contributeCommand(name: string, def: CommandContribution): void;\n  contributeGate(def: GateContribution): void;\n  contributeSync(def: SyncContribution): void;\n  on(event: 'task:afterCreate' | 'task:afterMove' | 'task:afterArchive' | 'board:load', handler: LifecycleHandler): void;\n}\n```\n\nContribution shapes, verbatim:\n\n```typescript\nexport interface FieldContribution {\n  key: string;\n  label: string;\n  type: FieldType;\n  options?: { value: string; label: string }[];\n  badge?: (value: unknown, task: TaskLike) => string | null;\n  editorComponentId?: string;\n}\n\nexport interface WebPanelContribution {\n  id: string;\n  title: string;\n  entry: string;\n  icon?: string;\n}\n\nexport interface CommandContribution {\n  name: string;\n  description?: string;\n  handler: (args: string, ctx: ExtensionCommandContext) => void | Promise<void>;\n}\n\nexport interface GateContribution {\n  id?: string;\n  on: 'task:beforeMove' | 'task:beforeCreate' | 'task:beforeArchive' | 'task:beforeDelete';\n  to?: string;\n  handler: (event: GateEvent, ctx: ExtensionContext) => void | Promise<void | GateVerdict>;\n}\n\nexport interface SyncContribution {\n  id?: string;\n  on: 'task:afterMove' | 'task:afterCreate' | 'task:afterArchive';\n  to?: string;\n  handler: (event: TaskEvent, ctx: ExtensionContext) => void | Promise<void>;\n}\n\nexport interface GateVerdict {\n  block?: boolean;\n  reason?: string;\n}\n```\n\n## 3. The context handlers receive\n\n```typescript\nexport interface ExtensionContext {\n  extId: string;\n  signal?: AbortSignal;\n  board: {\n    readAll(): Promise<TaskLike[]>;\n    read(taskId: string): Promise<TaskLike | null>;\n  };\n  setField(taskId: string, key: string, value: unknown): Promise<void>;\n  log: {\n    info(msg: string): void;\n    warn(msg: string): void;\n    error(msg: string): void;\n  };\n  fetch?: typeof fetch;\n}\n\nexport interface TaskLike {\n  id: string;\n  frontmatter: Record<string, unknown>;\n  plugins?: Record<string, unknown>;\n}\n```\n\n`ctx.fetch` is present **only** when a `net:` permission is declared. `ctx.board`\nthrows without `read:tasks`. `ctx.setField` throws without\n`write:field:plugins.<id>.<key>` (a trailing `*` covers every key).\n\n## 4. Events\n\n| Kind | Names | Semantics |\n|---|---|---|\n| Gates (`contributeGate`) | `task:beforeMove`, `task:beforeCreate`, `task:beforeArchive`, `task:beforeDelete` | may veto by returning `{ block: true, reason }`; a throw is treated as no objection |\n| Syncs (`contributeSync`) | `task:afterMove`, `task:afterCreate`, `task:afterArchive` | fire and forget, after the file is written |\n| Lifecycle (`kd.on`) | `task:afterCreate`, `task:afterMove`, `task:afterArchive`, `board:load` | observation only, never blocks |\n\nBoth gates and syncs accept an optional `to` to restrict them to one target\ncolumn. A move is allowed only when **every** gate abstains or permits.\n\n## 5. Field types\n\n`string`, `number`, `boolean`, `date`, `select`. Scalars are persisted as strings and coerced back on read,\nso a `number` field reads back as a number. A `select` field must declare\n`options: [{ value, label }]`, and a value outside that list is rejected.\n\n## 6. Where your data lives\n\nOnly under `plugins.<id>.*` in the task frontmatter, opaque to the core:\n\n```yaml\n---\ntitle: Ship the thing\nstatus: Done\nplugins:\n  my-plugin:\n    points: 5\n---\n```\n\nRead it from `event.task.plugins`, write it with `ctx.setField(taskId, key, value)`.\n**Never** write a core field (`title`, `status`, `depends_on`, `created`, ...),\nnever write a second file, never call the serializer.\n\n## 7. Permissions\n\n| Declare | Unlocks |\n|---|---|\n| `read:tasks` | `ctx.board.readAll()`, `ctx.board.read(id)` |\n| `write:field:plugins.<id>.*` | `ctx.setField(...)` for your namespace |\n| `net:*` or `net:<url-prefix>` | `ctx.fetch` |\n| `*` | everything, avoid it |\n\nUndeclared calls throw at runtime. Declare exactly what you use, nothing more:\n`kandown plugin check` reports both missing and unused permissions.\n\n## 8. Web panels\n\nDeclare the panel in `index.ts`, implement it in `web.tsx`:\n\n```typescript\nkd.contributeWebPanel({ id: 'chart', title: 'Burndown', entry: './web.js' });\n```\n\n```javascript\nfunction Chart({ task, api, ui }) {\n  const [tasks, setTasks] = ui.useState([]);\n  ui.useEffect(() => { void api.readAllTasks().then(setTasks); }, [api]);\n  return ui.createElement('div', null, tasks.length + ' tasks');\n}\n\nexport const panels = { chart: Chart };\n```\n\nHard rules for panel modules:\n\n- **Never import React.** The host React runtime arrives as the `ui` prop\n  (`ui.createElement`, `ui.useState`, `ui.useEffect`, `ui.Fragment`). A second\n  React copy in the bundle breaks hooks.\n- The module must be self-contained: it is imported through a Blob URL and\n  cannot resolve sibling files. `kandown plugin build` bundles it for you.\n- Props are exactly `{ task, api, ui }` where `api` is\n  `{ readField(key), readAllTasks(), setField(key, value), refresh() }`.\n- Three consecutive render failures quarantine the plugin.\n\n## 9. The build and verify loop\n\n```bash\nkandown plugin build <id>          # index.ts -> index.js, web.tsx -> web.js\nkandown plugin check <id> --json   # structured verdict, exit code 1 on failure\nkandown plugin enable <id>         # trust + enable\nkandown plugin dev <id>            # watch: rebuild, recheck, hot reload the web UI\n```\n\n`check --json` returns `{ ok, id, checks: [{ id, status, message, fix }] }`.\nRead `fix` on any failing check, apply it, run again. Do not stop until `ok`\nis `true`.\n\n## 10. Failure table\n\n| Symptom from `plugin check` | Fix |\n|---|---|\n| `manifest` invalid id | id must match `^[a-z][a-z0-9-]{0,63}$` |\n| `entry` default export is not a function | export the factory as `export default function (kd) {}` |\n| `permissions` missing | add the exact permission string the check names to `manifest.json` |\n| `bundle` missing index.js | run `kandown plugin build <id>` |\n| `panel` module exports nothing | export `panels` (a map) or a `default` component |\n| `panel` imports react | drop the import, use the `ui` prop |\n| `namespace` write outside plugins.\\<id\\> | only `ctx.setField` may write, and only your own keys |\n| `roundtrip` frontmatter drift | store plain JSON values, no class instances, no `undefined` |\n| quarantined | fix the throw, then `kandown plugin enable <id>` clears the counter |\n\n## 11. Style rules for this codebase\n\n- Never use an em dash or an en dash in any string, comment or document you write.\n- Comment the why, not the what, and open explanatory comments with `\u{1F4D6}`.\n- Keep the factory synchronous unless you genuinely need to await something.\n- Handle your own errors: a throw inside a gate is silently fail-open, which\n  hides bugs. Log with `ctx.log.warn` instead of throwing.\n";
 
 // src/cli/lib/plugin-build.ts
-import { existsSync as existsSync36, readdirSync as readdirSync15, readFileSync as readFileSync32 } from "fs";
+import { existsSync as existsSync36, readdirSync as readdirSync15, readFileSync as readFileSync33 } from "fs";
 import { basename as basename15, extname as extname3, join as join44 } from "path";
 var SOURCE_EXTENSIONS = [".ts", ".tsx", ".jsx", ".mts"];
 function findSource(dir, stem) {
@@ -17660,7 +17678,7 @@ async function buildPlugin(dir) {
         write: true
       });
       for (const warning of built.warnings) result.warnings.push(`${entry.stem}: ${warning.text}`);
-      const source = readFileSync32(out, "utf8");
+      const source = readFileSync33(out, "utf8");
       if (/from\s*["']react(?:-dom|\/jsx-runtime)?["']/.test(source)) {
         result.errors.push(
           `${entry.stem}: bundle imports react; panels must use the "ui" prop instead of importing React`
@@ -17678,7 +17696,7 @@ async function buildPlugin(dir) {
 }
 
 // src/cli/lib/plugin-check.ts
-import { existsSync as existsSync37, readFileSync as readFileSync33, statSync as statSync12 } from "fs";
+import { existsSync as existsSync37, readFileSync as readFileSync34, statSync as statSync12 } from "fs";
 import { basename as basename16, extname as extname4, join as join45 } from "path";
 init_parser();
 init_serializer();
@@ -17845,7 +17863,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
     ));
   }
   const sources = ["index.ts", "index.tsx", "index.js", "index.mjs"].map((name) => join45(dir, name)).filter((path) => existsSync37(path));
-  const sourceText = sources.map((path) => readFileSync33(path, "utf8")).join("\n");
+  const sourceText = sources.map((path) => readFileSync34(path, "utf8")).join("\n");
   const declared = manifest.permissions ?? [];
   const usage = scanPermissionUsage(sourceText);
   const missing = [];
@@ -17940,7 +17958,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
         ));
         continue;
       }
-      const source = readFileSync33(out, "utf8");
+      const source = readFileSync34(out, "utf8");
       if (/from\s*["']react["']/.test(source)) {
         checks.push(check(
           `panel:${panel.id}`,
@@ -18665,7 +18683,7 @@ async function cmdPlugin(rawArgs) {
         return;
       }
       const manifestPath = join48(dir, "manifest.json");
-      const manifest = existsSync40(manifestPath) ? JSON.parse(readFileSync34(manifestPath, "utf8")) : {};
+      const manifest = existsSync40(manifestPath) ? JSON.parse(readFileSync35(manifestPath, "utf8")) : {};
       const entry = {
         id: manifest.id ?? id,
         name: manifest.name ?? id,
@@ -18698,7 +18716,7 @@ async function cmdPlugin(rawArgs) {
 }
 
 // src/cli/lib/themes-cli.ts
-import { existsSync as existsSync41, mkdirSync as mkdirSync21, readFileSync as readFileSync35, readdirSync as readdirSync16, writeFileSync as writeFileSync14 } from "fs";
+import { existsSync as existsSync41, mkdirSync as mkdirSync21, readFileSync as readFileSync36, readdirSync as readdirSync16, writeFileSync as writeFileSync14 } from "fs";
 import { join as join49, resolve as resolve17 } from "path";
 init_board_reader();
 init_cli_shared();
@@ -18780,7 +18798,7 @@ async function cmdTheme(rawArgs) {
 async function installFromTarget(projectDir, target) {
   const src = resolve17(target);
   if (existsSync41(src) && src.endsWith(".json")) {
-    const text = readFileSync35(src, "utf8");
+    const text = readFileSync36(src, "utf8");
     const parsed = JSON.parse(text);
     if (!parsed.id) return { ok: false, error: "theme JSON is missing id" };
     const destDir = join49(projectDir, ".kandown", "themes");
@@ -18797,7 +18815,7 @@ function listInstalledThemesForCli(projectDir) {
   for (const file of readdirSync16(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync35(join49(dir, file), "utf8");
+      const raw = readFileSync36(join49(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed.id) out.push({ id: parsed.id, name: parsed.name ?? parsed.id, author: parsed.author, description: parsed.description, version: parsed.version });
     } catch {
@@ -18895,7 +18913,7 @@ function publishTheme(file, githubUser) {
     err(`Theme file not found: ${file}`);
     process.exit(1);
   }
-  const raw = readFileSync35(resolved, "utf8");
+  const raw = readFileSync36(resolved, "utf8");
   let theme;
   try {
     theme = JSON.parse(raw);
@@ -18918,7 +18936,7 @@ function publishTheme(file, githubUser) {
     } catch {
     }
   }
-  const json = existsSync41(resolved) ? readFileSync35(resolved, "utf8") : raw;
+  const json = existsSync41(resolved) ? readFileSync36(resolved, "utf8") : raw;
   const url = buildProposeUrl({
     githubOwner: KANDOWN_THEME_REPO_OWNER,
     githubRepo: KANDOWN_THEME_REPO_NAME,
