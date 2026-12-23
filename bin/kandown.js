@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.80";
+    KANDOWN_VERSION = "0.59.82";
   }
 });
 
@@ -8862,6 +8862,11 @@ function loadKiSettings(kandownDir, home = homedir12()) {
     }
   }
   if (!Object.keys(sources).length && !unknownSources.length) sources.claude = 1;
+  const max = raw.max_parallel_sessions;
+  const maxParallelSessions = typeof max === "number" && Number.isInteger(max) && max >= 1 ? max : void 0;
+  if (maxParallelSessions !== void 0) {
+    for (const name of Object.keys(sources)) if (sources[name] > 0) sources[name] = maxParallelSessions;
+  }
   const rawVm = raw.vm && typeof raw.vm === "object" ? raw.vm : null;
   const vmName = rawVm ? asString(rawVm.name) : void 0;
   const vm = rawVm && vmName ? {
@@ -8882,6 +8887,7 @@ function loadKiSettings(kandownDir, home = homedir12()) {
     ...asString(raw.gitName) ? { gitName: asString(raw.gitName) } : {},
     ...asString(raw.gitEmail) ? { gitEmail: asString(raw.gitEmail) } : {},
     sources,
+    ...maxParallelSessions !== void 0 ? { maxParallelSessions } : {},
     ...unknownSources.length ? { unknownSources } : {},
     ...vm ? { vm } : {},
     model: asString(raw.modell) ?? asString(raw.model) ?? "claude-opus-5-5",
@@ -16075,6 +16081,7 @@ function upsertSession(value, record) {
 // src/cli/lib/ki/board.ts
 init_config();
 init_done_date();
+init_dependencies();
 init_elements();
 init_serializer();
 init_task_meta();
@@ -16171,6 +16178,7 @@ var Board = class {
           assignee: typeof fm.assignee === "string" ? fm.assignee : void 0,
           archived: fm.archived === true,
           elements: taskElements(fm.element),
+          dependsOn: normalizeDeps({ id, depends_on: fm.depends_on }, id),
           sessions: typeof fm.sessions === "string" ? fm.sessions : void 0,
           eurLimit: parseEurLimit(fm.eur_limit),
           model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
@@ -16446,6 +16454,7 @@ var Folders = class {
 
 // src/cli/lib/ki/selection.ts
 init_config();
+init_dependencies();
 init_rank();
 function taskNumber(id) {
   const n2 = Number(id.replace(/^\D+/, ""));
@@ -16481,6 +16490,22 @@ function pickNext(tasks, config, skip) {
     }
   }
   return { task: null };
+}
+function withDependencies(id, byId) {
+  const seen = /* @__PURE__ */ new Set([id]);
+  for (const current of seen) for (const dep of byId.get(current)?.dependsOn ?? []) seen.add(dep);
+  return seen;
+}
+function crossingRun(id, running, tasks, config) {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const status = resolveDependencyStatus(tasks.map((t) => ({ id: t.id, status: t.status, archived: t.archived, depends_on: t.dependsOn })), config);
+  const own = withDependencies(id, byId);
+  for (const other of running) {
+    for (const shared of withDependencies(other, byId)) {
+      if (own.has(shared) && (shared === other || shared === id || status.get(shared)?.resolved === false)) return other;
+    }
+  }
+  return null;
 }
 
 // src/cli/lib/ki/vm.ts
@@ -16868,6 +16893,7 @@ var KiRunner = class {
     this.progress = new ProgressFile(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.vm = settings.vm && vmDeps ? new VmResource(settings.vm, settings.stateDir, this.projectRoot, vmDeps) : null;
     this.sources = settings.sources ?? { claude: 1 };
+    this.maxParallel = settings.maxParallelSessions ?? Object.values(this.sources).reduce((sum, n2) => sum + n2, 0);
   }
   kandownDir;
   mode;
@@ -16881,6 +16907,8 @@ var KiRunner = class {
   vm;
   /** Runs at the same time per source (t107 Q.31). */
   sources;
+  /** Runs at the same time over all sources (t130 Q.1). */
+  maxParallel;
   /** Tickets not to take again in this run of the script (state "error"). */
   skipped = /* @__PURE__ */ new Set();
   /** Tickets to take again only after this time (states "aborted", "vmCrashed"). */
@@ -16889,6 +16917,8 @@ var KiRunner = class {
   waitingForVm = /* @__PURE__ */ new Set();
   /** Runs of a source wait until this time (state "paused", usage limit; t107 Q.30: per source). */
   pausedUntil = /* @__PURE__ */ new Map();
+  /** Tickets that wait because they cross a run, with that run's ticket (t130); said once in the terminal. */
+  crossing = /* @__PURE__ */ new Map();
   active = /* @__PURE__ */ new Map();
   onStatus = () => {
   };
@@ -17081,13 +17111,26 @@ var KiRunner = class {
     if (until !== void 0 && now < until) return { kind: "paused" };
     this.pausedUntil.delete(source);
     const live = await this.recoverAborted();
+    if (live.size >= this.maxParallel) return { kind: "idle" };
     const tasks = this.board.readTasks();
     this.folders.cleanup(tasks.filter((t) => !this.active.has(t.id)), (c2) => this.board.roleOf(c2));
     const merging = [...this.active.values()].some((a) => a.merge);
     const inReview = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "review").map((t) => t.id));
     const eurPerUsd = this.board.config().agent?.eurPerUsd;
     const blocked = new Set(tasks.filter((t) => inReview.has(t.id) && isMoney(t.assignee) && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map((t) => t.id));
-    const pick = pickNext(tasks, this.board.config(), (id) => live.has(id) || merging && inReview.has(id) || blocked.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
+    const config = this.board.config();
+    const crossed = /* @__PURE__ */ new Map();
+    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
+    let pick = next();
+    while (pick.task) {
+      const other = crossingRun(pick.task.id, live, tasks, config);
+      if (!other) break;
+      crossed.set(pick.task.id, other);
+      if (this.crossing.get(pick.task.id) !== other) this.deps.log(`${pick.task.id}: wartet, bis der Lauf von ${other} fertig ist (die Tickets oder ihre Abh\xE4ngigkeiten kreuzen sich)`);
+      pick = next();
+    }
+    this.crossing.clear();
+    for (const [id, other] of crossed) this.crossing.set(id, other);
     if (!pick.task || !pick.column) return { kind: "idle" };
     const task = pick.task;
     const check2 = checkStart(task, this.settings.eurLimit, eurPerUsd);
@@ -17434,7 +17477,7 @@ async function cmdKi(rawArgs) {
     showStatus();
   };
   const places = Object.entries(runner.sources).map(([name, count]) => `${count} \xD7 ${name}`).join(", ") || "keine";
-  info(`kandown ki l\xE4uft im Modus \u201E${mode}\u201C (L\xE4ufe gleichzeitig: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
+  info(`kandown ki l\xE4uft im Modus \u201E${mode}\u201C (L\xE4ufe gleichzeitig: h\xF6chstens ${runner.maxParallel}, ki.json "max_parallel_sessions"; Quellen: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
   info(`Claude Code: ${claudeBin} (${claudeVersion(claudeBin) || "Version unbekannt"})`);
   let stop = false;
   process.on("SIGINT", () => {

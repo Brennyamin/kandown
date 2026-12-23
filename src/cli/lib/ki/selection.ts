@@ -9,11 +9,16 @@
  * (no run, no cost). The caller passes the tickets that are excluded right
  * now (live run, pause, error, € limit used up in Review).
  *
- * @exports PickResult, pickNext, isMoney, isUsersTicket
+ * Next to a run that is on, only a ticket that does not cross it may start
+ * (t130): `crossingRun` compares the two tickets with all their dependencies,
+ * over every level.
+ *
+ * @exports PickResult, pickNext, crossingRun, isMoney, isUsersTicket
  */
 
 import { isChecklistComplete } from '../../../lib/checklist.js';
 import { resolveColumnRole } from '../../../lib/config.js';
+import { resolveDependencyStatus } from '../../../lib/dependencies.js';
 import { compareRanks, isValidRank } from '../../../lib/rank.js';
 import type { KandownConfig } from '../../../lib/types.js';
 import { ASSIGNEE_HUMAN, ASSIGNEE_MONEY, type KiTask } from './types.js';
@@ -71,4 +76,37 @@ export function pickNext(
     }
   }
   return { task: null };
+}
+
+/** The ticket and everything it depends on, over every level (a circle ends by itself). */
+function withDependencies(id: string, byId: Map<string, KiTask>): Set<string> {
+  const seen = new Set<string>([id]);
+  // 📖 A Set also visits what is added while it is walked.
+  for (const current of seen) for (const dep of byId.get(current)?.dependsOn ?? []) seen.add(dep);
+  return seen;
+}
+
+/**
+ * t130: the running ticket that crosses `id`, or null when `id` may run next
+ * to all of them. Two tickets cross when one depends on the other or both
+ * depend on the same unfinished ticket.
+ * 📖 A shared dependency in Done, archived or unknown does not count: nobody
+ * works on it any more. The dependencies behind it are still followed, and a
+ * running ticket always counts, whatever its column (a merge run ends in Done).
+ */
+export function crossingRun(
+  id: string,
+  running: Iterable<string>,
+  tasks: KiTask[],
+  config: Pick<KandownConfig, 'board'>,
+): string | null {
+  const byId = new Map(tasks.map(t => [t.id, t]));
+  const status = resolveDependencyStatus(tasks.map(t => ({ id: t.id, status: t.status, archived: t.archived, depends_on: t.dependsOn })), config);
+  const own = withDependencies(id, byId);
+  for (const other of running) {
+    for (const shared of withDependencies(other, byId)) {
+      if (own.has(shared) && (shared === other || shared === id || status.get(shared)?.resolved === false)) return other;
+    }
+  }
+  return null;
 }

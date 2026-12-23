@@ -5,7 +5,7 @@
  * same time) it fills the free places, each with one ticket:
  *  1. notice crashed runs (PID file without process → "abgebrochen"),
  *     tidy up folders of finished tickets (5),
- *  2. pick a ticket (2) that has no run now,
+ *  2. pick a ticket (2) that has no run now and does not cross one that is on (t130),
  *  3. check before the start (3); a refusal is written as its state (7),
  *  4. prepare the folders (5); every run of the source has its own place number,
  *  5. start or resume the run (6) with the VM's go-between (4) and mark the
@@ -30,7 +30,7 @@ import { Folders } from './folders.js';
 import { ProgressFile, reportOfRun } from './progress.js';
 import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
-import { isMoney, pickNext } from './selection.js';
+import { crossingRun, isMoney, pickNext } from './selection.js';
 import type { KiSettings } from './settings.js';
 import { endState, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
 import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
@@ -83,6 +83,8 @@ export class KiRunner {
   readonly vm: VmResource | null;
   /** Runs at the same time per source (t107 Q.31). */
   readonly sources: Record<string, number>;
+  /** Runs at the same time over all sources (t130 Q.1). */
+  readonly maxParallel: number;
   /** Tickets not to take again in this run of the script (state "error"). */
   private readonly skipped = new Set<string>();
   /** Tickets to take again only after this time (states "aborted", "vmCrashed"). */
@@ -91,6 +93,8 @@ export class KiRunner {
   private readonly waitingForVm = new Set<string>();
   /** Runs of a source wait until this time (state "paused", usage limit; t107 Q.30: per source). */
   private readonly pausedUntil = new Map<string, number>();
+  /** Tickets that wait because they cross a run, with that run's ticket (t130); said once in the terminal. */
+  private readonly crossing = new Map<string, string>();
   private readonly active = new Map<string, ActiveRun>();
   onStatus: (status: RunnerStatus) => void = () => {};
 
@@ -108,6 +112,7 @@ export class KiRunner {
     this.progress = new ProgressFile(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.vm = settings.vm && vmDeps ? new VmResource(settings.vm, settings.stateDir, this.projectRoot, vmDeps) : null;
     this.sources = settings.sources ?? { claude: 1 };
+    this.maxParallel = settings.maxParallelSessions ?? Object.values(this.sources).reduce((sum, n) => sum + n, 0);
   }
 
   /** The runs that are on right now. */
@@ -321,6 +326,8 @@ export class KiRunner {
     if (until !== undefined && now < until) return { kind: 'paused' };
     this.pausedUntil.delete(source);
     const live = await this.recoverAborted();
+    // 📖 t130: also counts runs a crashed script left behind.
+    if (live.size >= this.maxParallel) return { kind: 'idle' };
     const tasks = this.board.readTasks();
     this.folders.cleanup(tasks.filter(t => !this.active.has(t.id)), c => this.board.roleOf(c));
     const merging = [...this.active.values()].some(a => a.merge);
@@ -330,13 +337,28 @@ export class KiRunner {
     const eurPerUsd = this.board.config().agent?.eurPerUsd;
     const blocked = new Set(tasks.filter(t => inReview.has(t.id) && isMoney(t.assignee)
       && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map(t => t.id));
-    const pick = pickNext(tasks, this.board.config(), id =>
+    const config = this.board.config();
+    /** Tickets left out in this pass because they cross a run (t130), with that run's ticket. */
+    const crossed = new Map<string, string>();
+    const next = () => pickNext(tasks, config, id =>
       live.has(id)
+      || crossed.has(id)
       || (merging && inReview.has(id))
       || blocked.has(id)
       || this.skipped.has(id)
       || (this.retryAfter.get(id) ?? 0) > now
       || (this.waitingForVm.has(id) && !!this.vm?.busyFor(id)));
+    // 📖 t130: the highest ticket that crosses no run; the ones above it wait until that run has ended.
+    let pick = next();
+    while (pick.task) {
+      const other = crossingRun(pick.task.id, live, tasks, config);
+      if (!other) break;
+      crossed.set(pick.task.id, other);
+      if (this.crossing.get(pick.task.id) !== other) this.deps.log(`${pick.task.id}: wartet, bis der Lauf von ${other} fertig ist (die Tickets oder ihre Abhängigkeiten kreuzen sich)`);
+      pick = next();
+    }
+    this.crossing.clear();
+    for (const [id, other] of crossed) this.crossing.set(id, other);
     if (!pick.task || !pick.column) return { kind: 'idle' };
     const task = pick.task;
 
