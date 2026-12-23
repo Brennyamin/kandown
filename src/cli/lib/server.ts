@@ -65,6 +65,7 @@ import {
 } from './workflows-cli';
 import { compileProjectKandownWork } from './kandown-work';
 import { getRunnerRegistry } from './runner';
+import { readKiLive } from './ki/live';
 import { listHarnessModels } from './agent/model-catalog';
 import { applyWorkflowUpdate, fetchWorkflowRegistry, installStoreWorkflow, previewWorkflowUpdate, type WorkflowRegistryEntry } from './workflows-store';
 import { buildSkillSessionPrompt, findSessionSkill, listWorkflowSkills } from './skills';
@@ -1069,7 +1070,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
 
   // 📖 Live-edit presence snapshot (t322). Read-only view of the tracker's
   // active (session, task) pairs so a freshly loaded board can restore
-  // border-beam and blobatar presence at once instead of waiting for the
+  // glow and blobatar presence at once instead of waiting for the
   // next agent_edit_started on the SSE stream (the stream never replays
   // history). Deliberately does NOT call getAgentEditRuntime: building the
   // runtime starts a file watcher, and a project that never spawned a
@@ -1081,6 +1082,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
       ? agentEditRuntime.tracker.pendingPairs()
       : [];
     return writeJson(res, 200, { edits });
+  }
+
+  // 📖 t129: which `kandown ki` runs have a living process (glow of a card).
+  if (path === '/api/agent/ki-live' && method === 'GET') {
+    try {
+      return writeJson(res, 200, readKiLive(kandownDir));
+    } catch (error) {
+      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   // 📖 Live-edit approvals (t309). The UI lists a session's pending permission

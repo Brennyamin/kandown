@@ -21,8 +21,8 @@
  * Cmd/Ctrl+click and Shift+click, src/lib/multi-select.ts) and `archive`
  * (not draggable, shows a Restore button on hover). Both modes share one
  * renderer — see `ArchiveView`.
- * 📖 Live agent edits (t309): the row hosts the animated border beam while an
- * agent edits the task, and the single "stack host" row mounts the fixed
+ * 📖 AI session (t129): the row glows like the card (TaskGlow).
+ * 📖 Live agent edits (t309): the single "stack host" row mounts the fixed
  * permission approval stack (mount-point agnostic, see isApprovalStackHost).
  * 📖 Autopilot (t311): the row shows the Working / Queued / Resumable chip in
  * its meta sub-row and a stop button in the right chip cluster while an
@@ -35,7 +35,7 @@
  * @see src/components/ListView.tsx
  * @see src/components/ArchiveView.tsx
  * @see src/components/Card.tsx
- * @see src/components/agent/CardBeam.tsx
+ * @see src/components/agent/TaskGlow.tsx
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -47,7 +47,7 @@ import { useStore } from '../lib/store';
 import { dragGroup } from '../lib/multi-select';
 import { createDragGhost } from '../lib/drag-ghost';
 import { CategoryChip } from './CategoryChip';
-import { CardBeam } from './agent/CardBeam';
+import { GLOW_HOST_CLASS, TaskGlow, useTaskGlow } from './agent/TaskGlow';
 import { ApprovalCardStack, isApprovalStackHost } from './agent/ApprovalCard';
 import { AutopilotStatusChip, CardStopButton } from './agent/CardStopButton';
 import { autopilotTaskStatus } from '../lib/store/autopilotSlice';
@@ -231,6 +231,8 @@ export function ListRow({
   // 📖 Name of the checklist (Settings, t91): "Subtasks" or "DOD".
   const checklistName = useStore(s => s.config.ui.checklistLabel === 'dod') ? 'DOD' : 'Subtasks';
 
+  const glow = useTaskGlow(task);
+
   const [isRestoring, setIsRestoring] = useState(false);
   const isMountedRef = useRef(true);
 
@@ -337,7 +339,7 @@ export function ListRow({
       }}
       data-task-id={task.id}
       data-col={columnName}
-      className={`group relative px-3 transition-colors duration-150 ease-out border-b border-border/60 last:border-b-0 cursor-pointer ${
+      className={`group relative ${glow ? GLOW_HOST_CLASS : ''} px-3 transition-colors duration-150 ease-out border-b border-border/60 last:border-b-0 cursor-pointer ${
         isCompact ? 'py-1.5' : 'py-2.5'
       } ${
         isDragged
@@ -349,9 +351,8 @@ export function ListRow({
           : ''
       } ${task.checked ? 'opacity-60' : ''}`}
     >
-      {/* 📖 Live agent edit (t309): animated border beam while a session edits
-          this task. Self-hiding, insets itself inside the row (variant "row"). */}
-      <CardBeam taskId={task.id} variant="row" />
+      {/* 📖 AI session (t129): glow behind the text, inside the row. */}
+      <TaskGlow taskId={task.id} glow={glow} variant="row" />
       {/* Title row: category chip | title (flex-1) | #id + priority + right chips.
           - Wide layout: title grows freely, the meta cluster (#id, priority, tags,
             subtask counter) sits right-aligned AFTER the title. Category chip is

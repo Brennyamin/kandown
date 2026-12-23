@@ -443,6 +443,14 @@ function kandownDevPlugin() {
               return;
             }
 
+            // 📖 Dev mirror of GET /api/agent/ki-live (t129).
+            if (parts[1] === 'ki-live' && req.method === 'GET') {
+              const liveModule = await server.ssrLoadModule('/src/cli/lib/ki/live.ts') as typeof import('./src/cli/lib/ki/live');
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify(liveModule.readKiLive(kandownPath)));
+              return;
+            }
+
             if (parts[1] === 'autopilot') {
               // 📖 Dev mirror of the autopilot endpoints. The orchestrator
               // lives in the SSR module scope: one instance per dev server,

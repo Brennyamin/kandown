@@ -5,4 +5,4 @@
  */
 
 export const KANDOWN_VERSION = "0.59.76";
-export const KANDOWN_BUILD_TIME = "2026-12-23T08:59:42.241Z";
+export const KANDOWN_BUILD_TIME = "2026-12-23T09:06:26.696Z";
