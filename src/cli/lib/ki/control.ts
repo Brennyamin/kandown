@@ -11,6 +11,9 @@
  *  5. start or resume the run (6) with the VM's go-between (4) and mark the
  *     ticket "läuft" (7),
  *  6. turn the end of the run into a state (states.ts) and write it (7).
+ * A complete ticket in Review (t127) gets a merge run: only one at a time, so
+ * its trial merge is never outdated by another one; afterwards the local main
+ * branch is moved forward (5).
  * Between the passes the VM block checks the VM (4). What follows a state
  * (wait, retry, skip, wait for the VM) comes from the table in states.ts.
  *
@@ -19,14 +22,15 @@
 
 import { resolve } from 'node:path';
 import { usedEur } from '../../../lib/ki-limit.js';
-import { parseSessions, type SessionRecord } from '../../../lib/sessions.js';
-import { Board } from './board.js';
+import { parseSessions } from '../../../lib/sessions.js';
+import { runStatusLine } from './activity.js';
+import { Board, type RunKey } from './board.js';
 import { checkStart } from './checks.js';
 import { Folders } from './folders.js';
 import { ProgressFile, reportOfRun } from './progress.js';
 import { readSessionRecord } from './session-log.js';
 import { buildPrompt, RunRegistry, startRun, writeMcpConfig } from './run.js';
-import { pickNext } from './selection.js';
+import { isMoney, pickNext } from './selection.js';
 import type { KiSettings } from './settings.js';
 import { endState, NOTES, pausedNote, STATES, type Outcome, type OutcomeKind } from './states.js';
 import { claudeProjectKey, hhmm, type KiDeps, type KiFolder, type KiMode, type KiTask, type SpawnedRun } from './types.js';
@@ -56,7 +60,11 @@ export type StepResult = 'paused' | 'idle' | OutcomeKind;
 interface ActiveRun {
   info: RunInfo;
   slot: number;
+  /** t127: this run merges its ticket. */
+  merge: boolean;
   handle: SpawnedRun | null;
+  /** Last step of the AI in words, e.g. "liest run.ts" (status line, t107 Q.37 C, t128). */
+  lastStep?: string;
   done: Promise<Outcome>;
 }
 
@@ -107,6 +115,18 @@ export class KiRunner {
     return [...this.active.values()].map(a => a.info);
   }
 
+  /** The status line of the terminal: one line per run that is on (t107 Q.37 C). */
+  statusLines(): string[] {
+    const now = this.deps.now();
+    return [...this.active.values()].map(({ info, lastStep }) => runStatusLine({
+      ticket: info.ticket,
+      since: info.since,
+      // 📖 The same number the run's row gets at the end.
+      output: this.board.sessionRecord(info.ticket, { id: info.sessionId, run: info.since }, NOTES.running).output,
+      lastStep,
+    }, now));
+  }
+
   /** Ends every run that is on (the sessions stay; state "abgebrochen", resumed later). */
   stopRuns(): void {
     for (const run of this.active.values()) run.handle?.stop();
@@ -132,8 +152,11 @@ export class KiRunner {
         live.add(file.ticket);
         continue;
       }
-      const previous = parseSessions(this.board.readTask(file.ticket)?.sessions).find(r => r.id === file.sessionId);
-      await this.board.writeSession(file.ticket, this.board.sessionRecord(file.sessionId, NOTES.aborted, previous));
+      // 📖 A run started by a script before Q.38 B has a row without `run`: that row is the run's.
+      const rows = parseSessions(this.board.readTask(file.ticket)?.sessions).filter(r => r.id === file.sessionId);
+      const latest = rows[rows.length - 1];
+      const key: RunKey = { id: file.sessionId, run: latest && !latest.run ? undefined : file.started };
+      await this.board.noteSession(file.ticket, key, NOTES.aborted);
       await this.reportProgress(file.ticket);
       this.registry.remove(file.ticket);
       this.vm?.endOfRun(file.ticket);
@@ -171,7 +194,10 @@ export class KiRunner {
     const model = task.model ?? this.settings.model;
     const effort = task.effort ?? this.settings.effort;
     const eurPerUsd = config.agent?.eurPerUsd;
-    const active = this.board.roleOf(column) === 'active';
+    const merge = this.board.roleOf(column) === 'review';
+    // 📖 t127: a merge run is a working run too; ended without a move, the ticket goes to Todo
+    // (as from In Progress, Q.21). In Review it would be picked again at once, forever.
+    const active = merge || this.board.roleOf(column) === 'active';
     const sessions = parseSessions(task.sessions);
     const latest = sessions[sessions.length - 1];
     const resume = !!latest;
@@ -179,7 +205,7 @@ export class KiRunner {
 
     let folders: KiFolder[];
     try {
-      folders = this.folders.prepare(task, active, slot);
+      folders = merge ? this.folders.prepareWorktrees(task, false) : this.folders.prepare(task, active, slot);
     } catch (e) {
       const outcome: Outcome = { kind: 'error', note: `abgebrochen: ${(e as Error).message}` };
       await this.board.applyState(task.id, outcome, latest ?? null, active);
@@ -188,7 +214,8 @@ export class KiRunner {
       return { kind: 'done', outcome };
     }
 
-    const startRow = await this.board.markRunning(task, sessionId);
+    const since = this.deps.now().toISOString();
+    await this.board.markRunning(task.id, { id: sessionId, run: since });
     const prompt = buildPrompt({
       id: task.id,
       column,
@@ -196,6 +223,8 @@ export class KiRunner {
       resume,
       folders,
       extra: this.vm?.promptLines(folders),
+      merge,
+      projectRoot: this.projectRoot,
     });
     const mcpConfig = writeMcpConfig({
       projectRoot: this.projectRoot,
@@ -209,7 +238,6 @@ export class KiRunner {
     });
     const cwdLabel = folders[0]?.path ?? this.settings.worktreeRoot;
     this.deps.log(`${task.id}: ${resume ? 'setze Session fort' : 'starte neue Session'} ${sessionId.slice(0, 8)}… in ${cwdLabel} (Modus ${this.mode}, ${model}, ${effort}, bisher ${usedBefore.toFixed(2)} € von ${(stopAt / 2).toFixed(2)} €)`);
-    const since = this.deps.now().toISOString();
     this.progress.start(task.id);
 
     const started = startRun({
@@ -233,16 +261,21 @@ export class KiRunner {
     }, {
       onUsagePause: (current, until) => {
         this.deps.log(`${task.id}: Nutzungslimit, Claude Code wartet bis ${hhmm(until)}`);
-        return this.board.noteSession(task.id, current, pausedNote(until), startRow);
+        return this.board.noteSession(task.id, { id: current, run: since }, pausedNote(until));
       },
-      onUsageResume: current => this.board.noteSession(task.id, current, NOTES.running, startRow),
-      onProgress: line => this.progress.add(task.id, { ...line, at: this.deps.now().toISOString() }),
+      onUsageResume: current => this.board.noteSession(task.id, { id: current, run: since }, NOTES.running),
+      onProgress: line => {
+        this.progress.add(task.id, { ...line, at: this.deps.now().toISOString() });
+        const entry = this.active.get(task.id);
+        if (entry && line.kind === 'step') entry.lastStep = line.text;
+      },
     }, this.deps);
     this.registry.write({ pid: started.handle.pid, ticket: task.id, sessionId, kandownDir: this.kandownDir, started: since });
 
     const entry: ActiveRun = {
       info: { ticket: task.id, sessionId, since, source },
       slot,
+      merge,
       handle: started.handle,
       done: Promise.resolve(null as unknown as Outcome),
     };
@@ -253,13 +286,20 @@ export class KiRunner {
         const vmEnd = this.vm?.endOfRun(task.id) ?? null;
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, c => this.board.roleOf(c), this.deps.now());
-        const previous: SessionRecord = parseSessions(this.board.readTask(task.id)?.sessions).find(r => r.id === end.sessionId) ?? startRow;
-        if (end.sessionId !== sessionId) await this.board.dropRow(task.id, sessionId);
-        await this.board.applyState(task.id, outcome, this.board.sessionRecord(end.sessionId, outcome.note, previous), active);
+        if (merge && outcome.kind === 'questions') outcome.note = NOTES.notMerged;
+        if (merge && outcome.kind === 'limit') outcome.kind = 'limitReview';
+        if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
+        await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
         await this.reportProgress(task.id);
         // 📖 t107 Q.34: when the AI ends a run without moving the ticket, its last text goes into the report so the user sees why.
         if (end.lastAssistantText && (outcome.kind === 'noMove' || outcome.kind === 'aborted' || outcome.kind === 'error')) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
+        }
+        // 📖 Not after a pause or crash (yellow): that run goes on later and would report the same again.
+        if (merge && STATES[outcome.kind].colour === 'green') {
+          const problems = this.folders.updateMain(task);
+          for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
+          if (problems.length) await this.board.appendReport(task.id, problems.join('\n'));
         }
         this.registry.remove(task.id);
         this.follow(task.id, outcome, source);
@@ -283,20 +323,31 @@ export class KiRunner {
     const live = await this.recoverAborted();
     const tasks = this.board.readTasks();
     this.folders.cleanup(tasks.filter(t => !this.active.has(t.id)), c => this.board.roleOf(c));
+    const merging = [...this.active.values()].some(a => a.merge);
+    const inReview = new Set(tasks.filter(t => this.board.roleOf(t.status) === 'review').map(t => t.id));
+    // 📖 t127 Q.2: "Money" in Review only blocks while the € limit is really used up; raising it is enough,
+    // the assignee may stay. Already marked tickets are left out here, so they are not written on every pass.
+    const eurPerUsd = this.board.config().agent?.eurPerUsd;
+    const blocked = new Set(tasks.filter(t => inReview.has(t.id) && isMoney(t.assignee)
+      && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map(t => t.id));
     const pick = pickNext(tasks, this.board.config(), id =>
       live.has(id)
+      || (merging && inReview.has(id))
+      || blocked.has(id)
       || this.skipped.has(id)
       || (this.retryAfter.get(id) ?? 0) > now
       || (this.waitingForVm.has(id) && !!this.vm?.busyFor(id)));
     if (!pick.task || !pick.column) return { kind: 'idle' };
     const task = pick.task;
 
-    const check = checkStart(task, this.settings.eurLimit, this.board.config().agent?.eurPerUsd);
+    const check = checkStart(task, this.settings.eurLimit, eurPerUsd);
     if (!check.ok) {
+      const review = inReview.has(task.id);
+      if (review) check.outcome.kind = 'limitReview';
       const sessions = parseSessions(task.sessions);
       await this.board.applyState(task.id, check.outcome, sessions[sessions.length - 1] ?? null, true);
       this.follow(task.id, check.outcome, source);
-      this.deps.log(`${task.id}: €-Grenze überschritten (${check.used.toFixed(2)} € von ${check.limit.toFixed(2)} €) → Todo`);
+      this.deps.log(`${task.id}: €-Grenze überschritten (${check.used.toFixed(2)} € von ${check.limit.toFixed(2)} €) → ${review ? 'bleibt in Review, Money' : 'Todo'}`);
       return { kind: 'done', outcome: check.outcome };
     }
     return this.launch(task, pick.column, check.stopAt, check.used, source, this.freeSlot(source));

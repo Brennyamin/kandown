@@ -165,7 +165,7 @@ describe('t121 during the run', () => {
     expect(seen.stops).toBe(1);
     expect(calls[0]).toContain('--resume');
     expect(fm()).toMatchObject({ status: 'Todo', assignee: 'Money' });
-    expect(parseSessions(fm().sessions)[0]).toMatchObject({ id: 'old', note: NOTES.limit });
+    expect(parseSessions(fm().sessions).at(-1)).toMatchObject({ id: 'old', note: NOTES.limit });
   });
 
   it('a run like t107 (almost only cache reads) is stopped early', async () => {

@@ -2,6 +2,7 @@
  * @file The Sessions section in the open task (t102, t107)
  * @description
  *  → between "Attachments and links" and "Report", only when the task has sessions
+ *  → also in the narrow view (Drawer, t102 Q.16)
  *
  * @vitest-environment jsdom
  */
@@ -17,6 +18,7 @@ vi.mock('../../components/ui/BlockNoteMarkdownEditor', () => ({
 import { initI18n } from '../i18n';
 import { useStore } from '../store';
 import { TaskWorkspace } from '../../components/TaskWorkspace';
+import { Drawer } from '../../components/Drawer';
 import { ExtensionRuntimeProvider } from '../../components/ExtensionRuntimeProvider';
 import { useMinimizedTasks } from '../minimized-tasks';
 import { useTaskMaximized } from '../task-maximized';
@@ -55,7 +57,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open(sessions?: string) {
+function open(sessions?: string, view: typeof TaskWorkspace | typeof Drawer = TaskWorkspace) {
   useStore.setState({
     projectName: 'beatcut',
     columns: [{ name: 'Backlog', tasks: [task] }] as unknown as Column[],
@@ -65,7 +67,7 @@ function open(sessions?: string) {
     hasUnsavedDrawerEdits: false,
     lastSaveError: null,
   } as never);
-  act(() => root.render(h(ExtensionRuntimeProvider, null, h(TaskWorkspace))));
+  act(() => root.render(h(ExtensionRuntimeProvider, null, h(view))));
 }
 
 const sectionOrder = () => Array.from(host.querySelectorAll('[data-task-section]')).map(el => el.getAttribute('data-task-section'));
@@ -90,5 +92,15 @@ describe('t102 Sessions in the open task', () => {
     open();
     expect(sectionOrder()).not.toContain('sessions');
     expect(sectionOrder().indexOf('report')).toBe(sectionOrder().indexOf('attachments') + 1);
+  });
+
+  it('Q.16: the narrow view shows the same table, only when there are sessions', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+    window.matchMedia = globalThis.matchMedia;
+    open(SESSION, Drawer);
+    expect(document.querySelectorAll('[data-sessions-scroll] thead th')).toHaveLength(12);
+    expect(document.querySelector('[data-session="abcd-1"]')).not.toBeNull();
+    open(undefined, Drawer);
+    expect(document.querySelector('[data-task-section="sessions"]')).toBeNull();
   });
 });

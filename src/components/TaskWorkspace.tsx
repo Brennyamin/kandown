@@ -63,7 +63,7 @@ import { ColumnPicker } from './ColumnPicker';
 import { elementsValue, taskElements } from '../lib/elements';
 import { AttachmentsSection } from './AttachmentsSection';
 import { KiRunSettings } from './KiRunSettings';
-import { SessionsSection } from './SessionsSection';
+import { freshSessions, SessionsSection } from './SessionsSection';
 import { parseSessions } from '../lib/sessions';
 import { useTaskAttachments } from './useTaskAttachments';
 import { useStore } from '../lib/store';
@@ -228,10 +228,7 @@ export function TaskWorkspace({ variant = 'page' }: { variant?: 'page' | 'panel'
   const drawerData = useStore(s => s.drawerData);
   const columns = useStore(s => s.columns);
   const config = useStore(s => s.config);
-  // 📖 t128: the open task keeps the state it was opened with, the board behind it reloads. The sessions are only
-  // shown, never edited here, so they come from the board: a run that starts now is visible at once.
-  const boardTask = columns.flatMap(c => c.tasks).find(task => task.id === drawerTaskId);
-  const sessions = boardTask?.frontmatter?.sessions ?? drawerData?.frontmatter.sessions;
+  const sessions = freshSessions(columns, drawerTaskId, drawerData?.frontmatter.sessions);
   const projectName = useStore(s => s.projectName);
   const toast = useStore(s => s.toast);
   const openDrawer = useStore(s => s.openDrawer);

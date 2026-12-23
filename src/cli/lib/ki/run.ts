@@ -74,6 +74,55 @@ export function findClaudeBin(
   return unique.reduce((best, bin) => compareVersions(versions.get(bin)!, versions.get(best)!) > 0 ? bin : best);
 }
 
+/** 📖 t127: the steps of the merge run, as the user wrote them in the ticket. Account and token: CLAUDE.md of the project. */
+function mergeLines(folders: KiFolder[], projectRoot = ''): string[] {
+  const mains = folders.map(f => `${f.key}: ${f.mainBranch}`).join('; ');
+  return [
+    `Das Ticket liegt in „Review“, alle DODs und Fragen sind abgehakt. Führe es jetzt fertig zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
+    '1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinführen, Konflikte lösen, committen), dann alle Tests. Hat ein Repo keine Änderungen für das Ticket, überspringe es.',
+    '2. Nur wenn alles grün ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR über die GitHub-Schnittstelle zusammenführen. Bei mehreren Repos erst zusammenführen, wenn die Probe in allen grün ist.',
+    '3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit „git merge --ff-only“ nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch „vite build“.',
+    '4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach „Done“ schieben.',
+    'Test rot oder Konflikt nicht lösbar: nicht zusammenführen, Bericht mit add_report, Ticket nach „Todo“. Wird erst der Hauptzweig nach dem Zusammenführen rot: ebenso Bericht und „Todo“, nicht „Done“.',
+    `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt „GitHub aus der Sandbox“). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien änderst du nur über die MCP-Werkzeuge.`,
+  ];
+}
+
+/**
+ * 📖 t99 Q.19 A: how the AI works on a ticket, the same for every repo. A run in the fork does not load the
+ * project's CLAUDE.md, so the rules travel with the prompt; this is the one place where the script keeps them.
+ */
+function ruleLines(working: boolean, projectRoot = ''): string[] {
+  const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt „GitHub aus der Sandbox“)` : '';
+  return [
+    'Regeln für die Arbeit am Ticket:',
+    '- Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“.',
+    '- Nur bauen, was gewünscht ist. Ist etwas mehrdeutig oder hältst du Zusätzliches für sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.',
+    '- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabhängig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abhängen, kommen in der nächsten Runde.',
+    '- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erklärt. Bilder zuerst mit add_attachment anhängen und dann in der Frage nennen.',
+    '- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.',
+    '- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter klären und offen lassen. Beantwortete Fragen bleiben stehen.',
+    '- Bemerkte Abhängigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.',
+    ...(working
+      ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor „Review“ mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengeführt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`]
+      : []),
+    '- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was geändert, wie getestet, was ungeprüft ist. Im Chat nur eine Zeile, z. B. „t99: 4 Rückfragen, nach Todo geschoben“.',
+  ];
+}
+
+/**
+ * 📖 t133: whose DOD is it? Only an explicit "Human" makes it the user's; the AI judges the wording itself,
+ * so free spellings ("ich (human) habe gesehen ...") work without a parser. A DOD without a mark is the AI's.
+ */
+function dodOwnerLines(): string[] {
+  return [
+    'Zuständigkeit der DODs (gilt vor älteren Regeln, auch vor „DODs ohne Vorsilbe gelten als [Human]“ in CLAUDE.md):',
+    '- Steht am DOD oder in der Beschreibung „Human“ als Kennzeichnung, egal wie geschrieben („HUMAN:“, „human:“, „[Human]“, „(human)“), macht, prüft oder bestätigt es der Nutzer. Solche DODs hakst du nie ab.',
+    '- Ohne diese Kennzeichnung entscheidest du selbst und machst es möglichst selbst: umsetzen, prüfen und mit Beleg (Test, VM, Foto) abhaken.',
+    '- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege dafür mit add_subtask einen DOD „HUMAN: …“ an und schreib hinein, was genau zu prüfen ist. Hake nichts ab, was du nicht geprüft hast.',
+  ];
+}
+
 export function buildPrompt(input: {
   id: string;
   column: string;
@@ -82,6 +131,10 @@ export function buildPrompt(input: {
   folders: KiFolder[];
   /** Further lines from other blocks (the VM, t107 Q.32 A), passed on by the control block. */
   extra?: string[];
+  /** t127: ticket in Review with everything checked; the run merges it. */
+  merge?: boolean;
+  /** Project folder with the CLAUDE.md that names the AI's GitHub account (a run in the fork does not load it). */
+  projectRoot?: string;
 }): string {
   const lines: string[] = [];
   lines.push(input.resume
@@ -104,7 +157,12 @@ export function buildPrompt(input: {
   for (const line of input.extra ?? []) lines.push(line);
   // 📖 t128: without this line the AI mostly leaves the description out and the terminal could only show the raw command.
   lines.push('Gib bei jedem Befehl (Bash) im Feld „description“ kurz auf Deutsch an, was er tut, z. B. „Logik-Tests ausführen“: Der Nutzer liest diese Zeile im Terminal mit.');
-  lines.push('Ticket-Dateien änderst du nur über die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: Rückfragen → „Todo“, fertig → „Review“ (Regeln in CLAUDE.md).');
+  if (input.merge) {
+    lines.push(...mergeLines(input.folders, input.projectRoot));
+    return lines.join('\n');
+  }
+  lines.push(...dodOwnerLines());
+  lines.push(...ruleLines(working.length > 0, input.projectRoot));
   return lines.join('\n');
 }
 

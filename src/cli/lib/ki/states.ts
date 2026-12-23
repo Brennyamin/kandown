@@ -22,6 +22,7 @@ export const NOTES = {
   aborted: 'abgebrochen',
   questions: 'beendet: Rückfragen → Todo',
   review: 'beendet: fertig → Review',
+  notMerged: 'beendet: nicht zusammengeführt → Todo',
   limit: 'own-token-limit-for-this-ticket-exceeded',
   noMove: 'beendet: ohne Spaltenwechsel',
   vmCrashed: 'pausiert: VM abgestürzt',
@@ -45,7 +46,7 @@ export function pausedNote(until: Date | null): string {
   return until ? `pausiert: Nutzungslimit bis ${hhmm(until)}` : 'pausiert: Nutzungslimit';
 }
 
-export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'paused' | 'aborted' | 'limit' | 'error' | 'vmBusy' | 'vmCrashed' | 'vmInUse';
+export type OutcomeKind = 'questions' | 'review' | 'moved' | 'noMove' | 'paused' | 'aborted' | 'limit' | 'limitReview' | 'error' | 'vmBusy' | 'vmCrashed' | 'vmInUse';
 
 export interface Outcome {
   kind: OutcomeKind;
@@ -74,6 +75,8 @@ export const STATES: Record<OutcomeKind, StateRule> = {
   moved: { assignee: 'Human', toReady: 'never', again: 'byChoice', colour: 'green' },
   noMove: { assignee: 'Human', toReady: 'fromActive', again: 'byChoice', colour: 'green' },
   limit: { assignee: 'Money', toReady: 'always', again: 'byChoice', colour: 'green' },
+  // 📖 t127 Q.2: a finished ticket stays in Review; the selection takes it again once its limit is raised.
+  limitReview: { assignee: 'Money', toReady: 'never', again: 'byChoice', colour: 'green' },
   error: { assignee: 'Human', toReady: 'never', again: 'afterRestart', colour: 'green' },
   paused: { assignee: null, toReady: 'never', again: 'afterWait', colour: 'yellow' },
   aborted: { assignee: null, toReady: 'never', again: 'afterPoll', colour: 'yellow' },

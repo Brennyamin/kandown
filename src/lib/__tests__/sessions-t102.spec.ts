@@ -20,6 +20,7 @@ import { initI18n } from '../i18n';
 import { parseTaskFile } from '../parser';
 import { serializeTaskFile } from '../serializer';
 import { normalizeEurPerUsd, normalizeKandownConfig } from '../config';
+import { sessionEur, shownEur } from '../ki-limit';
 import { messageCostUsd, priceFor } from '../pricing';
 import {
   formatModelName, formatTokenCount, parseSessions, parseTokenLimit, serializeSessions, sumSessions, upsertSession,
@@ -27,6 +28,8 @@ import {
 } from '../sessions';
 import { readSessionRecord, summarizeSessionLog } from '../../cli/lib/ki/session-log';
 import { SessionsSection } from '../../components/SessionsSection';
+import { SettingRow } from '../../components/settings/SettingRow';
+import type { SettingDef } from '../../components/settings/schema';
 import type { TaskFrontmatter } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -128,9 +131,12 @@ describe('t102 prices and log', () => {
     expect(s.usd).toBeCloseTo(expected, 9);
   });
 
-  it('an answer with an unknown model leaves the $ amount empty and names the model', () => {
-    const s = summarizeSessionLog([answer('m', { input_tokens: 5, output_tokens: 5 }, { model: 'claude-future-9' })]);
-    expect(s.usd).toBeUndefined();
+  it('an answer with an unknown model does not count for the $ amount and is named', () => {
+    const s = summarizeSessionLog([[
+      answer('m', { input_tokens: 5, output_tokens: 5 }, { model: 'claude-future-9' }),
+      answer('n', { input_tokens: 1_000_000, output_tokens: 0 }),
+    ].join('\n')]);
+    expect(s.usd).toBeCloseTo(4, 9);
     expect(s.unpricedModels).toEqual(['claude-future-9']);
   });
 });
@@ -152,6 +158,24 @@ describe('t102 reading the log files of a session', () => {
     const record = readSessionRecord(setup(), 'sess-1', { eurPerUsd: 0.9 });
     expect(record).toMatchObject({ id: 'sess-1', input: 1_000_000, output: 1_000_000, source: 'claude-code', last: '2026-12-18T09:00:00Z', eur: 21.6 });
     expect(record!.kb).toBe(0);
+  });
+
+  it('Q.15: a model without price: known part as minimum, the limit still counts the highest price', () => {
+    const root = setup();
+    writeFileSync(join(root, '-Users-x-Projekt', 'sess-1', 'subagents', 'agent-b.jsonl'), answer('m3', { input_tokens: 1_000_000, output_tokens: 0 }, { model: 'claude-future-9' }));
+    const record = readSessionRecord(root, 'sess-1', { eurPerUsd: 0.9 })!;
+    expect(record).toMatchObject({ eur: 21.6, knownUsd: 24, usd: 34 });
+    const [read] = parseSessions(serializeSessions([record]));
+    expect(shownEur([read!], 0.9)).toEqual({ eur: 21.6, mark: '≥' });
+    expect(sessionEur(read!, 0.9)).toBeCloseTo(30.6, 6);
+  });
+
+  it('Q.15: a change between priced models gives the full € amount', () => {
+    const root = setup();
+    writeFileSync(join(root, '-Users-x-Projekt', 'sess-1', 'subagents', 'agent-b.jsonl'), answer('m3', { input_tokens: 1_000_000, output_tokens: 0 }, { model: 'claude-opus-4-7' }));
+    const record = readSessionRecord(root, 'sess-1', { eurPerUsd: 1 })!;
+    expect(record.eur).toBe(29);
+    expect(record.knownUsd).toBeUndefined();
   });
 
   it('without a rate there is no € amount; an unknown session gives null', () => {
@@ -194,6 +218,35 @@ describe('t102 Sessions table (Q.11 B)', () => {
     expect(total).toEqual(['Total', '', '915 kB', '1.5k', '60k', '1,040k', '6.2k', '', '', '', '€0.73', '']);
   });
 
+  it('Q.15: row and sum show the known part with ≥', () => {
+    const el = render(serializeSessions([A, { ...B, eur: 0.11, usd: 5, knownUsd: 0.12 }]));
+    expect(el.querySelectorAll(`[data-session="${A.id}"] td`)[10]!.textContent).toBe('€0.62');
+    expect(el.querySelectorAll(`[data-session="${B.id}"] td`)[10]!.textContent).toBe('≥ €0.11');
+    expect(el.querySelectorAll('[data-sessions-total] td')[10]!.textContent).toBe('≥ €0.73');
+  });
+
+  it('typing "0,92" as rate keeps "0" and "0,", which are no valid rate yet', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const sent: unknown[] = [];
+    const setting = { key: 'agent.eurPerUsd', label: 'Rate', section: 'agent', type: 'text', description: '' } as unknown as SettingDef;
+    const show = (value: unknown) => act(() => root!.render(h(SettingRow, {
+      setting, value, showSection: false, isLast: true, nested: false, notificationPermission: 'default',
+      onRequestNotificationPermission: () => {}, onChange: (v: unknown) => { sent.push(v); },
+    })));
+    show(undefined);
+    const input = host.querySelector('input')!;
+    for (const ch of '0,92') {
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, input.value + ch);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      show(normalizeEurPerUsd(sent.at(-1)));
+    }
+    expect(sent.at(-1)).toBe('0,92');
+  });
+
   it('typed token number: accepted spellings', () => {
     expect(parseTokenLimit(30000)).toBe(30000);
     expect(parseTokenLimit('30.000')).toBe(30000);
@@ -211,6 +264,15 @@ describe('t102 Sessions table (Q.11 B)', () => {
     expect(row.getAttribute('data-session-paused')).toBe('true');
     expect(row.textContent).toContain('pausiert: Nutzungslimit bis 15:00');
     expect(el.querySelector(`[data-session="${A.id}"]`)!.hasAttribute('data-session-paused')).toBe(false);
+  });
+
+  it('a resumed session has one row per run (t107 Q.38 B); only the latest row can be paused', () => {
+    const runs = [{ ...B, output: 5986 }, { ...B, run: '2026-12-18T10:00:00.000Z', output: 2172, note: 'läuft' }];
+    const el = render(runs.reduce((value, r) => upsertSession(value, r), ''));
+    const rows = [...el.querySelectorAll(`[data-session="${B.id}"]`)];
+    expect(rows.map(r => r.querySelectorAll('td')[6]!.textContent)).toEqual(['6k', '2.2k']);
+    expect(rows.some(r => r.hasAttribute('data-session-paused'))).toBe(false);
+    expect(el.querySelectorAll('[data-sessions-total] td')[6]!.textContent).toBe('8.2k');
   });
 
   it('shows nothing when the task has no sessions', () => {

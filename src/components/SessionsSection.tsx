@@ -1,7 +1,7 @@
 /**
  * @file Sessions of the open task (t102, t107)
- * @description The section between attachments and report: one row per KI
- * session (oldest first), all twelve columns side by side (t102 Q.11 B), and
+ * @description The section between attachments and report: one row per run
+ * of a KI session (oldest first, t107 Q.38 B), all twelve columns side by side (t102 Q.11 B), and
  * a sum row. When the task window is too narrow, the table scrolls sideways.
  * A session paused by the usage limit is tinted like in the t107 example
  * (t107-sessions-pausiert.png). Read-only: the KI script writes the records
@@ -15,7 +15,8 @@
  * @functions
  *  → SessionsSection — table with sum row
  *  → useLiveRun: asks the daemon for the live run every two seconds
- * @exports SessionsSection
+ *  → freshSessions: the sessions as the board has them now
+ * @exports freshSessions, SessionsSection
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -23,7 +24,8 @@ import { IconHourglass } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { readLiveRun } from '../lib/filesystem';
 import type { LiveRun } from '../lib/live-run';
-import { parseEurLimit, sessionEur, usedEur } from '../lib/ki-limit';
+import { parseEurLimit, shownEur } from '../lib/ki-limit';
+import type { Column } from '../lib/types';
 import { formatModelName, formatTokenCount, parseSessions, sumSessions } from '../lib/sessions';
 
 interface SessionsSectionProps {
@@ -50,6 +52,15 @@ function formatTime(iso: string, language: string): string {
 
 function formatEuro(value: number, language: string): string {
   return new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(value);
+}
+
+/**
+ * 📖 t128: the open task keeps the state it was opened with, the board behind it reloads. The sessions are only
+ * shown, never edited, so they come from the board: a run that starts now is visible at once.
+ */
+export function freshSessions(columns: Column[], taskId: string | null, opened: unknown): unknown {
+  const task = columns.flatMap(c => c.tasks).find(entry => entry.id === taskId);
+  return task?.frontmatter?.sessions ?? opened;
 }
 
 const POLL_MS = 2000;
@@ -96,9 +107,11 @@ export function SessionsSection({ taskId, value, limit, eurPerUsd }: SessionsSec
   const totals = sumSessions(sessions);
   const tokens = (n: number) => formatTokenCount(n, language);
   const ownLimit = parseEurLimit(limit);
-  // 📖 t121: the same amounts the script's limit counts; "≈" when the session was written without a € amount.
-  const estimated = sessions.some(s => s.eur === undefined);
-  const total = `${estimated ? '≈ ' : ''}${formatEuro(usedEur(sessions, eurPerUsd), language)}`;
+  const euro = (list: typeof sessions) => {
+    const { eur, mark } = shownEur(list, eurPerUsd);
+    return `${mark ? `${mark} ` : ''}${formatEuro(eur, language)}`;
+  };
+  const total = euro(sessions);
   const cell = 'px-2 py-1.5 whitespace-nowrap';
   const num = `${cell} text-right tabular-nums`;
 
@@ -129,11 +142,12 @@ export function SessionsSection({ taskId, value, limit, eurPerUsd }: SessionsSec
             </tr>
           </thead>
           <tbody>
-            {sessions.map(s => {
-              const paused = (s.note ?? '').startsWith('pausiert');
+            {sessions.map((s, i) => {
+              // 📖 Only the latest run can still be paused; earlier rows keep the note of their end.
+              const paused = i === sessions.length - 1 && (s.note ?? '').startsWith('pausiert');
               return (
                 <tr
-                  key={s.id}
+                  key={`${s.id} ${s.run ?? ''}`}
                   data-session={s.id}
                   data-session-paused={paused || undefined}
                   className={`border-b border-border ${paused ? 'bg-amber-500/10' : ''}`}
@@ -163,7 +177,7 @@ export function SessionsSection({ taskId, value, limit, eurPerUsd }: SessionsSec
                   <td className={cell} title={s.model}>{formatModelName(s.model)}</td>
                   <td className={cell}>{s.effort ?? ''}</td>
                   <td className={cell}>{s.source ?? ''}</td>
-                  <td className={num}>{s.eur === undefined ? '≈ ' : ''}{formatEuro(sessionEur(s, eurPerUsd), language)}</td>
+                  <td className={num}>{euro([s])}</td>
                   <td className={`${cell} ${paused ? 'font-semibold text-amber-700 dark:text-amber-400' : ''}`}>{s.note ?? ''}</td>
                 </tr>
               );
