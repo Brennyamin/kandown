@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 function writeTask(id: string, frontmatter: Record<string, unknown>): void {
-  writeFileSync(join(projectDir, 'tasks', `${id}.md`), serializeTaskFile({ id, title: id, status: 'Todo', ...frontmatter }, ''));
+  writeFileSync(join(projectDir, 'tasks', `${id}.md`), serializeTaskFile({ id, title: id, status: 'Todo', ...frontmatter }, '## Subtasks\n\n- [x] Tested\n'));
 }
 const ids = (name: string) => readBoard(kandownDir).columns.find(c => c.name === name)?.tasks.map(t => t.id) ?? [];
 const fm = (id: string) => readTask(kandownDir, id).frontmatter;
