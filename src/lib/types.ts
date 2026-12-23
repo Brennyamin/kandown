@@ -11,6 +11,8 @@
  * @see src/lib/store.ts
  */
 
+import type { TextFilter } from './text-filter';
+
 export type Priority = 'P1' | 'P2' | 'P3' | 'P4' | '';
 
 export type OwnerType = 'human' | 'ai' | '';
@@ -413,6 +415,8 @@ export interface Filters {
   priorities: string[];
   /** 📖 Element chips of the filter row; empty = no filter. */
   elements: string[];
+  /** 📖 t136: text filter of the filter row (src/lib/text-filter.ts); no text = no filter. */
+  text: TextFilter;
   groupBy?: 'none' | 'assignee' | 'priority' | 'epic';
 }
 

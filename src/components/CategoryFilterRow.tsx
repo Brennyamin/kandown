@@ -1,9 +1,11 @@
 /**
  * @file Filter row above the board, list and open task
- * @description Two chip groups:
+ * @description One pill per property:
  *  → Category: every category on the board, plus None.
  *  → Element: every Element value (second free property), plus None.
  *  → Priority: P1, P2, P3, P4 and None (tasks without a priority).
+ *  → Text (t136): a search field, "Match case" and the places to search
+ *    (title, description, subtasks/DOD, questions, report), see src/lib/text-filter.ts.
  *  The row starts with "Filter"; each property sits in a gray pill with its
  *  name in bold; no counts (user choice).
  * A click switches a chip on or off; several can be on (a task passes when it
@@ -18,13 +20,14 @@
  * each other, so the columns no longer showed the rank (src/lib/rank.ts).
  *
  * @functions
- *  → CategoryFilterRow — the chip row, drives filters.category, filters.elements and filters.priorities
+ *  → CategoryFilterRow: the chip row, drives filters.category, filters.elements, filters.priorities and filters.text
  * @exports CategoryFilterRow
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconSettings } from '@tabler/icons-react';
 import { FILTER_GROUPS, readFilterGroups, writeFilterGroups, type FilterGroup as FilterGroupName } from '../lib/filter-groups';
+import { isTextFilterActive, readTextFilter, TEXT_SECTIONS, writeTextFilter, type TextFilter, type TextSection } from '../lib/text-filter';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../lib/store';
 import { CategoryChip } from './CategoryChip';
@@ -90,12 +93,24 @@ function FilterGroup({ name, label, children }: { name: string; label: string; c
   );
 }
 
+/** 📖 A yes/no option of the text filter (t136). */
+function CheckOption({ name, label, checked, onChange }: { name: string; label: string; checked: boolean; onChange: () => void }) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-1 py-0.5 text-[12px] text-fg hover:bg-black/[0.04] dark:hover:bg-white/[0.06]">
+      <input type="checkbox" data-text-option={name} checked={checked} onChange={onChange} className="accent-[hsl(var(--primary))]" />
+      {label}
+    </label>
+  );
+}
+
 export function CategoryFilterRow() {
   const { t } = useTranslation();
   const columns = useStore(s => s.columns);
   const selected = useStore(s => s.filters.category);
   const priorities = useStore(s => s.filters.priorities);
   const elementFilter = useStore(s => s.filters.elements);
+  const textFilter = useStore(s => s.filters.text);
+  const dod = useStore(s => s.config.ui.checklistLabel === 'dod');
   const setFilter = useStore(s => s.setFilter);
   const priorityFamily = useStore(s => s.config.board.chipFamilies?.priority ?? DEFAULT_CHIP_FAMILIES.priority);
   const board = useStore(s => s.projectName);
@@ -103,13 +118,15 @@ export function CategoryFilterRow() {
   const [groups, setGroups] = useState(readFilterGroups);
   const [gearOpen, setGearOpen] = useState(false);
   const gearRef = useRef<HTMLDivElement>(null);
-  const filterKey: Record<FilterGroupName, 'category' | 'elements' | 'priorities'> = { category: 'category', element: 'elements', priority: 'priorities' };
+  const filterKey: Record<Exclude<FilterGroupName, 'text'>, 'category' | 'elements' | 'priorities'> = { category: 'category', element: 'elements', priority: 'priorities' };
   const toggleGroup = (group: FilterGroupName) => {
     const next = { ...groups, [group]: !groups[group] };
     setGroups(next);
     writeFilterGroups(next);
     // 📖 A hidden property must not keep filtering invisibly.
-    if (!next[group]) setFilter(filterKey[group], []);
+    if (next[group]) return;
+    if (group === 'text') setFilter('text', { ...textFilter, text: '' });
+    else setFilter(filterKey[group], []);
   };
   useEffect(() => {
     if (!gearOpen) return;
@@ -142,6 +159,8 @@ export function CategoryFilterRow() {
     setFilter('category', shown.category ? readCategoryFilter(board, categories) : []);
     setFilter('priorities', shown.priority ? readPriorityFilter(board) : []);
     setFilter('elements', shown.element ? readCategoryFilter(board, elements, 'element') : []);
+    const text = readTextFilter(board);
+    setFilter('text', shown.text ? text : { ...text, text: '' });
   }, [board, boardKey, categories, elements, columns.length, setFilter]);
 
   useEffect(() => {
@@ -155,6 +174,19 @@ export function CategoryFilterRow() {
   useEffect(() => {
     if (restoredFor.current === boardKey) writePriorityFilter(board, priorities);
   }, [board, boardKey, priorities]);
+
+  useEffect(() => {
+    if (restoredFor.current === boardKey) writeTextFilter(board, textFilter);
+  }, [board, boardKey, textFilter]);
+
+  const sectionLabel: Record<TextSection, string> = {
+    title: t('categoryFilter.textTitle', 'Title'),
+    description: t('categoryFilter.textDescription', 'Description'),
+    subtasks: dod ? t('dod.heading', 'DOD') : t('drawer.subtasks'),
+    questions: t('question.heading', 'Questions'),
+    report: t('categoryFilter.textReport', 'Report'),
+  };
+  const setText = (change: Partial<TextFilter>) => setFilter('text', { ...textFilter, ...change });
 
   if (columns.length === 0) return null;
 
@@ -236,6 +268,31 @@ export function CategoryFilterRow() {
         })}
         {priorities.length > 0 && <ClearButton name="priority" label={t('categoryFilter.clear', 'Reset filter')} onClick={() => setFilter('priorities', [])} />}
       </FilterGroup>}
+      {groups.text && <FilterGroup name="text" label={t('categoryFilter.text', 'Text')}>
+        <input
+          type="text"
+          data-text-filter
+          value={textFilter.text}
+          placeholder={t('categoryFilter.textPlaceholder', 'Search text...')}
+          aria-label={t('categoryFilter.textPlaceholder', 'Search text...')}
+          onChange={event => setText({ text: event.target.value })}
+          className={`h-[26px] w-44 rounded-lg border bg-card px-2 text-[12px] text-fg outline-none placeholder:text-fg-muted ${
+            isTextFilterActive(textFilter) ? 'border-primary ring-1 ring-primary' : 'border-border focus:border-border-focus'
+          }`}
+        />
+        {textFilter.text !== '' && <ClearButton name="text" label={t('categoryFilter.clear', 'Reset filter')} onClick={() => setText({ text: '' })} />}
+        <CheckOption name="matchCase" label={t('categoryFilter.matchCase', 'Match case')} checked={textFilter.matchCase} onChange={() => setText({ matchCase: !textFilter.matchCase })} />
+        <span className="ml-2 text-[12px] text-fg-muted">{t('categoryFilter.searchIn', 'Search in:')}</span>
+        {TEXT_SECTIONS.map(section => (
+          <CheckOption
+            key={section}
+            name={section}
+            label={sectionLabel[section]}
+            checked={textFilter.sections[section]}
+            onChange={() => setText({ sections: { ...textFilter.sections, [section]: !textFilter.sections[section] } })}
+          />
+        ))}
+      </FilterGroup>}
       </div>
       {/* 📖 Gear: switch properties on/off in this row; always at the right of the first line. */}
       <div ref={gearRef} className="relative flex-none">
@@ -266,7 +323,8 @@ export function CategoryFilterRow() {
                 />
                 {group === 'category' ? t('categoryFilter.label', 'Category')
                   : group === 'element' ? t('categoryFilter.element', 'Element')
-                    : t('categoryFilter.priority', 'Priority')}
+                    : group === 'priority' ? t('categoryFilter.priority', 'Priority')
+                      : t('categoryFilter.text', 'Text')}
               </label>
             ))}
           </div>

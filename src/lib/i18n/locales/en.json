@@ -152,6 +152,13 @@
     "none": "None on this board yet."
   },
   "categoryFilter": {
+    "text": "Text",
+    "textPlaceholder": "Search text...",
+    "matchCase": "Match case",
+    "searchIn": "Search in:",
+    "textTitle": "Title",
+    "textDescription": "Description",
+    "textReport": "Report",
     "configure": "Choose filters",
     "title": "Filter",
     "clear": "Reset filter",

@@ -30,6 +30,7 @@ import { Column } from './Column';
 import { useStore } from '../lib/store';
 import { dragGroup } from '../lib/multi-select';
 import { passesChipFilters } from '../lib/category-filter';
+import { passesTextFilter } from '../lib/text-filter';
 import type { BoardTask, SearchMatch, Column as ColumnType } from '../lib/types';
 
 type ColumnGroup =
@@ -94,6 +95,7 @@ export function Board() {
   const addColumn = useStore(s => s.addColumn);
   const reorderColumns = useStore(s => s.reorderColumns);
   const searchMatches = useStore(s => s.searchMatches);
+  const taskTexts = useStore(s => s.taskTexts);
   const config = useStore(s => s.config);
 
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
@@ -121,13 +123,14 @@ export function Board() {
         if (config.fields.tags && filters.tag && !(t.tags || []).includes(filters.tag)) return false;
         if (config.fields.assignee && filters.assignee && t.assignee !== filters.assignee) return false;
         if (config.fields.ownerType && filters.ownerType && t.ownerType !== filters.ownerType) return false;
-        // 📖 Filter row (CategoryFilterRow): category and priority chips.
+        // 📖 Filter row (CategoryFilterRow): category, element and priority chips, text.
         if (!passesChipFilters(t, filters.category, filters.priorities, filters.elements)) return false;
+        if (!passesTextFilter(t, filters.text, taskTexts)) return false;
         return true;
       });
       return { column: col, filtered };
     });
-  }, [columns, config.fields, filters, searchMatches, selectedCategoryKeys]);
+  }, [columns, config.fields, filters, searchMatches, taskTexts, selectedCategoryKeys]);
 
   const columnGroups = useMemo((): ColumnGroup[] => {
     if (density !== 'compact') {

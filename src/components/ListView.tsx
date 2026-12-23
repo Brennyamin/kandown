@@ -30,6 +30,7 @@ import { KbdButton } from './KbdButton';
 import { extractGroupKey } from '../lib/grouping';
 import { dragGroup } from '../lib/multi-select';
 import { passesChipFilters } from '../lib/category-filter';
+import { passesTextFilter } from '../lib/text-filter';
 import { getColumnIcon, COLUMN_BAR_MAP, columnBarColor, columnTitleColor } from '../lib/columnUtils';
 import { terminalStatus } from '../lib/dependencies';
 import { ColumnHeaderActions } from './ColumnHeaderActions';
@@ -103,6 +104,7 @@ export function ListView() {
   const clickTaskSelection = useStore(s => s.clickTaskSelection);
   const reorderColumns = useStore(s => s.reorderColumns);
   const searchMatches = useStore(s => s.searchMatches);
+  const taskTexts = useStore(s => s.taskTexts);
   const fields = useStore(s => s.config.fields);
   const config = useStore(s => s.config);
   const updateConfig = useStore(s => s.updateConfig);
@@ -156,13 +158,14 @@ export function ListView() {
         if (fields.tags && filters.tag && !(task.tags || []).includes(filters.tag)) return false;
         if (fields.assignee && filters.assignee && task.assignee !== filters.assignee) return false;
         if (fields.ownerType && filters.ownerType && task.ownerType !== filters.ownerType) return false;
-        // 📖 Filter row (CategoryFilterRow): category and priority chips.
+        // 📖 Filter row (CategoryFilterRow): category, element and priority chips, text.
         if (!passesChipFilters(task, filters.category, filters.priorities, filters.elements)) return false;
+        if (!passesTextFilter(task, filters.text, taskTexts)) return false;
         return true;
       });
       return { column: col, filtered };
     });
-  }, [columns, fields, filters, searchMatches, selectedCategoryKeys]);
+  }, [columns, fields, filters, searchMatches, taskTexts, selectedCategoryKeys]);
 
   const totalVisibleRows = useMemo(() => {
     return filteredColumns.reduce((sum, { filtered }) => sum + filtered.length, 0);
