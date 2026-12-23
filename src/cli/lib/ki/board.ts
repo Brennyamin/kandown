@@ -12,6 +12,7 @@
 
 import { resolveColumnNameByRole, resolveColumnRole } from '../../../lib/config.js';
 import { checklistState } from '../../../lib/checklist.js';
+import { withDoneDate } from '../../../lib/done-date.js';
 import { taskElements } from '../../../lib/elements.js';
 import { parseEffort, parseEurLimit, runShare } from '../../../lib/ki-limit.js';
 import { isSameRun, parseSessions, serializeSessions, upsertSession, type SessionRecord } from '../../../lib/sessions.js';
@@ -81,7 +82,7 @@ export class Board {
         if (!file) return false;
         const fm: TaskFrontmatter = { ...file.frontmatter, id };
         change(fm);
-        atomicWriteFileSync(file.path, serializeTaskFile(stampUpdated(fm), file.body));
+        atomicWriteFileSync(file.path, serializeTaskFile(stampUpdated(withDoneDate(fm, fm.status, this.config())), file.body));
         return true;
       } catch (e) {
         this.deps.log(`${id}: Schreiben ins Ticket fehlgeschlagen (${(e as Error).message}), neuer Versuch`);

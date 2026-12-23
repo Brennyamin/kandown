@@ -218,6 +218,9 @@ export interface TaskFrontmatter {
    * does not survive a `git clone`. Absent on tasks created before the field
    * existed; readers fall back to `created`. See src/lib/task-meta.ts. */
   updated?: string;
+  /** 📖 t135: moment the task was last moved into the Done (terminal) column; removed when it
+   * leaves. Sorts that column, newest on top. See src/lib/done-date.ts. */
+  done_at?: string;
   due?: string;
   ownerType?: OwnerType;
   tools?: string;

@@ -39,6 +39,7 @@ import { DEFAULT_COLUMNS } from './types';
 import { taskTimestamp } from './task-meta';
 import { taskCategory } from './task-title-category';
 import { compareRanks, isValidRank } from './rank';
+import { doneTime } from './done-date';
 
 /**
  * 📖 A small recursive YAML-subset parser. Handles flat scalars, inline arrays
@@ -215,11 +216,12 @@ export function taskToBoardTask(task: ParsedTask, defaultStatus = 'Backlog'): Bo
   // 📖 `category` joins the structural set: it is rendered as the dedicated
   // header chip and the grouping key, so printing it again in the metadata
   // block would duplicate the chip on every card.
+  // 📖 `done_at` (t135) is machine-written too and only sorts the Done column.
   // 📖 `updated` joins the structural set: it is machine-written on every save
   // (src/lib/task-meta.ts), so leaving it in `metadata` would print a raw ISO
   // timestamp in the card's metadata block on every card. It is surfaced as the
   // dedicated `updatedAt` field below instead, which the TUI Age column reads.
-  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
 
   return {
     id: frontmatter.id || '',
@@ -246,7 +248,12 @@ export function taskToBoardTask(task: ParsedTask, defaultStatus = 'Backlog'): Bo
   };
 }
 
-export function buildColumnsFromTasks(tasks: ParsedTask[], configuredColumns: string[] = DEFAULT_COLUMNS): Column[] {
+/**
+ * 📖 `doneColumn` (t135): name of the terminal column (`terminalStatus(config)`).
+ * It is sorted by the date the task was finished, newest on top; every other
+ * column by the global rank.
+ */
+export function buildColumnsFromTasks(tasks: ParsedTask[], configuredColumns: string[] = DEFAULT_COLUMNS, doneColumn?: string): Column[] {
   const columnNames = configuredColumns.length > 0 ? configuredColumns : DEFAULT_COLUMNS;
   const defaultStatus = columnNames[0] ?? DEFAULT_COLUMNS[0];
   const columnsByName = new Map<string, Column>();
@@ -271,7 +278,15 @@ export function buildColumnsFromTasks(tasks: ParsedTask[], configuredColumns: st
       return a.frontmatter.id.localeCompare(b.frontmatter.id, undefined, { numeric: true });
     });
 
-  for (const task of sortedTasks) {
+  // 📖 t135: sort() is stable, so tasks with the same date stay in rank order.
+  const doneKey = doneColumn?.toLowerCase();
+  const isDone = (task: ParsedTask) => normalizeStatus(task.frontmatter.status, defaultStatus).toLowerCase() === doneKey;
+  const orderedTasks = doneKey === undefined ? sortedTasks : [
+    ...sortedTasks.filter(task => !isDone(task)),
+    ...sortedTasks.filter(isDone).sort((a, b) => doneTime(b.frontmatter) - doneTime(a.frontmatter)),
+  ];
+
+  for (const task of orderedTasks) {
     const status = normalizeStatus(task.frontmatter.status, defaultStatus);
     let column = columnsByName.get(status.toLowerCase());
     if (!column) {

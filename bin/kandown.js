@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.76";
+    KANDOWN_VERSION = "0.59.77";
   }
 });
 
@@ -938,6 +938,61 @@ var init_dependencies = __esm({
   }
 });
 
+// src/lib/task-meta.ts
+function nowStamp() {
+  return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+function stampUpdated(frontmatter) {
+  return { ...frontmatter, updated: nowStamp() };
+}
+function taskTimestamp(frontmatter, mtimeMs) {
+  for (const raw of [frontmatter?.updated, frontmatter?.created]) {
+    if (typeof raw !== "string" || raw.trim() === "") continue;
+    const parsed = Date.parse(raw.trim());
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  if (typeof mtimeMs === "number" && Number.isFinite(mtimeMs) && mtimeMs > 0) return mtimeMs;
+  return null;
+}
+var MINUTE, HOUR, DAY, WEEK, MONTH, YEAR;
+var init_task_meta = __esm({
+  "src/lib/task-meta.ts"() {
+    "use strict";
+    MINUTE = 6e4;
+    HOUR = 60 * MINUTE;
+    DAY = 24 * HOUR;
+    WEEK = 7 * DAY;
+    MONTH = 30 * DAY;
+    YEAR = 365 * DAY;
+  }
+});
+
+// src/lib/done-date.ts
+function isDoneColumn(status, config) {
+  return typeof status === "string" && status.trim().toLowerCase() === terminalStatus(config).toLowerCase();
+}
+function doneDateOnWrite(frontmatter, wasDone, isDone) {
+  const next = { ...frontmatter };
+  if (!isDone) delete next.done_at;
+  else if (!wasDone) next.done_at = (/* @__PURE__ */ new Date()).toISOString();
+  else if (!next.done_at) next.done_at = next.updated || next.created || (/* @__PURE__ */ new Date()).toISOString();
+  return next;
+}
+function withDoneDate(frontmatter, from, config) {
+  return doneDateOnWrite(frontmatter, isDoneColumn(from, config), isDoneColumn(frontmatter.status, config));
+}
+function doneTime(frontmatter) {
+  const parsed = typeof frontmatter.done_at === "string" ? Date.parse(frontmatter.done_at.trim()) : NaN;
+  return Number.isFinite(parsed) ? parsed : taskTimestamp(frontmatter) ?? 0;
+}
+var init_done_date = __esm({
+  "src/lib/done-date.ts"() {
+    "use strict";
+    init_dependencies();
+    init_task_meta();
+  }
+});
+
 // src/cli/lib/atomic-write.ts
 import { renameSync, unlinkSync as unlinkSync3, writeFileSync as writeFileSync2 } from "fs";
 function atomicWriteFileSync(path, content) {
@@ -985,35 +1040,6 @@ var init_elements = __esm({
   "src/lib/elements.ts"() {
     "use strict";
     keyOf = (value) => value.trim().toLowerCase();
-  }
-});
-
-// src/lib/task-meta.ts
-function nowStamp() {
-  return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
-}
-function stampUpdated(frontmatter) {
-  return { ...frontmatter, updated: nowStamp() };
-}
-function taskTimestamp(frontmatter, mtimeMs) {
-  for (const raw of [frontmatter?.updated, frontmatter?.created]) {
-    if (typeof raw !== "string" || raw.trim() === "") continue;
-    const parsed = Date.parse(raw.trim());
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  if (typeof mtimeMs === "number" && Number.isFinite(mtimeMs) && mtimeMs > 0) return mtimeMs;
-  return null;
-}
-var MINUTE, HOUR, DAY, WEEK, MONTH, YEAR;
-var init_task_meta = __esm({
-  "src/lib/task-meta.ts"() {
-    "use strict";
-    MINUTE = 6e4;
-    HOUR = 60 * MINUTE;
-    DAY = 24 * HOUR;
-    WEEK = 7 * DAY;
-    MONTH = 30 * DAY;
-    YEAR = 365 * DAY;
   }
 });
 
@@ -1330,7 +1356,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
   const total = subtasks.length;
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
-  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
+  const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
   return {
     id: frontmatter.id || "",
     title: frontmatter.title || frontmatter.id || "Untitled task",
@@ -1353,7 +1379,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
     frontmatter: metadata
   };
 }
-function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
+function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS, doneColumn) {
   const columnNames = configuredColumns.length > 0 ? configuredColumns : DEFAULT_COLUMNS;
   const defaultStatus = columnNames[0] ?? DEFAULT_COLUMNS[0];
   const columnsByName = /* @__PURE__ */ new Map();
@@ -1370,7 +1396,13 @@ function buildColumnsFromTasks(tasks, configuredColumns = DEFAULT_COLUMNS) {
     if (byOrder !== 0) return byOrder;
     return a.frontmatter.id.localeCompare(b.frontmatter.id, void 0, { numeric: true });
   });
-  for (const task of sortedTasks) {
+  const doneKey = doneColumn?.toLowerCase();
+  const isDone = (task) => normalizeStatus(task.frontmatter.status, defaultStatus).toLowerCase() === doneKey;
+  const orderedTasks = doneKey === void 0 ? sortedTasks : [
+    ...sortedTasks.filter((task) => !isDone(task)),
+    ...sortedTasks.filter(isDone).sort((a, b) => doneTime(b.frontmatter) - doneTime(a.frontmatter))
+  ];
+  for (const task of orderedTasks) {
     const status = normalizeStatus(task.frontmatter.status, defaultStatus);
     let column = columnsByName.get(status.toLowerCase());
     if (!column) {
@@ -1560,6 +1592,7 @@ var init_parser = __esm({
     init_task_meta();
     init_task_title_category();
     init_rank();
+    init_done_date();
     SUBTASK_HEADING = /^#{1,6}\s+(subtasks?|sous[- ]t[âa]ches?|crit[èe]res?)/i;
     QUESTION_HEADING = /^#{1,6}\s+questions?\s*$/i;
   }
@@ -2020,7 +2053,7 @@ function readBoard(kandownDir) {
   return {
     frontmatter: null,
     title: "Project Kanban",
-    columns: buildColumnsFromTasks(tasks, config.board.columns)
+    columns: buildColumnsFromTasks(tasks, config.board.columns, terminalStatus(config))
   };
 }
 function readTask(kandownDir, taskId, defaultStatus) {
@@ -2076,11 +2109,11 @@ function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
       };
     }
     const prevContent = readFileSync4(taskPath, "utf8");
-    const newContent = serializeTaskFile(stampUpdated({
+    const newContent = serializeTaskFile(stampUpdated(withDoneDate({
       ...parsed.frontmatter,
       id: taskId,
       status: targetColumn
-    }), parsed.body);
+    }, parsed.frontmatter.status, cfg)), parsed.body);
     atomicWriteFileSync(taskPath, newContent);
     pushUndo(kandownDir, {
       type: "move",
@@ -2233,13 +2266,13 @@ function createTaskInBoard(kandownDir, rawInput, status) {
       return null;
     }
   }));
-  const fm = stampUpdated({
+  const fm = stampUpdated(withDoneDate({
     id: newId,
     rank,
     title: category ? cleanTitle : title2,
     status: targetStatus,
     created: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
-  });
+  }, void 0, loadConfig(kandownDir)));
   if (category) fm.category = category;
   if (priority) fm.priority = priority;
   if (assignee) fm.assignee = assignee;
@@ -2316,6 +2349,7 @@ var init_board_reader = __esm({
   "src/cli/lib/board-reader.ts"() {
     "use strict";
     init_dependencies();
+    init_done_date();
     init_atomic_write();
     init_parser();
     init_serializer();
@@ -4219,6 +4253,8 @@ function previewBoardPreset(kandownDir, id) {
 function applyBoardPreset(kandownDir, id) {
   const preview = previewBoardPreset(kandownDir, id);
   const preset = presetColumns(loadWorkflowById(kandownDir, id));
+  const before = loadConfig(kandownDir);
+  const doneAfter = preset.find((column) => column.role === "terminal")?.name ?? preview.targetColumns.at(-1);
   for (const taskId of listTaskIds(kandownDir)) {
     const task = readTask(kandownDir, taskId);
     const from = task.frontmatter.status ?? preview.currentColumns[0];
@@ -4226,7 +4262,11 @@ function applyBoardPreset(kandownDir, id) {
     if (to === from) continue;
     const path = findTaskPath(kandownDir, taskId);
     if (!path) continue;
-    atomicWriteFileSync(path, serializeTaskFile(stampUpdated({ ...task.frontmatter, status: to }), task.body));
+    atomicWriteFileSync(path, serializeTaskFile(stampUpdated(doneDateOnWrite(
+      { ...task.frontmatter, status: to },
+      isDoneColumn(from, before),
+      to === doneAfter
+    )), task.body));
   }
   const config = loadConfig(kandownDir);
   const nextMeta = {};
@@ -4403,6 +4443,7 @@ var init_workflows_cli = __esm({
     init_board_reader();
     init_serializer();
     init_task_meta();
+    init_done_date();
     init_config();
   }
 });
@@ -6022,6 +6063,7 @@ A kandown extension. Enable with \`kandown extension enable ${name}\`.
 // src/cli/lib/mcp.ts
 init_serializer();
 init_task_meta();
+init_done_date();
 init_parser();
 
 // src/lib/task-body-edit.ts
@@ -6119,7 +6161,7 @@ function loadTaskForEdit(kandownDir, taskId) {
   return { id, frontmatter: parsed.frontmatter, body: parsed.body };
 }
 function saveEditedTask(kandownDir, id, frontmatter, body) {
-  writeTaskContent(kandownDir, id, serializeTaskFile(stampUpdated(frontmatter), body), { useGit: false });
+  writeTaskContent(kandownDir, id, serializeTaskFile(stampUpdated(withDoneDate(frontmatter, frontmatter.status, loadConfig(kandownDir))), body), { useGit: false });
 }
 function todayStamp() {
   const now = /* @__PURE__ */ new Date();
@@ -7711,6 +7753,7 @@ init_parser();
 init_serializer();
 init_task_title_category();
 init_task_meta();
+init_done_date();
 init_cli_shared();
 function cmdList(rawArgs) {
   const { kandownDir } = ensureKandownDir(rawArgs);
@@ -7806,12 +7849,12 @@ function cmdCreate(rawArgs) {
     err(`Unknown status: ${rawStatus}`);
     process.exit(1);
   }
-  const fm = stampUpdated({
+  const fm = stampUpdated(withDoneDate({
     id,
     title: storedTitle,
     status,
     created: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
-  });
+  }, void 0, config));
   if (category) fm.category = category;
   const priority = stringFlag(args.flags, "priority")?.toUpperCase();
   const assignee = stringFlag(args.flags, "assignee");
@@ -7894,7 +7937,7 @@ function cmdAssign(rawArgs) {
   } else {
     delete frontmatter.assignee;
   }
-  atomicWriteFileSync(task.path, serializeTaskFile(stampUpdated(frontmatter), task.body));
+  atomicWriteFileSync(task.path, serializeTaskFile(stampUpdated(withDoneDate(frontmatter, frontmatter.status, loadConfig(kandownDir))), task.body));
   success(assignee ? `Assigned ${id} \u2192 ${frontmatter.assignee ?? assignee}` : `Unassigned ${id}`);
 }
 function cmdCommit(rawArgs) {
@@ -12764,6 +12807,7 @@ init_board_reader();
 init_config2();
 import { readFileSync as readFileSync26 } from "fs";
 init_dependencies();
+init_done_date();
 init_serializer();
 init_task_meta();
 init_rank();
@@ -12844,9 +12888,10 @@ async function performTaskMove(host, kandownDir, taskId, targetStatus, toIndex) 
       return null;
     }
   };
+  const ranked = !isDoneColumn(target, config);
   const newRank = rankForPosition(
-    rankOf(targetIds[insertionIndex - 1]),
-    rankOf(targetIds[insertionIndex + 1]),
+    ranked ? rankOf(targetIds[insertionIndex - 1]) : null,
+    ranked ? rankOf(targetIds[insertionIndex + 1]) : null,
     listTaskIds(kandownDir).map(rankOf),
     rankOf(taskId)
   );
@@ -12857,12 +12902,12 @@ async function performTaskMove(host, kandownDir, taskId, targetStatus, toIndex) 
   } else {
     try {
       const current = readTask(kandownDir, taskId);
-      const nextContent = serializeTaskFile(stampUpdated({
+      const nextContent = serializeTaskFile(stampUpdated(withDoneDate({
         ...current.frontmatter,
         id: taskId,
         status: target,
         rank: newRank
-      }), current.body);
+      }, current.frontmatter.status, config)), current.body);
       const prevContent = readFileSync26(path, "utf8");
       atomicWriteFileSync(path, nextContent);
       pushUndo(kandownDir, {
@@ -16029,6 +16074,7 @@ function upsertSession(value, record) {
 
 // src/cli/lib/ki/board.ts
 init_config();
+init_done_date();
 init_elements();
 init_serializer();
 init_task_meta();
@@ -16147,7 +16193,7 @@ var Board = class {
         if (!file) return false;
         const fm = { ...file.frontmatter, id };
         change(fm);
-        atomicWriteFileSync(file.path, serializeTaskFile(stampUpdated(fm), file.body));
+        atomicWriteFileSync(file.path, serializeTaskFile(stampUpdated(withDoneDate(fm, fm.status, this.config())), file.body));
         return true;
       } catch (e) {
         this.deps.log(`${id}: Schreiben ins Ticket fehlgeschlagen (${e.message}), neuer Versuch`);
