@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.80";
+    KANDOWN_VERSION = "0.59.81";
   }
 });
 
@@ -993,6 +993,237 @@ var init_done_date = __esm({
   }
 });
 
+// src/lib/pricing.ts
+function priceFor(model) {
+  if (!model) return null;
+  let best = null;
+  let bestLength = 0;
+  for (const [prefix, price] of PRICES) {
+    if ((model === prefix || model.startsWith(`${prefix}-`) || model.startsWith(`${prefix}[`)) && prefix.length > bestLength) {
+      best = price;
+      bestLength = prefix.length;
+    }
+  }
+  return best;
+}
+function priceOrHighest(model) {
+  return priceFor(model) ?? PRICES.reduce((best, [, p]) => p.output > best.output || p.output === best.output && p.cacheRead > best.cacheRead ? p : best, PRICES[0][1]);
+}
+function messageCostUsd(usage, model) {
+  const base = priceFor(model);
+  return base ? costAt(usage, base) : null;
+}
+function costAt(usage, base) {
+  const prompt = usage.input + usage.cacheWrite5m + usage.cacheWrite1h + usage.cacheRead;
+  const p = base.above100k && prompt > 1e5 ? base.above100k : base;
+  return (usage.input * p.input + usage.cacheWrite5m * p.input * 1.25 + usage.cacheWrite1h * p.input * 2 + usage.cacheRead * p.cacheRead + usage.output * p.output) / 1e6;
+}
+var PRICES;
+var init_pricing = __esm({
+  "src/lib/pricing.ts"() {
+    "use strict";
+    PRICES = [
+      ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+      ["claude-mythos-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+      ["claude-fable-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+      ["claude-mythos-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+      ["claude-fable-5", { input: 10, output: 50, cacheRead: 1 }],
+      ["claude-mythos-5", { input: 10, output: 50, cacheRead: 1 }],
+      ["claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.2 }],
+      ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2 }],
+      ["claude-opus-5", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-8", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-7", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-6", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-5", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.1 }],
+      ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1 }],
+      ["claude-sonnet-5", { input: 2, output: 10, cacheRead: 0.2 }],
+      ["claude-sonnet-4-6", { input: 3, output: 15, cacheRead: 0.3 }],
+      ["claude-sonnet-4-5", { input: 3, output: 15, cacheRead: 0.3 }],
+      ["claude-haiku-4-5", { input: 1, output: 5, cacheRead: 0.1 }],
+      ["claude-haiku-5-5", {
+        input: 0.1,
+        output: 0.5,
+        cacheRead: 0.01,
+        above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
+      }]
+    ];
+  }
+});
+
+// src/lib/ki-limit.ts
+function parseEffort(value) {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return EFFORT_LEVELS.includes(text) ? text : void 0;
+}
+function parseEurLimit(value) {
+  const n2 = typeof value === "number" ? value : typeof value === "string" && /^\d+([.,]\d+)?\s*€?$/.test(value.trim()) ? Number(value.replace("\u20AC", "").trim().replace(",", ".")) : NaN;
+  return Number.isFinite(n2) && n2 > 0 ? n2 : void 0;
+}
+function tokensUsd(t, model) {
+  const usage = { input: t.input, cacheWrite5m: 0, cacheWrite1h: t.cacheWrite, cacheRead: t.cacheRead, output: t.output };
+  return costAt(usage, priceOrHighest(model));
+}
+function sessionUsd(record) {
+  return record.usd ?? tokensUsd(record, record.model);
+}
+function sessionEur(record, eurPerUsd) {
+  const written = record.knownUsd === void 0 ? record.eur : void 0;
+  return written ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+}
+function runShare(whole, earlier, eurPerUsd) {
+  const rest = (total, of, digits) => Math.max(0, Number((total - earlier.reduce((sum, r) => sum + of(r), 0)).toFixed(digits)));
+  const share = {
+    ...whole,
+    input: rest(whole.input, (r) => r.input, 0),
+    cacheWrite: rest(whole.cacheWrite, (r) => r.cacheWrite, 0),
+    cacheRead: rest(whole.cacheRead, (r) => r.cacheRead, 0),
+    output: rest(whole.output, (r) => r.output, 0)
+  };
+  if (whole.usd !== void 0) share.usd = rest(whole.usd, sessionUsd, 4);
+  if (whole.knownUsd !== void 0) {
+    share.knownUsd = rest(whole.knownUsd, (r) => r.knownUsd ?? sessionUsd(r), 4);
+    if (share.usd !== void 0 && share.usd - share.knownUsd < 2e-4) delete share.knownUsd;
+  }
+  if (whole.eur !== void 0) {
+    share.eur = rest(whole.eur, (r) => whole.knownUsd === void 0 ? sessionEur(r, eurPerUsd) : shownEur([r], eurPerUsd).eur, 2);
+  }
+  return share;
+}
+function usedEur(sessions2, eurPerUsd) {
+  return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
+}
+function shownEur(sessions2, eurPerUsd) {
+  const eur = sessions2.reduce((sum, s) => sum + (s.knownUsd === void 0 ? sessionEur(s, eurPerUsd) : s.eur ?? s.knownUsd * (eurPerUsd ?? FALLBACK_EUR_PER_USD)), 0);
+  const mark = sessions2.some((s) => s.knownUsd !== void 0) ? "\u2265" : sessions2.some((s) => s.eur === void 0) ? "\u2248" : "";
+  return { eur, mark };
+}
+var DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, LIMIT_NOTE;
+var init_ki_limit = __esm({
+  "src/lib/ki-limit.ts"() {
+    "use strict";
+    init_pricing();
+    DEFAULT_EUR_LIMIT = 2;
+    FALLBACK_EUR_PER_USD = 1;
+    EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+    LIMIT_NOTE = "own-token-limit-for-this-ticket-exceeded";
+  }
+});
+
+// src/lib/sessions.ts
+function num(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+function str(value) {
+  return typeof value === "string" && value.trim() ? value : void 0;
+}
+function toRecord(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw;
+  const id = str(o.id);
+  if (!id) return null;
+  const record = {
+    id,
+    last: str(o.last) ?? "",
+    input: num(o.input),
+    cacheWrite: num(o.cacheWrite),
+    cacheRead: num(o.cacheRead),
+    output: num(o.output)
+  };
+  const run = str(o.run);
+  if (run) record.run = run;
+  if (typeof o.kb === "number" && Number.isFinite(o.kb)) record.kb = o.kb;
+  const model = str(o.model);
+  if (model) record.model = model;
+  const effort = str(o.effort);
+  if (effort) record.effort = effort;
+  const source = str(o.source);
+  if (source) record.source = source;
+  if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
+  if (typeof o.knownUsd === "number" && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
+  if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
+  const note = str(o.note);
+  if (note) record.note = note;
+  return record;
+}
+function parseSessions(value) {
+  if (typeof value !== "string" || !value.trim()) return [];
+  const out = [];
+  for (const line of value.split("\n")) {
+    const text = line.trim();
+    if (!text) continue;
+    try {
+      const record = toRecord(JSON.parse(text));
+      if (record) out.push(record);
+    } catch {
+    }
+  }
+  return out;
+}
+function serializeSessions(records) {
+  return records.map((r) => JSON.stringify(r)).join("\n");
+}
+function isSameRun(a, b) {
+  return a.id === b.id && a.run === b.run;
+}
+function upsertSession(value, record) {
+  const list = parseSessions(value);
+  const at = list.findIndex((r) => isSameRun(r, record));
+  if (at >= 0) list[at] = record;
+  else list.push(record);
+  return serializeSessions(list);
+}
+var SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX;
+var init_sessions = __esm({
+  "src/lib/sessions.ts"() {
+    "use strict";
+    SESSION_RUNNING_NOTE = "l\xE4uft";
+    SESSION_PAUSED_PREFIX = "pausiert";
+  }
+});
+
+// src/lib/dod-gate.ts
+function returnAssignee(sessions2) {
+  const list = parseSessions(sessions2);
+  return list[list.length - 1]?.note === LIMIT_NOTE ? "Money" : "Human";
+}
+function resolveDodGate(task, target, config) {
+  if (isArchivedStatus(target) || !isTerminalStatus(target, config) || isTerminalStatus(task.status, config)) {
+    return { allowed: true };
+  }
+  if (task.progress && task.progress.total > 0) {
+    const { done, total } = task.progress;
+    if (done >= total) return { allowed: true };
+    return {
+      allowed: false,
+      kind: "open-dods",
+      message: `Cannot move ${task.id} to ${target}: ${total - done} of ${total} DODs open. It stays in ${task.status}.`
+    };
+  }
+  const returnTo = resolveColumnNameByRole(config, "ready") ?? config.board.columns[0] ?? task.status;
+  const assignee = returnAssignee(task.sessions);
+  return {
+    allowed: false,
+    kind: "no-dods",
+    returnTo,
+    assignee,
+    message: `Cannot move ${task.id} to ${target}: it has no DODs. It is now in ${returnTo}, assignee ${assignee}.`
+  };
+}
+function returnedFrontmatter(frontmatter, id, verdict) {
+  return { ...frontmatter, id, status: verdict.returnTo, assignee: verdict.assignee };
+}
+var init_dod_gate = __esm({
+  "src/lib/dod-gate.ts"() {
+    "use strict";
+    init_config();
+    init_dependencies();
+    init_ki_limit();
+    init_sessions();
+  }
+});
+
 // src/cli/lib/atomic-write.ts
 import { renameSync, unlinkSync as unlinkSync3, writeFileSync as writeFileSync2 } from "fs";
 function atomicWriteFileSync(path, content) {
@@ -1349,11 +1580,16 @@ function taskOrder(task) {
   }
   return Number.MAX_SAFE_INTEGER;
 }
+function countChecklist(items) {
+  const count = (list) => list.length > 0 ? { done: list.filter((item) => item.done).length, total: list.length } : null;
+  return {
+    progress: count(items.filter((item) => typeof item.question !== "number")),
+    questions: count(items.filter((item) => typeof item.question === "number"))
+  };
+}
 function taskToBoardTask(task, defaultStatus = "Backlog") {
   const { frontmatter, body } = task;
   const { subtasks } = extractSubtasks(body);
-  const done = subtasks.filter((s) => s.done).length;
-  const total = subtasks.length;
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
   const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
@@ -1370,7 +1606,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
     priority: normalizePriority(frontmatter.priority),
     rank: isValidRank(frontmatter.rank) ? frontmatter.rank : null,
     ownerType: normalizeOwnerType(frontmatter.ownerType),
-    progress: total > 0 ? { done, total } : null,
+    ...countChecklist(subtasks),
     // 📖 Effective last-activity epoch ms — `updated` when present, `created`
     // otherwise, null on a task carrying neither. Resolved once here so every
     // consumer (Age column, age sort) agrees on the same fallback chain.
@@ -2082,6 +2318,13 @@ function readTask(kandownDir, taskId, defaultStatus) {
     }
   };
 }
+function writeReturnedTask(kandownDir, taskId, path, verdict) {
+  const previousContent = readFileSync4(path, "utf8");
+  const { frontmatter, body } = readTask(kandownDir, taskId);
+  const newContent = serializeTaskFile(stampUpdated(returnedFrontmatter(frontmatter, taskId, verdict)), body);
+  atomicWriteFileSync(path, newContent);
+  pushUndo(kandownDir, { type: "move", taskId, path, previousContent, newContent, timestamp: Date.now() });
+}
 function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
   const taskPath = findTaskPath(kandownDir, taskId);
   if (!taskPath) {
@@ -2107,6 +2350,16 @@ function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
         blockedBy: [...verdict.blockedBy],
         message: `Cannot move ${taskId} to ${targetColumn}: blocked by ${verdict.blockedBy.join(", ")}`
       };
+    }
+    const dodVerdict = resolveDodGate({
+      id: taskId,
+      status: parsed.frontmatter.status || cfg.board.columns[0] || "Backlog",
+      progress: taskToBoardTask(parsed).progress,
+      sessions: parsed.frontmatter.sessions
+    }, targetColumn, cfg);
+    if (!dodVerdict.allowed) {
+      if (dodVerdict.kind === "no-dods") writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+      return { ok: false, reason: dodVerdict.kind, blockedBy: [], message: dodVerdict.message };
     }
     const prevContent = readFileSync4(taskPath, "utf8");
     const newContent = serializeTaskFile(stampUpdated(withDoneDate({
@@ -2350,6 +2603,7 @@ var init_board_reader = __esm({
     "use strict";
     init_dependencies();
     init_done_date();
+    init_dod_gate();
     init_atomic_write();
     init_parser();
     init_serializer();
@@ -8290,115 +8544,14 @@ function reportOfRun(lines) {
 }
 
 // src/cli/lib/ki/run.ts
+init_ki_limit();
+init_pricing();
 import { existsSync as existsSync22, mkdirSync as mkdirSync11, readdirSync as readdirSync10, readFileSync as readFileSync22, rmSync as rmSync3, writeFileSync as writeFileSync7 } from "fs";
 import { homedir as homedir11 } from "os";
 import { join as join24 } from "path";
 
-// src/lib/pricing.ts
-var PRICES = [
-  ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
-  ["claude-mythos-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
-  ["claude-fable-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
-  ["claude-mythos-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
-  ["claude-fable-5", { input: 10, output: 50, cacheRead: 1 }],
-  ["claude-mythos-5", { input: 10, output: 50, cacheRead: 1 }],
-  ["claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.2 }],
-  ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2 }],
-  ["claude-opus-5", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-8", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-7", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-6", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-5", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.1 }],
-  ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1 }],
-  ["claude-sonnet-5", { input: 2, output: 10, cacheRead: 0.2 }],
-  ["claude-sonnet-4-6", { input: 3, output: 15, cacheRead: 0.3 }],
-  ["claude-sonnet-4-5", { input: 3, output: 15, cacheRead: 0.3 }],
-  ["claude-haiku-4-5", { input: 1, output: 5, cacheRead: 0.1 }],
-  ["claude-haiku-5-5", {
-    input: 0.1,
-    output: 0.5,
-    cacheRead: 0.01,
-    above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
-  }]
-];
-function priceFor(model) {
-  if (!model) return null;
-  let best = null;
-  let bestLength = 0;
-  for (const [prefix, price] of PRICES) {
-    if ((model === prefix || model.startsWith(`${prefix}-`) || model.startsWith(`${prefix}[`)) && prefix.length > bestLength) {
-      best = price;
-      bestLength = prefix.length;
-    }
-  }
-  return best;
-}
-function priceOrHighest(model) {
-  return priceFor(model) ?? PRICES.reduce((best, [, p]) => p.output > best.output || p.output === best.output && p.cacheRead > best.cacheRead ? p : best, PRICES[0][1]);
-}
-function messageCostUsd(usage, model) {
-  const base = priceFor(model);
-  return base ? costAt(usage, base) : null;
-}
-function costAt(usage, base) {
-  const prompt = usage.input + usage.cacheWrite5m + usage.cacheWrite1h + usage.cacheRead;
-  const p = base.above100k && prompt > 1e5 ? base.above100k : base;
-  return (usage.input * p.input + usage.cacheWrite5m * p.input * 1.25 + usage.cacheWrite1h * p.input * 2 + usage.cacheRead * p.cacheRead + usage.output * p.output) / 1e6;
-}
-
-// src/lib/ki-limit.ts
-var DEFAULT_EUR_LIMIT = 2;
-var FALLBACK_EUR_PER_USD = 1;
-var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
-function parseEffort(value) {
-  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return EFFORT_LEVELS.includes(text) ? text : void 0;
-}
-function parseEurLimit(value) {
-  const n2 = typeof value === "number" ? value : typeof value === "string" && /^\d+([.,]\d+)?\s*€?$/.test(value.trim()) ? Number(value.replace("\u20AC", "").trim().replace(",", ".")) : NaN;
-  return Number.isFinite(n2) && n2 > 0 ? n2 : void 0;
-}
-function tokensUsd(t, model) {
-  const usage = { input: t.input, cacheWrite5m: 0, cacheWrite1h: t.cacheWrite, cacheRead: t.cacheRead, output: t.output };
-  return costAt(usage, priceOrHighest(model));
-}
-function sessionUsd(record) {
-  return record.usd ?? tokensUsd(record, record.model);
-}
-function sessionEur(record, eurPerUsd) {
-  const written = record.knownUsd === void 0 ? record.eur : void 0;
-  return written ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
-}
-function runShare(whole, earlier, eurPerUsd) {
-  const rest = (total, of, digits) => Math.max(0, Number((total - earlier.reduce((sum, r) => sum + of(r), 0)).toFixed(digits)));
-  const share = {
-    ...whole,
-    input: rest(whole.input, (r) => r.input, 0),
-    cacheWrite: rest(whole.cacheWrite, (r) => r.cacheWrite, 0),
-    cacheRead: rest(whole.cacheRead, (r) => r.cacheRead, 0),
-    output: rest(whole.output, (r) => r.output, 0)
-  };
-  if (whole.usd !== void 0) share.usd = rest(whole.usd, sessionUsd, 4);
-  if (whole.knownUsd !== void 0) {
-    share.knownUsd = rest(whole.knownUsd, (r) => r.knownUsd ?? sessionUsd(r), 4);
-    if (share.usd !== void 0 && share.usd - share.knownUsd < 2e-4) delete share.knownUsd;
-  }
-  if (whole.eur !== void 0) {
-    share.eur = rest(whole.eur, (r) => whole.knownUsd === void 0 ? sessionEur(r, eurPerUsd) : shownEur([r], eurPerUsd).eur, 2);
-  }
-  return share;
-}
-function usedEur(sessions2, eurPerUsd) {
-  return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
-}
-function shownEur(sessions2, eurPerUsd) {
-  const eur = sessions2.reduce((sum, s) => sum + (s.knownUsd === void 0 ? sessionEur(s, eurPerUsd) : s.eur ?? s.knownUsd * (eurPerUsd ?? FALLBACK_EUR_PER_USD)), 0);
-  const mark = sessions2.some((s) => s.knownUsd !== void 0) ? "\u2265" : sessions2.some((s) => s.eur === void 0) ? "\u2248" : "";
-  return { eur, mark };
-}
-
 // src/cli/lib/ki/session-log.ts
+init_pricing();
 import { existsSync as existsSync21, readdirSync as readdirSync9, readFileSync as readFileSync21, statSync as statSync8 } from "fs";
 import { join as join23 } from "path";
 function n(value) {
@@ -8820,6 +8973,7 @@ function startRun(request, events, deps) {
 }
 
 // src/cli/lib/ki/settings.ts
+init_ki_limit();
 import { existsSync as existsSync23, readFileSync as readFileSync23 } from "fs";
 import { homedir as homedir12 } from "os";
 import { isAbsolute as isAbsolute2, join as join25, resolve as resolve9 } from "path";
@@ -12807,6 +12961,8 @@ init_board_reader();
 init_config2();
 import { readFileSync as readFileSync26 } from "fs";
 init_dependencies();
+init_dod_gate();
+init_parser();
 init_done_date();
 init_serializer();
 init_task_meta();
@@ -12867,6 +13023,21 @@ async function performTaskMove(host, kandownDir, taskId, targetStatus, toIndex) 
       reason: error.message,
       blockedBy: dependencyVerdict.blockedBy
     };
+  }
+  const dodVerdict = resolveDodGate({
+    id: taskId,
+    status: from,
+    progress: taskToBoardTask(parsed).progress,
+    sessions: parsed.frontmatter.sessions
+  }, target, config);
+  if (!dodVerdict.allowed) {
+    if (dodVerdict.kind === "open-dods") return { ok: false, kind: "dod", reason: dodVerdict.message };
+    try {
+      writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+    } catch {
+      return { ok: false, kind: "write", reason: `Failed to persist move for ${taskId}` };
+    }
+    return { ok: false, kind: "dod", reason: dodVerdict.message, returnedTo: dodVerdict.returnTo };
   }
   const extensionVerdict = await runExtensionMoveGates(host, kandownDir, taskId, from, target, "browser");
   if (!extensionVerdict.allowed) {
@@ -14578,6 +14749,13 @@ async function handleApi(req, res, url, kandownDir) {
       return;
     }
   }
+  if (path === "/api/ki/limit" && method === "GET") {
+    try {
+      return writeJson(res, 200, { eur: loadKiSettings(kandownDir).eurLimit });
+    } catch (error) {
+      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+  }
   if (path === "/api/instructions") {
     const instructionsPath = join39(kandownDir, "kandown_work.md");
     if (method === "GET") return writeText(res, 200, existsSync31(instructionsPath) ? readFileSync30(instructionsPath, "utf8") : "");
@@ -15331,7 +15509,7 @@ ${body.message}` : body.message;
           input.toIndex
         );
         const status = result.ok ? 200 : result.kind === "not-found" ? 404 : result.kind === "invalid-target" ? 400 : result.kind === "write" ? 500 : 409;
-        if (result.ok) broadcastSseEvent({ type: "task", id: taskId });
+        if (result.ok || result.returnedTo) broadcastSseEvent({ type: "task", id: taskId });
         return writeJson(res, status, result);
       } catch (error) {
         return writeJson(res, 500, {
@@ -16004,78 +16182,16 @@ var StatusLine = class {
 };
 
 // src/cli/lib/ki/control.ts
+init_ki_limit();
+init_sessions();
 import { resolve as resolve15 } from "path";
-
-// src/lib/sessions.ts
-var SESSION_RUNNING_NOTE = "l\xE4uft";
-var SESSION_PAUSED_PREFIX = "pausiert";
-function num(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
-}
-function str(value) {
-  return typeof value === "string" && value.trim() ? value : void 0;
-}
-function toRecord(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const o = raw;
-  const id = str(o.id);
-  if (!id) return null;
-  const record = {
-    id,
-    last: str(o.last) ?? "",
-    input: num(o.input),
-    cacheWrite: num(o.cacheWrite),
-    cacheRead: num(o.cacheRead),
-    output: num(o.output)
-  };
-  const run = str(o.run);
-  if (run) record.run = run;
-  if (typeof o.kb === "number" && Number.isFinite(o.kb)) record.kb = o.kb;
-  const model = str(o.model);
-  if (model) record.model = model;
-  const effort = str(o.effort);
-  if (effort) record.effort = effort;
-  const source = str(o.source);
-  if (source) record.source = source;
-  if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
-  if (typeof o.knownUsd === "number" && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
-  if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
-  const note = str(o.note);
-  if (note) record.note = note;
-  return record;
-}
-function parseSessions(value) {
-  if (typeof value !== "string" || !value.trim()) return [];
-  const out = [];
-  for (const line of value.split("\n")) {
-    const text = line.trim();
-    if (!text) continue;
-    try {
-      const record = toRecord(JSON.parse(text));
-      if (record) out.push(record);
-    } catch {
-    }
-  }
-  return out;
-}
-function serializeSessions(records) {
-  return records.map((r) => JSON.stringify(r)).join("\n");
-}
-function isSameRun(a, b) {
-  return a.id === b.id && a.run === b.run;
-}
-function upsertSession(value, record) {
-  const list = parseSessions(value);
-  const at = list.findIndex((r) => isSameRun(r, record));
-  if (at >= 0) list[at] = record;
-  else list.push(record);
-  return serializeSessions(list);
-}
 
 // src/cli/lib/ki/board.ts
 init_config();
 init_done_date();
 init_elements();
+init_ki_limit();
+init_sessions();
 init_serializer();
 init_task_meta();
 init_atomic_write();
@@ -16084,13 +16200,15 @@ init_cli_shared();
 init_config2();
 
 // src/cli/lib/ki/states.ts
+init_ki_limit();
+init_sessions();
 var NOTES = {
   running: SESSION_RUNNING_NOTE,
   aborted: "abgebrochen",
   questions: "beendet: R\xFCckfragen \u2192 Todo",
   review: "beendet: fertig \u2192 Review",
   notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
-  limit: "own-token-limit-for-this-ticket-exceeded",
+  limit: LIMIT_NOTE,
   noMove: "beendet: ohne Spaltenwechsel",
   vmCrashed: `${SESSION_PAUSED_PREFIX}: VM abgest\xFCrzt`,
   vmInUse: `${SESSION_PAUSED_PREFIX}: VM in Benutzung`
@@ -16280,6 +16398,8 @@ ${entry}` : entry;
 };
 
 // src/cli/lib/ki/checks.ts
+init_ki_limit();
+init_sessions();
 function checkStart(task, generalLimit, eurPerUsd) {
   const used = usedEur(parseSessions(task.sessions), eurPerUsd);
   const limit = task.eurLimit ?? generalLimit;

@@ -13,6 +13,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { attachmentFile, cleanupAttachments, contentTypeFor, isRunnableFile, latestDownload, openAttachment, storeAttachment } from './attachments-server';
 import { liveRun } from './ki/live-run';
+import { loadKiSettings } from './ki/settings';
 import { openTicketProject, ticketProjects } from './ki/workspace';
 import { attachmentPath } from '../../lib/attachments';
 import { getProjectRoot, getTasksDir, findTaskPath, listTaskFilenames, newTaskFilePath, readTask, listTaskIds, writeTaskContent } from './board-reader';
@@ -619,6 +620,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
         }
       });
       return;
+    }
+  }
+
+  // 📖 t126: the general € limit per ticket, for "used / limit" on the cards.
+  if (path === '/api/ki/limit' && method === 'GET') {
+    try {
+      return writeJson(res, 200, { eur: loadKiSettings(kandownDir).eurLimit });
+    } catch (error) {
+      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
     }
   }
 
@@ -1577,7 +1587,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
               : result.kind === 'write'
                 ? 500
                 : 409;
-        if (result.ok) broadcastSseEvent({ type: 'task', id: taskId });
+        if (result.ok || result.returnedTo) broadcastSseEvent({ type: 'task', id: taskId });
         return writeJson(res, status, result);
       } catch (error) {
         return writeJson(res, 500, {

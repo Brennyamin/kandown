@@ -72,6 +72,7 @@ import { dragGroup } from '../lib/multi-select';
 import { createDragGhost } from '../lib/drag-ghost';
 import { useExtensionRuntime } from './ExtensionRuntimeProvider';
 import { formatDependencyChip } from '../lib/dependency-chip-format';
+import { CountBars, EurBadge } from './TaskCounts';
 import { CardContextMenu } from './CardContextMenu';
 import { useMinimizedTasks } from '../lib/minimized-tasks';
 
@@ -229,12 +230,6 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
   const hasAgentRun = useStore(s => mostActiveRun(
     s.agentRuns.runs.filter(run => run.taskId?.toLowerCase() === task.id.toLowerCase()),
   ) !== null);
-
-  const progressPct =
-    task.progress && task.progress.total > 0
-      ? Math.round((task.progress.done / task.progress.total) * 100)
-      : 0;
-  const isComplete = task.progress && task.progress.done === task.progress.total;
 
   // 📖 Drag tilt (vava's ask): the native drag ghost is a static snapshot,
   // so we build a rotated clone and hand it to `setDragImage`: the card
@@ -555,27 +550,19 @@ export function Card({ task, searchMatches = [], density, onDragStart, onDragEnd
         </div>
       )}
 
-      {!isCompact && task.progress && task.progress.total > 0 && (
-        // 📖 Done bar pressed close to the content (user: too much space above
-        // and below): 4px above, the row only as high as its text, and the
-        // card's bottom padding shortened by 4px.
-        <div data-card-progress className="mt-1 -mb-1 flex items-center gap-2 leading-none">
-          <div className="flex-1 h-[6px] bg-black/[0.06] dark:bg-white/[0.1] rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full transition-[width] duration-300 ease-out"
-              style={{
-                width: `${progressPct}%`,
-                backgroundColor: isComplete ? '#22c55e' : '#737078',
-              }}
-            />
-          </div>
-          <span className="font-mono text-[11px] leading-none text-fg-muted tabular-nums">
-            {task.progress.done}/{task.progress.total}
-          </span>
+      {!isCompact && (
+        // 📖 Bars pressed close to the content (user: too much space above and
+        // below): 4px above, the card's bottom padding shortened by 4px.
+        // DODs and questions have a bar each (t126).
+        <div data-card-progress className="mt-1 -mb-1">
+          <CountBars progress={task.progress} questions={task.questions} />
         </div>
       )}
 
       <MetadataBlock frontmatter={task.frontmatter} hidden={showMetadata} />
+
+      {/* 📖 t126: used € / limit, the last line of the card, on the right. */}
+      <EurBadge frontmatter={task.frontmatter} className={`block text-right ${isCompact ? 'mt-1' : 'mt-2.5 -mb-1'}`} />
 
       {/* 📖 Task id badge (vava review): a small dedicated box glued to the
           card's top-right corner. Digits only, quiet by design so the hover
