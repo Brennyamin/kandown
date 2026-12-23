@@ -14,7 +14,7 @@
  * @exports Folders
  */
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { reposForElements, type KiRepo, type KiSettings } from './settings.js';
 import { claudeProjectKey, type KiDeps, type KiFolder, type KiTask } from './types.js';
@@ -58,6 +58,20 @@ export class Folders {
   }
 
   /**
+   * t137: ticket branches do not commit build output, so it lies changed in the
+   * folder and would block rebase, merge and the clean-up. A repo that works
+   * this way lists the files in `.githooks/generated-files`; only those are reset.
+   */
+  private dropGenerated(path: string): void {
+    const list = join(path, '.githooks', 'generated-files');
+    if (!existsSync(list)) return;
+    const files = readFileSync(list, 'utf8').split('\n').map(l => l.trim()).filter(Boolean);
+    if (!files.length) return;
+    const tracked = this.deps.git(['ls-files', '--', ...files], path).stdout.split('\n').filter(Boolean);
+    if (tracked.length) this.deps.git(['checkout', 'HEAD', '--', ...tracked], path);
+  }
+
+  /**
    * The folders of a run: worktrees in the active column, reading folders elsewhere. Throws when one cannot be created.
    * `slot` is the number of the run among the runs at the same time (t107 Q.31); each has its own reading folder.
    */
@@ -86,6 +100,7 @@ export class Folders {
         }
         this.deps.log(`${task.id}: Ordner ${path} angelegt (Zweig ${task.id})`);
       }
+      this.dropGenerated(path);
       const conflict = rebase && this.deps.git([...this.gitIdentity(), 'rebase', '--autostash', repo.mainBranch], path).status !== 0;
       this.linkMemory(path);
       out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict });
@@ -161,6 +176,7 @@ export class Folders {
         const done = task.archived || role === 'terminal';
         if (!done && role !== 'backlog') continue;
         const path = join(this.settings.worktreeRoot, entry);
+        this.dropGenerated(path);
         const removed = this.deps.git(['worktree', 'remove', path], repo.path);
         if (removed.status !== 0) {
           this.deps.log(`${task.id}: Ordner ${path} nicht gelöscht (nicht committete Änderungen?)`);

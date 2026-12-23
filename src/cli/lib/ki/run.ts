@@ -81,6 +81,8 @@ function mergeLines(folders: KiFolder[], projectRoot = ''): string[] {
     `Das Ticket liegt in „Review“, alle DODs und Fragen sind abgehakt. Führe es jetzt fertig zusammen, ohne Rückfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
     '1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinführen, Konflikte lösen, committen), dann alle Tests. Hat ein Repo keine Änderungen für das Ticket, überspringe es.',
     '2. Nur wenn alles grün ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR über die GitHub-Schnittstelle zusammenführen. Bei mehreren Repos erst zusammenführen, wenn die Probe in allen grün ist.',
+    // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
+    'Nur für Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: „node scripts/generated-files.mjs take <Hauptzweig auf GitHub>“ im Ticket-Zweig. Nach dem Zusammenführen des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, „git checkout --detach <Hauptzweig auf GitHub>“, „node scripts/generated-files.mjs release“ (zählt die Version hoch, baut und merkt die erzeugten Dateien vor), alle Tests, committen (z. B. „0.59.81: t137“) und mit „git push <Remote> HEAD:<Hauptzweig>“ direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von „nie auf dem Hauptzweig“). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss „git checkout <Ticket-Zweig>“.',
     '3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit „git merge --ff-only“ nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch „vite build“.',
     '4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach „Done“ schieben.',
     'Test rot oder Konflikt nicht lösbar: nicht zusammenführen, Bericht mit add_report, Ticket nach „Todo“. Wird erst der Hauptzweig nach dem Zusammenführen rot: ebenso Bericht und „Todo“, nicht „Done“.',
@@ -105,6 +107,9 @@ function ruleLines(working: boolean, projectRoot = ''): string[] {
     '- Bemerkte Abhängigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.',
     ...(working
       ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor „Review“ mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengeführt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`]
+      : []),
+    ...(working
+      ? ['- Hat das Repo scripts/generated-files.mjs (Kandown-Fork): Auf dem Ticket-Zweig nur echten Code committen, keine erzeugten Dateien (Liste: .githooks/generated-files) und keine neue Versionsnummer in package.json oder package-lock.json; beides entsteht beim Zusammenführen auf dem Hauptzweig. Bauen zum Testen ist erlaubt, der Commit-Hook lässt die Dateien weg. Vor dem PR mit „git diff --name-only <Hauptzweig>...HEAD“ prüfen.']
       : []),
     '- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was geändert, wie getestet, was ungeprüft ist. Im Chat nur eine Zeile, z. B. „t99: 4 Rückfragen, nach Todo geschoben“.',
   ];
