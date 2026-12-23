@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.70";
+    KANDOWN_VERSION = "0.59.72";
   }
 });
 
@@ -15778,6 +15778,21 @@ function mergeLines(folders, projectRoot = "") {
     `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
   ];
 }
+function ruleLines(working, projectRoot = "") {
+  const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C)` : "";
+  return [
+    "Regeln f\xFCr die Arbeit am Ticket:",
+    "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
+    "- Nur bauen, was gew\xFCnscht ist. Ist etwas mehrdeutig oder h\xE4ltst du Zus\xE4tzliches f\xFCr sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.",
+    "- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabh\xE4ngig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abh\xE4ngen, kommen in der n\xE4chsten Runde.",
+    "- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
+    "- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.",
+    "- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter kl\xE4ren und offen lassen. Beantwortete Fragen bleiben stehen.",
+    "- Bemerkte Abh\xE4ngigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.",
+    ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`] : [],
+    "- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was ge\xE4ndert, wie getestet, was ungepr\xFCft ist. Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
+  ];
+}
 function dodOwnerLines() {
   return [
     "Zust\xE4ndigkeit der DODs (gilt vor \xE4lteren Regeln, auch vor \u201EDODs ohne Vorsilbe gelten als [Human]\u201C in CLAUDE.md):",
@@ -15809,7 +15824,7 @@ function buildPrompt2(input) {
     return lines.join("\n");
   }
   lines.push(...dodOwnerLines());
-  lines.push("Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C (Regeln in CLAUDE.md).");
+  lines.push(...ruleLines(working.length > 0, input.projectRoot));
   return lines.join("\n");
 }
 function parseLimitReset(text, now) {

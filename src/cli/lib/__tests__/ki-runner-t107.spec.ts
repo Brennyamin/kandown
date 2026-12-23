@@ -484,4 +484,32 @@ describe('pieces', () => {
     expect(p).toContain('Konflikte');
     expect(p).toContain('/k/beatcut-t3 (Zweig t3, Hauptzweig main)');
   });
+
+  describe('working rules in the prompt (t99 Q.19 A)', () => {
+    const folder = { key: 'kandown', path: '/k/kandown-t3', mainBranch: 'main', conflict: false };
+
+    it('every repo gets the question workflow, new and resumed', () => {
+      for (const resume of [false, true]) {
+        for (const key of ['kandown', 'beatcut']) {
+          const p = buildPrompt({ id: 't3', column: 'In Progress', resume, folders: [{ ...folder, key }], projectRoot: '/p' });
+          for (const part of ['add_question', 'auf einmal', 'Optionen A, B, C', 'add_attachment', 'Rückfragen → „Todo“', 'Im Chat nur eine Zeile', '/p/CLAUDE.md']) {
+            expect(p).toContain(part);
+          }
+          expect(p.match(/Regeln für die Arbeit am Ticket/g)).toHaveLength(1);
+        }
+      }
+    });
+
+    it('a reading run gets the question workflow, but nothing about commits', () => {
+      const p = buildPrompt({ id: 't3', column: 'Backlog', resume: false, folders: [{ ...folder, readOnly: true }], projectRoot: '/p' });
+      expect(p).toContain('add_question');
+      expect(p).not.toContain('committen');
+    });
+
+    it('the merge run keeps its own steps', () => {
+      const p = buildPrompt({ id: 't3', column: 'Review', resume: true, folders: [folder], merge: true, projectRoot: '/p' });
+      expect(p).not.toContain('Regeln für die Arbeit am Ticket');
+      expect(p).toContain('ohne Rückfrage');
+    });
+  });
 });
