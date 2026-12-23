@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.82";
+    KANDOWN_VERSION = "0.59.83";
   }
 });
 
@@ -993,6 +993,237 @@ var init_done_date = __esm({
   }
 });
 
+// src/lib/pricing.ts
+function priceFor(model) {
+  if (!model) return null;
+  let best = null;
+  let bestLength = 0;
+  for (const [prefix, price] of PRICES) {
+    if ((model === prefix || model.startsWith(`${prefix}-`) || model.startsWith(`${prefix}[`)) && prefix.length > bestLength) {
+      best = price;
+      bestLength = prefix.length;
+    }
+  }
+  return best;
+}
+function priceOrHighest(model) {
+  return priceFor(model) ?? PRICES.reduce((best, [, p]) => p.output > best.output || p.output === best.output && p.cacheRead > best.cacheRead ? p : best, PRICES[0][1]);
+}
+function messageCostUsd(usage, model) {
+  const base = priceFor(model);
+  return base ? costAt(usage, base) : null;
+}
+function costAt(usage, base) {
+  const prompt = usage.input + usage.cacheWrite5m + usage.cacheWrite1h + usage.cacheRead;
+  const p = base.above100k && prompt > 1e5 ? base.above100k : base;
+  return (usage.input * p.input + usage.cacheWrite5m * p.input * 1.25 + usage.cacheWrite1h * p.input * 2 + usage.cacheRead * p.cacheRead + usage.output * p.output) / 1e6;
+}
+var PRICES;
+var init_pricing = __esm({
+  "src/lib/pricing.ts"() {
+    "use strict";
+    PRICES = [
+      ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+      ["claude-mythos-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
+      ["claude-fable-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+      ["claude-mythos-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
+      ["claude-fable-5", { input: 10, output: 50, cacheRead: 1 }],
+      ["claude-mythos-5", { input: 10, output: 50, cacheRead: 1 }],
+      ["claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.2 }],
+      ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2 }],
+      ["claude-opus-5", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-8", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-7", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-6", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-opus-4-5", { input: 5, output: 25, cacheRead: 0.5 }],
+      ["claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.1 }],
+      ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1 }],
+      ["claude-sonnet-5", { input: 2, output: 10, cacheRead: 0.2 }],
+      ["claude-sonnet-4-6", { input: 3, output: 15, cacheRead: 0.3 }],
+      ["claude-sonnet-4-5", { input: 3, output: 15, cacheRead: 0.3 }],
+      ["claude-haiku-4-5", { input: 1, output: 5, cacheRead: 0.1 }],
+      ["claude-haiku-5-5", {
+        input: 0.1,
+        output: 0.5,
+        cacheRead: 0.01,
+        above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
+      }]
+    ];
+  }
+});
+
+// src/lib/ki-limit.ts
+function parseEffort(value) {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return EFFORT_LEVELS.includes(text) ? text : void 0;
+}
+function parseEurLimit(value) {
+  const n2 = typeof value === "number" ? value : typeof value === "string" && /^\d+([.,]\d+)?\s*€?$/.test(value.trim()) ? Number(value.replace("\u20AC", "").trim().replace(",", ".")) : NaN;
+  return Number.isFinite(n2) && n2 > 0 ? n2 : void 0;
+}
+function tokensUsd(t, model) {
+  const usage = { input: t.input, cacheWrite5m: 0, cacheWrite1h: t.cacheWrite, cacheRead: t.cacheRead, output: t.output };
+  return costAt(usage, priceOrHighest(model));
+}
+function sessionUsd(record) {
+  return record.usd ?? tokensUsd(record, record.model);
+}
+function sessionEur(record, eurPerUsd) {
+  const written = record.knownUsd === void 0 ? record.eur : void 0;
+  return written ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+}
+function runShare(whole, earlier, eurPerUsd) {
+  const rest = (total, of, digits) => Math.max(0, Number((total - earlier.reduce((sum, r) => sum + of(r), 0)).toFixed(digits)));
+  const share = {
+    ...whole,
+    input: rest(whole.input, (r) => r.input, 0),
+    cacheWrite: rest(whole.cacheWrite, (r) => r.cacheWrite, 0),
+    cacheRead: rest(whole.cacheRead, (r) => r.cacheRead, 0),
+    output: rest(whole.output, (r) => r.output, 0)
+  };
+  if (whole.usd !== void 0) share.usd = rest(whole.usd, sessionUsd, 4);
+  if (whole.knownUsd !== void 0) {
+    share.knownUsd = rest(whole.knownUsd, (r) => r.knownUsd ?? sessionUsd(r), 4);
+    if (share.usd !== void 0 && share.usd - share.knownUsd < 2e-4) delete share.knownUsd;
+  }
+  if (whole.eur !== void 0) {
+    share.eur = rest(whole.eur, (r) => whole.knownUsd === void 0 ? sessionEur(r, eurPerUsd) : shownEur([r], eurPerUsd).eur, 2);
+  }
+  return share;
+}
+function usedEur(sessions2, eurPerUsd) {
+  return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
+}
+function shownEur(sessions2, eurPerUsd) {
+  const eur = sessions2.reduce((sum, s) => sum + (s.knownUsd === void 0 ? sessionEur(s, eurPerUsd) : s.eur ?? s.knownUsd * (eurPerUsd ?? FALLBACK_EUR_PER_USD)), 0);
+  const mark = sessions2.some((s) => s.knownUsd !== void 0) ? "\u2265" : sessions2.some((s) => s.eur === void 0) ? "\u2248" : "";
+  return { eur, mark };
+}
+var DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, LIMIT_NOTE;
+var init_ki_limit = __esm({
+  "src/lib/ki-limit.ts"() {
+    "use strict";
+    init_pricing();
+    DEFAULT_EUR_LIMIT = 2;
+    FALLBACK_EUR_PER_USD = 1;
+    EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+    LIMIT_NOTE = "own-token-limit-for-this-ticket-exceeded";
+  }
+});
+
+// src/lib/sessions.ts
+function num(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+function str(value) {
+  return typeof value === "string" && value.trim() ? value : void 0;
+}
+function toRecord(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw;
+  const id = str(o.id);
+  if (!id) return null;
+  const record = {
+    id,
+    last: str(o.last) ?? "",
+    input: num(o.input),
+    cacheWrite: num(o.cacheWrite),
+    cacheRead: num(o.cacheRead),
+    output: num(o.output)
+  };
+  const run = str(o.run);
+  if (run) record.run = run;
+  if (typeof o.kb === "number" && Number.isFinite(o.kb)) record.kb = o.kb;
+  const model = str(o.model);
+  if (model) record.model = model;
+  const effort = str(o.effort);
+  if (effort) record.effort = effort;
+  const source = str(o.source);
+  if (source) record.source = source;
+  if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
+  if (typeof o.knownUsd === "number" && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
+  if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
+  const note = str(o.note);
+  if (note) record.note = note;
+  return record;
+}
+function parseSessions(value) {
+  if (typeof value !== "string" || !value.trim()) return [];
+  const out = [];
+  for (const line of value.split("\n")) {
+    const text = line.trim();
+    if (!text) continue;
+    try {
+      const record = toRecord(JSON.parse(text));
+      if (record) out.push(record);
+    } catch {
+    }
+  }
+  return out;
+}
+function serializeSessions(records) {
+  return records.map((r) => JSON.stringify(r)).join("\n");
+}
+function isSameRun(a, b) {
+  return a.id === b.id && a.run === b.run;
+}
+function upsertSession(value, record) {
+  const list = parseSessions(value);
+  const at = list.findIndex((r) => isSameRun(r, record));
+  if (at >= 0) list[at] = record;
+  else list.push(record);
+  return serializeSessions(list);
+}
+var SESSION_RUNNING_NOTE, SESSION_PAUSED_PREFIX;
+var init_sessions = __esm({
+  "src/lib/sessions.ts"() {
+    "use strict";
+    SESSION_RUNNING_NOTE = "l\xE4uft";
+    SESSION_PAUSED_PREFIX = "pausiert";
+  }
+});
+
+// src/lib/dod-gate.ts
+function returnAssignee(sessions2) {
+  const list = parseSessions(sessions2);
+  return list[list.length - 1]?.note === LIMIT_NOTE ? "Money" : "Human";
+}
+function resolveDodGate(task, target, config) {
+  if (isArchivedStatus(target) || !isTerminalStatus(target, config) || isTerminalStatus(task.status, config)) {
+    return { allowed: true };
+  }
+  if (task.progress && task.progress.total > 0) {
+    const { done, total } = task.progress;
+    if (done >= total) return { allowed: true };
+    return {
+      allowed: false,
+      kind: "open-dods",
+      message: `Cannot move ${task.id} to ${target}: ${total - done} of ${total} DODs open. It stays in ${task.status}.`
+    };
+  }
+  const returnTo = resolveColumnNameByRole(config, "ready") ?? config.board.columns[0] ?? task.status;
+  const assignee = returnAssignee(task.sessions);
+  return {
+    allowed: false,
+    kind: "no-dods",
+    returnTo,
+    assignee,
+    message: `Cannot move ${task.id} to ${target}: it has no DODs. It is now in ${returnTo}, assignee ${assignee}.`
+  };
+}
+function returnedFrontmatter(frontmatter, id, verdict) {
+  return { ...frontmatter, id, status: verdict.returnTo, assignee: verdict.assignee };
+}
+var init_dod_gate = __esm({
+  "src/lib/dod-gate.ts"() {
+    "use strict";
+    init_config();
+    init_dependencies();
+    init_ki_limit();
+    init_sessions();
+  }
+});
+
 // src/cli/lib/atomic-write.ts
 import { renameSync, unlinkSync as unlinkSync3, writeFileSync as writeFileSync2 } from "fs";
 function atomicWriteFileSync(path, content) {
@@ -1349,11 +1580,16 @@ function taskOrder(task) {
   }
   return Number.MAX_SAFE_INTEGER;
 }
+function countChecklist(items) {
+  const count = (list) => list.length > 0 ? { done: list.filter((item) => item.done).length, total: list.length } : null;
+  return {
+    progress: count(items.filter((item) => typeof item.question !== "number")),
+    questions: count(items.filter((item) => typeof item.question === "number"))
+  };
+}
 function taskToBoardTask(task, defaultStatus = "Backlog") {
   const { frontmatter, body } = task;
   const { subtasks } = extractSubtasks(body);
-  const done = subtasks.filter((s) => s.done).length;
-  const total = subtasks.length;
   const status = normalizeStatus(frontmatter.status, defaultStatus);
   const tags = Array.isArray(frontmatter.tags) ? frontmatter.tags.filter((tag) => typeof tag === "string" && tag.trim().length > 0) : [];
   const { id: _id, title: _title, status: _status, order: _order, rank: _rank, created: _created, updated: _updated, done_at: _doneAt, archived: _archived, report: _report, category: _category, element: _element, attachments: _attachments, links: _links, ...metadata } = frontmatter;
@@ -1370,7 +1606,7 @@ function taskToBoardTask(task, defaultStatus = "Backlog") {
     priority: normalizePriority(frontmatter.priority),
     rank: isValidRank(frontmatter.rank) ? frontmatter.rank : null,
     ownerType: normalizeOwnerType(frontmatter.ownerType),
-    progress: total > 0 ? { done, total } : null,
+    ...countChecklist(subtasks),
     // 📖 Effective last-activity epoch ms — `updated` when present, `created`
     // otherwise, null on a task carrying neither. Resolved once here so every
     // consumer (Age column, age sort) agrees on the same fallback chain.
@@ -2082,6 +2318,13 @@ function readTask(kandownDir, taskId, defaultStatus) {
     }
   };
 }
+function writeReturnedTask(kandownDir, taskId, path, verdict) {
+  const previousContent = readFileSync4(path, "utf8");
+  const { frontmatter, body } = readTask(kandownDir, taskId);
+  const newContent = serializeTaskFile(stampUpdated(returnedFrontmatter(frontmatter, taskId, verdict)), body);
+  atomicWriteFileSync(path, newContent);
+  pushUndo(kandownDir, { type: "move", taskId, path, previousContent, newContent, timestamp: Date.now() });
+}
 function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
   const taskPath = findTaskPath(kandownDir, taskId);
   if (!taskPath) {
@@ -2107,6 +2350,16 @@ function moveTaskToColumnDetailed(kandownDir, taskId, targetColumn) {
         blockedBy: [...verdict.blockedBy],
         message: `Cannot move ${taskId} to ${targetColumn}: blocked by ${verdict.blockedBy.join(", ")}`
       };
+    }
+    const dodVerdict = resolveDodGate({
+      id: taskId,
+      status: parsed.frontmatter.status || cfg.board.columns[0] || "Backlog",
+      progress: taskToBoardTask(parsed).progress,
+      sessions: parsed.frontmatter.sessions
+    }, targetColumn, cfg);
+    if (!dodVerdict.allowed) {
+      if (dodVerdict.kind === "no-dods") writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+      return { ok: false, reason: dodVerdict.kind, blockedBy: [], message: dodVerdict.message };
     }
     const prevContent = readFileSync4(taskPath, "utf8");
     const newContent = serializeTaskFile(stampUpdated(withDoneDate({
@@ -2350,6 +2603,7 @@ var init_board_reader = __esm({
     "use strict";
     init_dependencies();
     init_done_date();
+    init_dod_gate();
     init_atomic_write();
     init_parser();
     init_serializer();
@@ -8227,6 +8481,12 @@ function describeTool(name, input = {}) {
   })();
   return where + (known || str2("description") || `Werkzeug ${tool}`);
 }
+function messageText(block) {
+  if (!block || typeof block !== "object") return "";
+  const b = block;
+  const text = b.type === "text" ? b.text : b.type === "thinking" ? b.thinking : "";
+  return typeof text === "string" ? text.trim() : "";
+}
 function progressLine(block) {
   if (!block || typeof block !== "object") return null;
   const b = block;
@@ -8234,11 +8494,8 @@ function progressLine(block) {
     const input = b.input && typeof b.input === "object" ? b.input : {};
     return { kind: "step", text: clean(describeTool(b.name, input), STEP_LENGTH) };
   }
-  if (b.type === "text" && typeof b.text === "string") {
-    const text = clean(b.text, MESSAGE_LENGTH);
-    return text ? { kind: "message", text } : null;
-  }
-  return null;
+  const text = clean(messageText(block), MESSAGE_LENGTH);
+  return text ? { kind: "message", text } : null;
 }
 var ProgressFile = class {
   constructor(stateDir, projectKey) {
@@ -8290,115 +8547,14 @@ function reportOfRun(lines) {
 }
 
 // src/cli/lib/ki/run.ts
+init_ki_limit();
+init_pricing();
 import { existsSync as existsSync22, mkdirSync as mkdirSync11, readdirSync as readdirSync10, readFileSync as readFileSync22, rmSync as rmSync3, writeFileSync as writeFileSync7 } from "fs";
 import { homedir as homedir11 } from "os";
 import { join as join24 } from "path";
 
-// src/lib/pricing.ts
-var PRICES = [
-  ["claude-fable-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
-  ["claude-mythos-5-2", { input: 8, output: 40, cacheRead: 0.2 }],
-  ["claude-fable-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
-  ["claude-mythos-5-1", { input: 10, output: 50, cacheRead: 0.25 }],
-  ["claude-fable-5", { input: 10, output: 50, cacheRead: 1 }],
-  ["claude-mythos-5", { input: 10, output: 50, cacheRead: 1 }],
-  ["claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.2 }],
-  ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2 }],
-  ["claude-opus-5", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-8", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-7", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-6", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-opus-4-5", { input: 5, output: 25, cacheRead: 0.5 }],
-  ["claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.1 }],
-  ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1 }],
-  ["claude-sonnet-5", { input: 2, output: 10, cacheRead: 0.2 }],
-  ["claude-sonnet-4-6", { input: 3, output: 15, cacheRead: 0.3 }],
-  ["claude-sonnet-4-5", { input: 3, output: 15, cacheRead: 0.3 }],
-  ["claude-haiku-4-5", { input: 1, output: 5, cacheRead: 0.1 }],
-  ["claude-haiku-5-5", {
-    input: 0.1,
-    output: 0.5,
-    cacheRead: 0.01,
-    above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
-  }]
-];
-function priceFor(model) {
-  if (!model) return null;
-  let best = null;
-  let bestLength = 0;
-  for (const [prefix, price] of PRICES) {
-    if ((model === prefix || model.startsWith(`${prefix}-`) || model.startsWith(`${prefix}[`)) && prefix.length > bestLength) {
-      best = price;
-      bestLength = prefix.length;
-    }
-  }
-  return best;
-}
-function priceOrHighest(model) {
-  return priceFor(model) ?? PRICES.reduce((best, [, p]) => p.output > best.output || p.output === best.output && p.cacheRead > best.cacheRead ? p : best, PRICES[0][1]);
-}
-function messageCostUsd(usage, model) {
-  const base = priceFor(model);
-  return base ? costAt(usage, base) : null;
-}
-function costAt(usage, base) {
-  const prompt = usage.input + usage.cacheWrite5m + usage.cacheWrite1h + usage.cacheRead;
-  const p = base.above100k && prompt > 1e5 ? base.above100k : base;
-  return (usage.input * p.input + usage.cacheWrite5m * p.input * 1.25 + usage.cacheWrite1h * p.input * 2 + usage.cacheRead * p.cacheRead + usage.output * p.output) / 1e6;
-}
-
-// src/lib/ki-limit.ts
-var DEFAULT_EUR_LIMIT = 2;
-var FALLBACK_EUR_PER_USD = 1;
-var EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
-function parseEffort(value) {
-  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return EFFORT_LEVELS.includes(text) ? text : void 0;
-}
-function parseEurLimit(value) {
-  const n2 = typeof value === "number" ? value : typeof value === "string" && /^\d+([.,]\d+)?\s*€?$/.test(value.trim()) ? Number(value.replace("\u20AC", "").trim().replace(",", ".")) : NaN;
-  return Number.isFinite(n2) && n2 > 0 ? n2 : void 0;
-}
-function tokensUsd(t, model) {
-  const usage = { input: t.input, cacheWrite5m: 0, cacheWrite1h: t.cacheWrite, cacheRead: t.cacheRead, output: t.output };
-  return costAt(usage, priceOrHighest(model));
-}
-function sessionUsd(record) {
-  return record.usd ?? tokensUsd(record, record.model);
-}
-function sessionEur(record, eurPerUsd) {
-  const written = record.knownUsd === void 0 ? record.eur : void 0;
-  return written ?? sessionUsd(record) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
-}
-function runShare(whole, earlier, eurPerUsd) {
-  const rest = (total, of, digits) => Math.max(0, Number((total - earlier.reduce((sum, r) => sum + of(r), 0)).toFixed(digits)));
-  const share = {
-    ...whole,
-    input: rest(whole.input, (r) => r.input, 0),
-    cacheWrite: rest(whole.cacheWrite, (r) => r.cacheWrite, 0),
-    cacheRead: rest(whole.cacheRead, (r) => r.cacheRead, 0),
-    output: rest(whole.output, (r) => r.output, 0)
-  };
-  if (whole.usd !== void 0) share.usd = rest(whole.usd, sessionUsd, 4);
-  if (whole.knownUsd !== void 0) {
-    share.knownUsd = rest(whole.knownUsd, (r) => r.knownUsd ?? sessionUsd(r), 4);
-    if (share.usd !== void 0 && share.usd - share.knownUsd < 2e-4) delete share.knownUsd;
-  }
-  if (whole.eur !== void 0) {
-    share.eur = rest(whole.eur, (r) => whole.knownUsd === void 0 ? sessionEur(r, eurPerUsd) : shownEur([r], eurPerUsd).eur, 2);
-  }
-  return share;
-}
-function usedEur(sessions2, eurPerUsd) {
-  return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
-}
-function shownEur(sessions2, eurPerUsd) {
-  const eur = sessions2.reduce((sum, s) => sum + (s.knownUsd === void 0 ? sessionEur(s, eurPerUsd) : s.eur ?? s.knownUsd * (eurPerUsd ?? FALLBACK_EUR_PER_USD)), 0);
-  const mark = sessions2.some((s) => s.knownUsd !== void 0) ? "\u2265" : sessions2.some((s) => s.eur === void 0) ? "\u2248" : "";
-  return { eur, mark };
-}
-
 // src/cli/lib/ki/session-log.ts
+init_pricing();
 import { existsSync as existsSync21, readdirSync as readdirSync9, readFileSync as readFileSync21, statSync as statSync8 } from "fs";
 import { join as join23 } from "path";
 function n(value) {
@@ -8568,23 +8724,31 @@ function findClaudeBin(onPath, home = homedir11(), askVersion = () => "") {
   const versions = new Map(unique.map((bin) => [bin, versionOf(askVersion(bin))]));
   return unique.reduce((best, bin) => compareVersions(versions.get(bin), versions.get(best)) > 0 ? bin : best);
 }
-function mergeLines(folders, projectRoot = "") {
+function mergeLines(folders, projectRoot = "", sameRun = false) {
   const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
+  const start = sameRun ? [
+    "Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und pr\xFCfe die Bedingungen f\xFCr \u201EDone\u201C: mindestens ein DOD, alle DODs abgehakt ([KI] mit Beleg, [Human] nur vom Nutzer, nie von dir) und alle Fragen abgehakt.",
+    "Fehlt eine Bedingung (z. B. ein [Human]-DOD offen, eine Frage offen, kein DOD): nicht zusammenf\xFChren, pushen, PR erstellen, Ticket nach \u201EReview\u201C.",
+    `Sind alle erf\xFCllt: nicht nach \u201EReview\u201C schieben, sondern in diesem Lauf direkt zusammenf\xFChren, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}):`
+  ] : [`Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`];
   return [
-    `Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
+    ...start,
     "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann alle Tests. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
-    "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist.",
+    "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist. Direkt vor dem Zusammenf\xFChren den Hauptzweig noch einmal holen: Ist er seit der Probe weitergegangen (ein anderer Lauf hat zusammengef\xFChrt), Schritt 1 wiederholen.",
+    // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
+    "Nur f\xFCr Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: \u201Enode scripts/generated-files.mjs take <Hauptzweig auf GitHub>\u201C im Ticket-Zweig. Nach dem Zusammenf\xFChren des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, \u201Egit checkout --detach <Hauptzweig auf GitHub>\u201C, \u201Enode scripts/generated-files.mjs release\u201C (z\xE4hlt die Version hoch, baut und merkt die erzeugten Dateien vor), alle Tests, committen (z. B. \u201E0.59.81: t137\u201C) und mit \u201Egit push <Remote> HEAD:<Hauptzweig>\u201C direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von \u201Enie auf dem Hauptzweig\u201C). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss \u201Egit checkout <Ticket-Zweig>\u201C.",
     "3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
     "4. Testergebnis als Kommentar in den PR und mit add_report ins Ticket, dann das Ticket nach \u201EDone\u201C schieben.",
     "Test rot oder Konflikt nicht l\xF6sbar: nicht zusammenf\xFChren, Bericht mit add_report, Ticket nach \u201ETodo\u201C. Wird erst der Hauptzweig nach dem Zusammenf\xFChren rot: ebenso Bericht und \u201ETodo\u201C, nicht \u201EDone\u201C.",
     `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
   ];
 }
-function ruleLines(working, projectRoot = "") {
+function ruleLines(working, projectRoot = "", sameRun = false) {
   const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C)` : "";
   return [
     "Regeln f\xFCr die Arbeit am Ticket:",
-    "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
+    // 📖 t132: a run that may merge itself is not told to stop at Review; mergeLines says what happens when everything is checked.
+    sameRun ? "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C." : "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
     "- Nur bauen, was gew\xFCnscht ist. Ist etwas mehrdeutig oder h\xE4ltst du Zus\xE4tzliches f\xFCr sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.",
     "- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabh\xE4ngig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abh\xE4ngen, kommen in der n\xE4chsten Runde.",
     "- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
@@ -8592,6 +8756,7 @@ function ruleLines(working, projectRoot = "") {
     "- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter kl\xE4ren und offen lassen. Beantwortete Fragen bleiben stehen.",
     "- Bemerkte Abh\xE4ngigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.",
     ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`] : [],
+    ...working ? ["- Hat das Repo scripts/generated-files.mjs (Kandown-Fork): Auf dem Ticket-Zweig nur echten Code committen, keine erzeugten Dateien (Liste: .githooks/generated-files) und keine neue Versionsnummer in package.json oder package-lock.json; beides entsteht beim Zusammenf\xFChren auf dem Hauptzweig. Bauen zum Testen ist erlaubt, der Commit-Hook l\xE4sst die Dateien weg. Vor dem PR mit \u201Egit diff --name-only <Hauptzweig>...HEAD\u201C pr\xFCfen."] : [],
     "- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was ge\xE4ndert, wie getestet, was ungepr\xFCft ist. Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
   ];
 }
@@ -8627,7 +8792,8 @@ function buildPrompt2(input) {
     return lines.join("\n");
   }
   lines.push(...dodOwnerLines());
-  lines.push(...ruleLines(working.length > 0, input.projectRoot));
+  lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
+  if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, true));
   return lines.join("\n");
 }
 function parseLimitReset(text, now) {
@@ -8777,12 +8943,7 @@ function startRun(request, events, deps) {
             deps.log(`${request.ticket}${line2.kind === "message" ? ":" : ""} ${line2.text}`, line2.kind);
             events.onProgress?.(line2);
           }
-          if (block && typeof block === "object") {
-            const b = block;
-            if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
-              lastAssistantText = b.text.trim();
-            }
-          }
+          lastAssistantText = messageText(block) || lastAssistantText;
         }
       }
       if (message && typeof message.id === "string" && usage && typeof usage === "object") {
@@ -8820,6 +8981,7 @@ function startRun(request, events, deps) {
 }
 
 // src/cli/lib/ki/settings.ts
+init_ki_limit();
 import { existsSync as existsSync23, readFileSync as readFileSync23 } from "fs";
 import { homedir as homedir12 } from "os";
 import { isAbsolute as isAbsolute2, join as join25, resolve as resolve9 } from "path";
@@ -8862,11 +9024,6 @@ function loadKiSettings(kandownDir, home = homedir12()) {
     }
   }
   if (!Object.keys(sources).length && !unknownSources.length) sources.claude = 1;
-  const max = raw.max_parallel_sessions;
-  const maxParallelSessions = typeof max === "number" && Number.isInteger(max) && max >= 1 ? max : void 0;
-  if (maxParallelSessions !== void 0) {
-    for (const name of Object.keys(sources)) if (sources[name] > 0) sources[name] = maxParallelSessions;
-  }
   const rawVm = raw.vm && typeof raw.vm === "object" ? raw.vm : null;
   const vmName = rawVm ? asString(rawVm.name) : void 0;
   const vm = rawVm && vmName ? {
@@ -8887,7 +9044,6 @@ function loadKiSettings(kandownDir, home = homedir12()) {
     ...asString(raw.gitName) ? { gitName: asString(raw.gitName) } : {},
     ...asString(raw.gitEmail) ? { gitEmail: asString(raw.gitEmail) } : {},
     sources,
-    ...maxParallelSessions !== void 0 ? { maxParallelSessions } : {},
     ...unknownSources.length ? { unknownSources } : {},
     ...vm ? { vm } : {},
     model: asString(raw.modell) ?? asString(raw.model) ?? "claude-opus-5-5",
@@ -12813,6 +12969,8 @@ init_board_reader();
 init_config2();
 import { readFileSync as readFileSync26 } from "fs";
 init_dependencies();
+init_dod_gate();
+init_parser();
 init_done_date();
 init_serializer();
 init_task_meta();
@@ -12873,6 +13031,21 @@ async function performTaskMove(host, kandownDir, taskId, targetStatus, toIndex) 
       reason: error.message,
       blockedBy: dependencyVerdict.blockedBy
     };
+  }
+  const dodVerdict = resolveDodGate({
+    id: taskId,
+    status: from,
+    progress: taskToBoardTask(parsed).progress,
+    sessions: parsed.frontmatter.sessions
+  }, target, config);
+  if (!dodVerdict.allowed) {
+    if (dodVerdict.kind === "open-dods") return { ok: false, kind: "dod", reason: dodVerdict.message };
+    try {
+      writeReturnedTask(kandownDir, taskId, taskPath, dodVerdict);
+    } catch {
+      return { ok: false, kind: "write", reason: `Failed to persist move for ${taskId}` };
+    }
+    return { ok: false, kind: "dod", reason: dodVerdict.message, returnedTo: dodVerdict.returnTo };
   }
   const extensionVerdict = await runExtensionMoveGates(host, kandownDir, taskId, from, target, "browser");
   if (!extensionVerdict.allowed) {
@@ -13256,11 +13429,11 @@ function listInstalledThemes(projectDir) {
   const dir = join33(projectDir, ".kandown", "themes");
   if (!existsSync26(dir)) return [];
   const themes = [];
-  const { readFileSync: readFileSync36, readdirSync: readdirSync17 } = __require("fs");
+  const { readFileSync: readFileSync37, readdirSync: readdirSync17 } = __require("fs");
   for (const file of readdirSync17(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync36(join33(dir, file), "utf8");
+      const raw = readFileSync37(join33(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed && parsed.id && parsed.light && parsed.dark) {
         themes.push({ ...parsed, isCustom: true });
@@ -14584,6 +14757,13 @@ async function handleApi(req, res, url, kandownDir) {
       return;
     }
   }
+  if (path === "/api/ki/limit" && method === "GET") {
+    try {
+      return writeJson(res, 200, { eur: loadKiSettings(kandownDir).eurLimit });
+    } catch (error) {
+      return writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+  }
   if (path === "/api/instructions") {
     const instructionsPath = join39(kandownDir, "kandown_work.md");
     if (method === "GET") return writeText(res, 200, existsSync31(instructionsPath) ? readFileSync30(instructionsPath, "utf8") : "");
@@ -15337,7 +15517,7 @@ ${body.message}` : body.message;
           input.toIndex
         );
         const status = result.ok ? 200 : result.kind === "not-found" ? 404 : result.kind === "invalid-target" ? 400 : result.kind === "write" ? 500 : 409;
-        if (result.ok) broadcastSseEvent({ type: "task", id: taskId });
+        if (result.ok || result.returnedTo) broadcastSseEvent({ type: "task", id: taskId });
         return writeJson(res, status, result);
       } catch (error) {
         return writeJson(res, 500, {
@@ -16010,79 +16190,16 @@ var StatusLine = class {
 };
 
 // src/cli/lib/ki/control.ts
+init_ki_limit();
+init_sessions();
 import { resolve as resolve15 } from "path";
-
-// src/lib/sessions.ts
-var SESSION_RUNNING_NOTE = "l\xE4uft";
-var SESSION_PAUSED_PREFIX = "pausiert";
-function num(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
-}
-function str(value) {
-  return typeof value === "string" && value.trim() ? value : void 0;
-}
-function toRecord(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const o = raw;
-  const id = str(o.id);
-  if (!id) return null;
-  const record = {
-    id,
-    last: str(o.last) ?? "",
-    input: num(o.input),
-    cacheWrite: num(o.cacheWrite),
-    cacheRead: num(o.cacheRead),
-    output: num(o.output)
-  };
-  const run = str(o.run);
-  if (run) record.run = run;
-  if (typeof o.kb === "number" && Number.isFinite(o.kb)) record.kb = o.kb;
-  const model = str(o.model);
-  if (model) record.model = model;
-  const effort = str(o.effort);
-  if (effort) record.effort = effort;
-  const source = str(o.source);
-  if (source) record.source = source;
-  if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
-  if (typeof o.knownUsd === "number" && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
-  if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
-  const note = str(o.note);
-  if (note) record.note = note;
-  return record;
-}
-function parseSessions(value) {
-  if (typeof value !== "string" || !value.trim()) return [];
-  const out = [];
-  for (const line of value.split("\n")) {
-    const text = line.trim();
-    if (!text) continue;
-    try {
-      const record = toRecord(JSON.parse(text));
-      if (record) out.push(record);
-    } catch {
-    }
-  }
-  return out;
-}
-function serializeSessions(records) {
-  return records.map((r) => JSON.stringify(r)).join("\n");
-}
-function isSameRun(a, b) {
-  return a.id === b.id && a.run === b.run;
-}
-function upsertSession(value, record) {
-  const list = parseSessions(value);
-  const at = list.findIndex((r) => isSameRun(r, record));
-  if (at >= 0) list[at] = record;
-  else list.push(record);
-  return serializeSessions(list);
-}
 
 // src/cli/lib/ki/board.ts
 init_config();
 init_done_date();
-init_dependencies();
 init_elements();
+init_ki_limit();
+init_sessions();
 init_serializer();
 init_task_meta();
 init_atomic_write();
@@ -16091,13 +16208,15 @@ init_cli_shared();
 init_config2();
 
 // src/cli/lib/ki/states.ts
+init_ki_limit();
+init_sessions();
 var NOTES = {
   running: SESSION_RUNNING_NOTE,
   aborted: "abgebrochen",
   questions: "beendet: R\xFCckfragen \u2192 Todo",
   review: "beendet: fertig \u2192 Review",
   notMerged: "beendet: nicht zusammengef\xFChrt \u2192 Todo",
-  limit: "own-token-limit-for-this-ticket-exceeded",
+  limit: LIMIT_NOTE,
   noMove: "beendet: ohne Spaltenwechsel",
   vmCrashed: `${SESSION_PAUSED_PREFIX}: VM abgest\xFCrzt`,
   vmInUse: `${SESSION_PAUSED_PREFIX}: VM in Benutzung`
@@ -16178,7 +16297,6 @@ var Board = class {
           assignee: typeof fm.assignee === "string" ? fm.assignee : void 0,
           archived: fm.archived === true,
           elements: taskElements(fm.element),
-          dependsOn: normalizeDeps({ id, depends_on: fm.depends_on }, id),
           sessions: typeof fm.sessions === "string" ? fm.sessions : void 0,
           eurLimit: parseEurLimit(fm.eur_limit),
           model: typeof fm.model === "string" && fm.model.trim() ? fm.model.trim() : void 0,
@@ -16288,6 +16406,8 @@ ${entry}` : entry;
 };
 
 // src/cli/lib/ki/checks.ts
+init_ki_limit();
+init_sessions();
 function checkStart(task, generalLimit, eurPerUsd) {
   const used = usedEur(parseSessions(task.sessions), eurPerUsd);
   const limit = task.eurLimit ?? generalLimit;
@@ -16296,7 +16416,7 @@ function checkStart(task, generalLimit, eurPerUsd) {
 }
 
 // src/cli/lib/ki/folders.ts
-import { existsSync as existsSync33, lstatSync, mkdirSync as mkdirSync18, readdirSync as readdirSync14, rmdirSync, symlinkSync } from "fs";
+import { existsSync as existsSync33, lstatSync, mkdirSync as mkdirSync18, readdirSync as readdirSync14, readFileSync as readFileSync31, rmdirSync, symlinkSync } from "fs";
 import { join as join42 } from "path";
 var Folders = class {
   constructor(projectRoot, settings, deps) {
@@ -16340,6 +16460,19 @@ var Folders = class {
     symlinkSync(target, link);
   }
   /**
+   * t137: ticket branches do not commit build output, so it lies changed in the
+   * folder and would block rebase, merge and the clean-up. A repo that works
+   * this way lists the files in `.githooks/generated-files`; only those are reset.
+   */
+  dropGenerated(path) {
+    const list = join42(path, ".githooks", "generated-files");
+    if (!existsSync33(list)) return;
+    const files = readFileSync31(list, "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!files.length) return;
+    const tracked = this.deps.git(["ls-files", "--", ...files], path).stdout.split("\n").filter(Boolean);
+    if (tracked.length) this.deps.git(["checkout", "HEAD", "--", ...tracked], path);
+  }
+  /**
    * The folders of a run: worktrees in the active column, reading folders elsewhere. Throws when one cannot be created.
    * `slot` is the number of the run among the runs at the same time (t107 Q.31); each has its own reading folder.
    */
@@ -16367,6 +16500,7 @@ var Folders = class {
         }
         this.deps.log(`${task.id}: Ordner ${path} angelegt (Zweig ${task.id})`);
       }
+      this.dropGenerated(path);
       const conflict = rebase && this.deps.git([...this.gitIdentity(), "rebase", "--autostash", repo.mainBranch], path).status !== 0;
       this.linkMemory(path);
       out.push({ key: repo.key, path, mainBranch: repo.mainBranch, conflict });
@@ -16437,6 +16571,7 @@ var Folders = class {
         const done = task.archived || role === "terminal";
         if (!done && role !== "backlog") continue;
         const path = join42(this.settings.worktreeRoot, entry);
+        this.dropGenerated(path);
         const removed = this.deps.git(["worktree", "remove", path], repo.path);
         if (removed.status !== 0) {
           this.deps.log(`${task.id}: Ordner ${path} nicht gel\xF6scht (nicht committete \xC4nderungen?)`);
@@ -16454,7 +16589,6 @@ var Folders = class {
 
 // src/cli/lib/ki/selection.ts
 init_config();
-init_dependencies();
 init_rank();
 function taskNumber(id) {
   const n2 = Number(id.replace(/^\D+/, ""));
@@ -16491,25 +16625,9 @@ function pickNext(tasks, config, skip) {
   }
   return { task: null };
 }
-function withDependencies(id, byId) {
-  const seen = /* @__PURE__ */ new Set([id]);
-  for (const current of seen) for (const dep of byId.get(current)?.dependsOn ?? []) seen.add(dep);
-  return seen;
-}
-function crossingRun(id, running, tasks, config) {
-  const byId = new Map(tasks.map((t) => [t.id, t]));
-  const status = resolveDependencyStatus(tasks.map((t) => ({ id: t.id, status: t.status, archived: t.archived, depends_on: t.dependsOn })), config);
-  const own = withDependencies(id, byId);
-  for (const other of running) {
-    for (const shared of withDependencies(other, byId)) {
-      if (own.has(shared) && (shared === other || shared === id || status.get(shared)?.resolved === false)) return other;
-    }
-  }
-  return null;
-}
 
 // src/cli/lib/ki/vm.ts
-import { existsSync as existsSync34, mkdirSync as mkdirSync19, readFileSync as readFileSync31, renameSync as renameSync7, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
+import { existsSync as existsSync34, mkdirSync as mkdirSync19, readFileSync as readFileSync32, renameSync as renameSync7, rmSync as rmSync5, writeFileSync as writeFileSync12 } from "fs";
 import { basename as basename14, join as join43 } from "path";
 var VM_SHARE_ROOT = "/Volumes/My Shared Files/ki";
 function vmFolder(path) {
@@ -16519,7 +16637,7 @@ function readServerEntry(projectRoot, name) {
   const file = join43(projectRoot, ".mcp.json");
   if (!existsSync34(file)) return null;
   try {
-    const entry = (JSON.parse(readFileSync31(file, "utf8")).mcpServers ?? {})[name];
+    const entry = (JSON.parse(readFileSync32(file, "utf8")).mcpServers ?? {})[name];
     return entry && typeof entry.command === "string" ? entry : null;
   } catch {
     return null;
@@ -16532,7 +16650,7 @@ function writeJson2(path, value) {
 }
 function readJson(path) {
   try {
-    return JSON.parse(readFileSync31(path, "utf8"));
+    return JSON.parse(readFileSync32(path, "utf8"));
   } catch {
     return null;
   }
@@ -16893,7 +17011,6 @@ var KiRunner = class {
     this.progress = new ProgressFile(settings.stateDir, claudeProjectKey(this.projectRoot));
     this.vm = settings.vm && vmDeps ? new VmResource(settings.vm, settings.stateDir, this.projectRoot, vmDeps) : null;
     this.sources = settings.sources ?? { claude: 1 };
-    this.maxParallel = settings.maxParallelSessions ?? Object.values(this.sources).reduce((sum, n2) => sum + n2, 0);
   }
   kandownDir;
   mode;
@@ -16907,8 +17024,6 @@ var KiRunner = class {
   vm;
   /** Runs at the same time per source (t107 Q.31). */
   sources;
-  /** Runs at the same time over all sources (t130 Q.1). */
-  maxParallel;
   /** Tickets not to take again in this run of the script (state "error"). */
   skipped = /* @__PURE__ */ new Set();
   /** Tickets to take again only after this time (states "aborted", "vmCrashed"). */
@@ -16917,8 +17032,6 @@ var KiRunner = class {
   waitingForVm = /* @__PURE__ */ new Set();
   /** Runs of a source wait until this time (state "paused", usage limit; t107 Q.30: per source). */
   pausedUntil = /* @__PURE__ */ new Map();
-  /** Tickets that wait because they cross a run, with that run's ticket (t130); said once in the terminal. */
-  crossing = /* @__PURE__ */ new Map();
   active = /* @__PURE__ */ new Map();
   onStatus = () => {
   };
@@ -16997,6 +17110,7 @@ var KiRunner = class {
     const eurPerUsd = config.agent?.eurPerUsd;
     const merge = this.board.roleOf(column) === "review";
     const active = merge || this.board.roleOf(column) === "active";
+    const mergeWhenComplete = !merge && active && config.board.columns.some((c2) => this.board.roleOf(c2) === "review" && config.board.columnMeta?.[c2]?.aiWorks === true);
     const sessions2 = parseSessions(task.sessions);
     const latest = sessions2[sessions2.length - 1];
     const resume = !!latest;
@@ -17021,6 +17135,7 @@ var KiRunner = class {
       folders,
       extra: this.vm?.promptLines(folders),
       merge,
+      mergeWhenComplete,
       projectRoot: this.projectRoot
     });
     const mcpConfig = writeMcpConfig({
@@ -17080,14 +17195,15 @@ var KiRunner = class {
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
         if (merge && outcome.kind === "questions") outcome.note = NOTES.notMerged;
-        if (merge && outcome.kind === "limit") outcome.kind = "limitReview";
+        const finished = this.board.roleOf(statusAfter) === "terminal";
+        if ((merge || finished) && outcome.kind === "limit") outcome.kind = "limitReview";
         if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
         await this.reportProgress(task.id);
         if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
         }
-        if (merge && STATES[outcome.kind].colour === "green") {
+        if ((merge || finished) && STATES[outcome.kind].colour === "green") {
           const problems = this.folders.updateMain(task);
           for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
           if (problems.length) await this.board.appendReport(task.id, problems.join("\n"));
@@ -17111,26 +17227,13 @@ var KiRunner = class {
     if (until !== void 0 && now < until) return { kind: "paused" };
     this.pausedUntil.delete(source);
     const live = await this.recoverAborted();
-    if (live.size >= this.maxParallel) return { kind: "idle" };
     const tasks = this.board.readTasks();
     this.folders.cleanup(tasks.filter((t) => !this.active.has(t.id)), (c2) => this.board.roleOf(c2));
     const merging = [...this.active.values()].some((a) => a.merge);
     const inReview = new Set(tasks.filter((t) => this.board.roleOf(t.status) === "review").map((t) => t.id));
     const eurPerUsd = this.board.config().agent?.eurPerUsd;
     const blocked = new Set(tasks.filter((t) => inReview.has(t.id) && isMoney(t.assignee) && !checkStart(t, this.settings.eurLimit, eurPerUsd).ok).map((t) => t.id));
-    const config = this.board.config();
-    const crossed = /* @__PURE__ */ new Map();
-    const next = () => pickNext(tasks, config, (id) => live.has(id) || crossed.has(id) || merging && inReview.has(id) || blocked.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
-    let pick = next();
-    while (pick.task) {
-      const other = crossingRun(pick.task.id, live, tasks, config);
-      if (!other) break;
-      crossed.set(pick.task.id, other);
-      if (this.crossing.get(pick.task.id) !== other) this.deps.log(`${pick.task.id}: wartet, bis der Lauf von ${other} fertig ist (die Tickets oder ihre Abh\xE4ngigkeiten kreuzen sich)`);
-      pick = next();
-    }
-    this.crossing.clear();
-    for (const [id, other] of crossed) this.crossing.set(id, other);
+    const pick = pickNext(tasks, this.board.config(), (id) => live.has(id) || merging && inReview.has(id) || blocked.has(id) || this.skipped.has(id) || (this.retryAfter.get(id) ?? 0) > now || this.waitingForVm.has(id) && !!this.vm?.busyFor(id));
     if (!pick.task || !pick.column) return { kind: "idle" };
     const task = pick.task;
     const check2 = checkStart(task, this.settings.eurLimit, eurPerUsd);
@@ -17477,7 +17580,7 @@ async function cmdKi(rawArgs) {
     showStatus();
   };
   const places = Object.entries(runner.sources).map(([name, count]) => `${count} \xD7 ${name}`).join(", ") || "keine";
-  info(`kandown ki l\xE4uft im Modus \u201E${mode}\u201C (L\xE4ufe gleichzeitig: h\xF6chstens ${runner.maxParallel}, ki.json "max_parallel_sessions"; Quellen: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
+  info(`kandown ki l\xE4uft im Modus \u201E${mode}\u201C (L\xE4ufe gleichzeitig: ${places}). Beenden mit Ctrl+C. Ordner der KI: ${settings.worktreeRoot}`);
   info(`Claude Code: ${claudeBin} (${claudeVersion(claudeBin) || "Version unbekannt"})`);
   let stop = false;
   process.on("SIGINT", () => {
@@ -17508,14 +17611,14 @@ async function cmdKi(rawArgs) {
 
 // src/cli/lib/plugin-cli.ts
 import { spawn as spawn12 } from "child_process";
-import { existsSync as existsSync40, readFileSync as readFileSync34 } from "fs";
+import { existsSync as existsSync40, readFileSync as readFileSync35 } from "fs";
 import { basename as basename18, join as join48 } from "path";
 
 // src/lib/extensions/agent-brief.ts
 var EXTENSION_AGENT_BRIEF = "# Kandown plugin brief (for coding agents)\n\n<!-- Generated by scripts/build-extension-brief.js from src/lib/extensions/types.ts.\n     Do not edit by hand: run `pnpm extension-brief`. -->\n\nYou are writing a **kandown plugin**. This document is the complete contract.\nEverything below is extracted from the shipped type definitions, so it matches\nthe runtime you will be loaded into. Read it once, write the code, then run the\nloop at the bottom until it is green.\n\n## 1. What a plugin is\n\nA directory under `.kandown/extensions/<id>/` containing:\n\n| File | Required | Purpose |\n|---|---|---|\n| `manifest.json` | yes | identity, permissions, display hints |\n| `index.ts` | yes | the Node entry, loaded with jiti (no build step in dev) |\n| `index.js` | to ship | bundled entry, the only thing the browser can execute |\n| `web.tsx` / `web.js` | panels only | the panel module, bundled the same way |\n| `README.md` | no | human documentation |\n\n`index.ts` default-exports a factory. It is called once at load, it registers\ncontributions, and it must not do slow or throwing work at module scope.\n\n```typescript\nimport type { KandownExtensionAPI } from 'kandown';\n\nexport default function (kd: KandownExtensionAPI) {\n  // register here\n}\n```\n\n## 2. The API you are handed\n\n```typescript\nexport interface KandownExtensionAPI {\n  readonly id: string;\n  contributeField(def: FieldContribution): void;\n  contributeWebPanel(def: WebPanelContribution): void;\n  contributeCommand(name: string, def: CommandContribution): void;\n  contributeGate(def: GateContribution): void;\n  contributeSync(def: SyncContribution): void;\n  on(event: 'task:afterCreate' | 'task:afterMove' | 'task:afterArchive' | 'board:load', handler: LifecycleHandler): void;\n}\n```\n\nContribution shapes, verbatim:\n\n```typescript\nexport interface FieldContribution {\n  key: string;\n  label: string;\n  type: FieldType;\n  options?: { value: string; label: string }[];\n  badge?: (value: unknown, task: TaskLike) => string | null;\n  editorComponentId?: string;\n}\n\nexport interface WebPanelContribution {\n  id: string;\n  title: string;\n  entry: string;\n  icon?: string;\n}\n\nexport interface CommandContribution {\n  name: string;\n  description?: string;\n  handler: (args: string, ctx: ExtensionCommandContext) => void | Promise<void>;\n}\n\nexport interface GateContribution {\n  id?: string;\n  on: 'task:beforeMove' | 'task:beforeCreate' | 'task:beforeArchive' | 'task:beforeDelete';\n  to?: string;\n  handler: (event: GateEvent, ctx: ExtensionContext) => void | Promise<void | GateVerdict>;\n}\n\nexport interface SyncContribution {\n  id?: string;\n  on: 'task:afterMove' | 'task:afterCreate' | 'task:afterArchive';\n  to?: string;\n  handler: (event: TaskEvent, ctx: ExtensionContext) => void | Promise<void>;\n}\n\nexport interface GateVerdict {\n  block?: boolean;\n  reason?: string;\n}\n```\n\n## 3. The context handlers receive\n\n```typescript\nexport interface ExtensionContext {\n  extId: string;\n  signal?: AbortSignal;\n  board: {\n    readAll(): Promise<TaskLike[]>;\n    read(taskId: string): Promise<TaskLike | null>;\n  };\n  setField(taskId: string, key: string, value: unknown): Promise<void>;\n  log: {\n    info(msg: string): void;\n    warn(msg: string): void;\n    error(msg: string): void;\n  };\n  fetch?: typeof fetch;\n}\n\nexport interface TaskLike {\n  id: string;\n  frontmatter: Record<string, unknown>;\n  plugins?: Record<string, unknown>;\n}\n```\n\n`ctx.fetch` is present **only** when a `net:` permission is declared. `ctx.board`\nthrows without `read:tasks`. `ctx.setField` throws without\n`write:field:plugins.<id>.<key>` (a trailing `*` covers every key).\n\n## 4. Events\n\n| Kind | Names | Semantics |\n|---|---|---|\n| Gates (`contributeGate`) | `task:beforeMove`, `task:beforeCreate`, `task:beforeArchive`, `task:beforeDelete` | may veto by returning `{ block: true, reason }`; a throw is treated as no objection |\n| Syncs (`contributeSync`) | `task:afterMove`, `task:afterCreate`, `task:afterArchive` | fire and forget, after the file is written |\n| Lifecycle (`kd.on`) | `task:afterCreate`, `task:afterMove`, `task:afterArchive`, `board:load` | observation only, never blocks |\n\nBoth gates and syncs accept an optional `to` to restrict them to one target\ncolumn. A move is allowed only when **every** gate abstains or permits.\n\n## 5. Field types\n\n`string`, `number`, `boolean`, `date`, `select`. Scalars are persisted as strings and coerced back on read,\nso a `number` field reads back as a number. A `select` field must declare\n`options: [{ value, label }]`, and a value outside that list is rejected.\n\n## 6. Where your data lives\n\nOnly under `plugins.<id>.*` in the task frontmatter, opaque to the core:\n\n```yaml\n---\ntitle: Ship the thing\nstatus: Done\nplugins:\n  my-plugin:\n    points: 5\n---\n```\n\nRead it from `event.task.plugins`, write it with `ctx.setField(taskId, key, value)`.\n**Never** write a core field (`title`, `status`, `depends_on`, `created`, ...),\nnever write a second file, never call the serializer.\n\n## 7. Permissions\n\n| Declare | Unlocks |\n|---|---|\n| `read:tasks` | `ctx.board.readAll()`, `ctx.board.read(id)` |\n| `write:field:plugins.<id>.*` | `ctx.setField(...)` for your namespace |\n| `net:*` or `net:<url-prefix>` | `ctx.fetch` |\n| `*` | everything, avoid it |\n\nUndeclared calls throw at runtime. Declare exactly what you use, nothing more:\n`kandown plugin check` reports both missing and unused permissions.\n\n## 8. Web panels\n\nDeclare the panel in `index.ts`, implement it in `web.tsx`:\n\n```typescript\nkd.contributeWebPanel({ id: 'chart', title: 'Burndown', entry: './web.js' });\n```\n\n```javascript\nfunction Chart({ task, api, ui }) {\n  const [tasks, setTasks] = ui.useState([]);\n  ui.useEffect(() => { void api.readAllTasks().then(setTasks); }, [api]);\n  return ui.createElement('div', null, tasks.length + ' tasks');\n}\n\nexport const panels = { chart: Chart };\n```\n\nHard rules for panel modules:\n\n- **Never import React.** The host React runtime arrives as the `ui` prop\n  (`ui.createElement`, `ui.useState`, `ui.useEffect`, `ui.Fragment`). A second\n  React copy in the bundle breaks hooks.\n- The module must be self-contained: it is imported through a Blob URL and\n  cannot resolve sibling files. `kandown plugin build` bundles it for you.\n- Props are exactly `{ task, api, ui }` where `api` is\n  `{ readField(key), readAllTasks(), setField(key, value), refresh() }`.\n- Three consecutive render failures quarantine the plugin.\n\n## 9. The build and verify loop\n\n```bash\nkandown plugin build <id>          # index.ts -> index.js, web.tsx -> web.js\nkandown plugin check <id> --json   # structured verdict, exit code 1 on failure\nkandown plugin enable <id>         # trust + enable\nkandown plugin dev <id>            # watch: rebuild, recheck, hot reload the web UI\n```\n\n`check --json` returns `{ ok, id, checks: [{ id, status, message, fix }] }`.\nRead `fix` on any failing check, apply it, run again. Do not stop until `ok`\nis `true`.\n\n## 10. Failure table\n\n| Symptom from `plugin check` | Fix |\n|---|---|\n| `manifest` invalid id | id must match `^[a-z][a-z0-9-]{0,63}$` |\n| `entry` default export is not a function | export the factory as `export default function (kd) {}` |\n| `permissions` missing | add the exact permission string the check names to `manifest.json` |\n| `bundle` missing index.js | run `kandown plugin build <id>` |\n| `panel` module exports nothing | export `panels` (a map) or a `default` component |\n| `panel` imports react | drop the import, use the `ui` prop |\n| `namespace` write outside plugins.\\<id\\> | only `ctx.setField` may write, and only your own keys |\n| `roundtrip` frontmatter drift | store plain JSON values, no class instances, no `undefined` |\n| quarantined | fix the throw, then `kandown plugin enable <id>` clears the counter |\n\n## 11. Style rules for this codebase\n\n- Never use an em dash or an en dash in any string, comment or document you write.\n- Comment the why, not the what, and open explanatory comments with `\u{1F4D6}`.\n- Keep the factory synchronous unless you genuinely need to await something.\n- Handle your own errors: a throw inside a gate is silently fail-open, which\n  hides bugs. Log with `ctx.log.warn` instead of throwing.\n";
 
 // src/cli/lib/plugin-build.ts
-import { existsSync as existsSync36, readdirSync as readdirSync15, readFileSync as readFileSync32 } from "fs";
+import { existsSync as existsSync36, readdirSync as readdirSync15, readFileSync as readFileSync33 } from "fs";
 import { basename as basename15, extname as extname3, join as join44 } from "path";
 var SOURCE_EXTENSIONS = [".ts", ".tsx", ".jsx", ".mts"];
 function findSource(dir, stem) {
@@ -17585,7 +17688,7 @@ async function buildPlugin(dir) {
         write: true
       });
       for (const warning of built.warnings) result.warnings.push(`${entry.stem}: ${warning.text}`);
-      const source = readFileSync32(out, "utf8");
+      const source = readFileSync33(out, "utf8");
       if (/from\s*["']react(?:-dom|\/jsx-runtime)?["']/.test(source)) {
         result.errors.push(
           `${entry.stem}: bundle imports react; panels must use the "ui" prop instead of importing React`
@@ -17603,7 +17706,7 @@ async function buildPlugin(dir) {
 }
 
 // src/cli/lib/plugin-check.ts
-import { existsSync as existsSync37, readFileSync as readFileSync33, statSync as statSync12 } from "fs";
+import { existsSync as existsSync37, readFileSync as readFileSync34, statSync as statSync12 } from "fs";
 import { basename as basename16, extname as extname4, join as join45 } from "path";
 init_parser();
 init_serializer();
@@ -17770,7 +17873,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
     ));
   }
   const sources = ["index.ts", "index.tsx", "index.js", "index.mjs"].map((name) => join45(dir, name)).filter((path) => existsSync37(path));
-  const sourceText = sources.map((path) => readFileSync33(path, "utf8")).join("\n");
+  const sourceText = sources.map((path) => readFileSync34(path, "utf8")).join("\n");
   const declared = manifest.permissions ?? [];
   const usage = scanPermissionUsage(sourceText);
   const missing = [];
@@ -17865,7 +17968,7 @@ async function checkPlugin(kandownDir, projectDir, id) {
         ));
         continue;
       }
-      const source = readFileSync33(out, "utf8");
+      const source = readFileSync34(out, "utf8");
       if (/from\s*["']react["']/.test(source)) {
         checks.push(check(
           `panel:${panel.id}`,
@@ -18590,7 +18693,7 @@ async function cmdPlugin(rawArgs) {
         return;
       }
       const manifestPath = join48(dir, "manifest.json");
-      const manifest = existsSync40(manifestPath) ? JSON.parse(readFileSync34(manifestPath, "utf8")) : {};
+      const manifest = existsSync40(manifestPath) ? JSON.parse(readFileSync35(manifestPath, "utf8")) : {};
       const entry = {
         id: manifest.id ?? id,
         name: manifest.name ?? id,
@@ -18623,7 +18726,7 @@ async function cmdPlugin(rawArgs) {
 }
 
 // src/cli/lib/themes-cli.ts
-import { existsSync as existsSync41, mkdirSync as mkdirSync21, readFileSync as readFileSync35, readdirSync as readdirSync16, writeFileSync as writeFileSync14 } from "fs";
+import { existsSync as existsSync41, mkdirSync as mkdirSync21, readFileSync as readFileSync36, readdirSync as readdirSync16, writeFileSync as writeFileSync14 } from "fs";
 import { join as join49, resolve as resolve17 } from "path";
 init_board_reader();
 init_cli_shared();
@@ -18705,7 +18808,7 @@ async function cmdTheme(rawArgs) {
 async function installFromTarget(projectDir, target) {
   const src = resolve17(target);
   if (existsSync41(src) && src.endsWith(".json")) {
-    const text = readFileSync35(src, "utf8");
+    const text = readFileSync36(src, "utf8");
     const parsed = JSON.parse(text);
     if (!parsed.id) return { ok: false, error: "theme JSON is missing id" };
     const destDir = join49(projectDir, ".kandown", "themes");
@@ -18722,7 +18825,7 @@ function listInstalledThemesForCli(projectDir) {
   for (const file of readdirSync16(dir)) {
     if (!file.endsWith(".json")) continue;
     try {
-      const raw = readFileSync35(join49(dir, file), "utf8");
+      const raw = readFileSync36(join49(dir, file), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed.id) out.push({ id: parsed.id, name: parsed.name ?? parsed.id, author: parsed.author, description: parsed.description, version: parsed.version });
     } catch {
@@ -18820,7 +18923,7 @@ function publishTheme(file, githubUser) {
     err(`Theme file not found: ${file}`);
     process.exit(1);
   }
-  const raw = readFileSync35(resolved, "utf8");
+  const raw = readFileSync36(resolved, "utf8");
   let theme;
   try {
     theme = JSON.parse(raw);
@@ -18843,7 +18946,7 @@ function publishTheme(file, githubUser) {
     } catch {
     }
   }
-  const json = existsSync41(resolved) ? readFileSync35(resolved, "utf8") : raw;
+  const json = existsSync41(resolved) ? readFileSync36(resolved, "utf8") : raw;
   const url = buildProposeUrl({
     githubOwner: KANDOWN_THEME_REPO_OWNER,
     githubRepo: KANDOWN_THEME_REPO_NAME,

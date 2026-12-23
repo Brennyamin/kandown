@@ -57,6 +57,7 @@
     "color": "Farbe"
   },
   "card": {
+    "eurUsed": "Verbraucht durch KI-Läufe / Grenze dieses Tickets",
     "delete": "Aufgabe löschen",
     "confirmDelete": "Erneut klicken zum Löschen",
     "contextMenu": {

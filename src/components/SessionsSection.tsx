@@ -24,7 +24,7 @@ import { IconHourglass } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { readLiveRun } from '../lib/filesystem';
 import type { LiveRun } from '../lib/live-run';
-import { parseEurLimit, shownEur } from '../lib/ki-limit';
+import { formatEuro, parseEurLimit, shownEur } from '../lib/ki-limit';
 import type { Column } from '../lib/types';
 import { formatModelName, formatTokenCount, parseSessions, sumSessions } from '../lib/sessions';
 
@@ -48,10 +48,6 @@ function formatWhen(iso: string, language: string): string {
 
 function formatTime(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
-}
-
-function formatEuro(value: number, language: string): string {
-  return new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(value);
 }
 
 /**

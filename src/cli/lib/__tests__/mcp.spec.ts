@@ -71,13 +71,13 @@ afterEach(() => {
   if (existsSync(projectDir)) rmSync(projectDir, { recursive: true, force: true });
 });
 
-function writeTask(id: string, frontmatter: Partial<TaskFrontmatter> & Record<string, unknown>): void {
+function writeTask(id: string, frontmatter: Partial<TaskFrontmatter> & Record<string, unknown>, body = `# ${id}\n`): void {
   writeFileSync(join(projectDir, 'tasks', `${id}.md`), serializeTaskFile({
     id,
     title: id,
     status: 'Backlog',
     ...frontmatter,
-  }, `# ${id}\n`));
+  }, body));
 }
 
 function taskFiles(): string[] {
@@ -165,7 +165,7 @@ describe('gate events carry their source', () => {
   });
 
   it('lets the browser move a task to Done (the rule binds agents only)', async () => {
-    writeTask('t2', { status: 'Review' });
+    writeTask('t2', { status: 'Review' }, '## Subtasks\n\n- [x] Tested\n');
     const result = await moveTaskWithGates(await loadExtensionHost(kandownDir), kandownDir, 't2', 'Done');
     expect(result.ok).toBe(true);
   });
