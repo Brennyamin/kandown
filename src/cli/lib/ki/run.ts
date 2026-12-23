@@ -101,12 +101,24 @@ function ruleLines(working: boolean, projectRoot = ''): string[] {
     '- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erklärt. Bilder zuerst mit add_attachment anhängen und dann in der Frage nennen.',
     '- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.',
     '- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter klären und offen lassen. Beantwortete Fragen bleiben stehen.',
-    '- DODs beginnen mit „[KI]“ oder „[Human]“. [KI] hakst du ab, nur mit Beleg (Test, VM, Foto). [Human] und DODs ohne Vorsilbe hakt nur der Nutzer ab; schreib dort, was genau zu prüfen ist.',
     '- Bemerkte Abhängigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.',
     ...(working
       ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor „Review“ mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengeführt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`]
       : []),
     '- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was geändert, wie getestet, was ungeprüft ist. Im Chat nur eine Zeile, z. B. „t99: 4 Rückfragen, nach Todo geschoben“.',
+  ];
+}
+
+/**
+ * 📖 t133: whose DOD is it? Only an explicit "Human" makes it the user's; the AI judges the wording itself,
+ * so free spellings ("ich (human) habe gesehen ...") work without a parser. A DOD without a mark is the AI's.
+ */
+function dodOwnerLines(): string[] {
+  return [
+    'Zuständigkeit der DODs (gilt vor älteren Regeln, auch vor „DODs ohne Vorsilbe gelten als [Human]“ in CLAUDE.md):',
+    '- Steht am DOD oder in der Beschreibung „Human“ als Kennzeichnung, egal wie geschrieben („HUMAN:“, „human:“, „[Human]“, „(human)“), macht, prüft oder bestätigt es der Nutzer. Solche DODs hakst du nie ab.',
+    '- Ohne diese Kennzeichnung entscheidest du selbst und machst es möglichst selbst: umsetzen, prüfen und mit Beleg (Test, VM, Foto) abhaken.',
+    '- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege dafür mit add_subtask einen DOD „HUMAN: …“ an und schreib hinein, was genau zu prüfen ist. Hake nichts ab, was du nicht geprüft hast.',
   ];
 }
 
@@ -146,6 +158,7 @@ export function buildPrompt(input: {
     lines.push(...mergeLines(input.folders, input.projectRoot));
     return lines.join('\n');
   }
+  lines.push(...dodOwnerLines());
   lines.push(...ruleLines(working.length > 0, input.projectRoot));
   return lines.join('\n');
 }

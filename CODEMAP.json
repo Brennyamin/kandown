@@ -462,7 +462,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/ki-runner-t107.spec.ts",
-      "lines": 504,
+      "lines": 516,
       "title": "The script `kandown ki` (t107) with a stand-in for Claude Code",
       "summary": "Real board files, real git (worktrees in a temp folder); the Claude Code run is replaced by a function that moves the ticket, writes a session log and prints stream-json lines like the real program."
     },
@@ -474,7 +474,7 @@
     },
     {
       "path": "src/cli/lib/__tests__/mcp.spec.ts",
-      "lines": 448,
+      "lines": 452,
       "title": "MCP server integration tests",
       "summary": "Drives `handleJsonRpc` (the stdio MCP server's request handler) against real task files and a real jiti-loaded extension."
     },
@@ -1418,7 +1418,7 @@
     },
     {
       "path": "src/cli/lib/ki/run.ts",
-      "lines": 402,
+      "lines": 415,
       "title": "Lauf (building block 6 of `kandown ki`, t107): one run of Claude Code",
       "summary": "Starts or resumes the session of a ticket (`-p`, stream-json), with the board's MCP server pointed at this board and the permission mode of the script (Q.3).",
       "exports": "findClaudeBin, buildPrompt, parseLimitReset, isLimitText, writeMcpConfig, RunRegistry, PidFile, RunRequest, RunEvents, RunResult, startRun"
@@ -1432,7 +1432,7 @@
     },
     {
       "path": "src/cli/lib/ki/session-log.ts",
-      "lines": 183,
+      "lines": 181,
       "title": "Reads one Claude Code session log into a session record (t102 Q.2)",
       "summary": "Claude Code writes every session to `~/.claude/projects/<project>/<session-id>.jsonl`; subagents write their own logs to `<project>/<session-id>/subagents/*.jsonl` and count for the same session.",
       "functions": [
@@ -2428,7 +2428,7 @@
     },
     {
       "path": "src/components/Drawer.tsx",
-      "lines": 614,
+      "lines": 628,
       "title": "Task drawer editor",
       "summary": "Full-height task detail editor for title, description, subtasks, report, save/close, autosave, and deletion.",
       "functions": [
@@ -2658,7 +2658,7 @@
     },
     {
       "path": "src/components/SessionsSection.tsx",
-      "lines": 128,
+      "lines": 130,
       "title": "Sessions of the open task (t102, t107)",
       "summary": "The section between attachments and report: one row per KI session (oldest first), all twelve columns side by side (t102 Q.11 B), and a sum row.",
       "functions": [
@@ -2671,7 +2671,7 @@
     },
     {
       "path": "src/components/SettingsPage.tsx",
-      "lines": 393,
+      "lines": 412,
       "title": "Settings page for the web app",
       "summary": "Dense settings workspace with an iOS-style sidebar, global option search, section navigation, and compact controls for kandown.json.",
       "functions": [
@@ -3651,7 +3651,7 @@
     },
     {
       "path": "src/components/settings/SettingRow.tsx",
-      "lines": 176,
+      "lines": 181,
       "title": "Settings — single setting row",
       "summary": "Renders one SettingDef as either a dense toggle row or one of the secondary controls: select dropdown, number stepper, text input, language picker, theme mode switcher, or notification permission button.",
       "exports": "SettingRow"
@@ -4150,15 +4150,15 @@
     },
     {
       "path": "src/lib/__tests__/sessions-t102.spec.ts",
-      "lines": 231,
+      "lines": 284,
       "title": "KI sessions of a task: file format, log reading, € amount, table (t102)",
       "summary": "→ `sessions: |` in the task file, one JSON line per session, survives read and write → the Claude Code log is read once per answer, subagent logs count, model and effort of the last answer → prices per model (5-minute / 1-hour cache…"
     },
     {
       "path": "src/lib/__tests__/sessions-workspace-t102.spec.ts",
-      "lines": 88,
+      "lines": 100,
       "title": "The Sessions section in the open task (t102, t107)",
-      "summary": "→ between \"Attachments and links\" and \"Report\", only when the task has sessions"
+      "summary": "→ between \"Attachments and links\" and \"Report\", only when the task has sessions → also in the narrow view (Drawer, t102 Q.16)"
     },
     {
       "path": "src/lib/__tests__/single-file-repair.spec.ts",
@@ -5364,7 +5364,7 @@
     },
     {
       "path": "src/lib/ki-limit.ts",
-      "lines": 90,
+      "lines": 103,
       "title": "€ limit of a ticket for the KI script (t121)",
       "summary": "One calculation for three places: the € column of the Sessions table, the check before a run and the stop during a run.",
       "functions": [
@@ -5377,11 +5377,15 @@
           "summary": null
         },
         {
+          "name": "shownEur: amount and mark (\"≥\", \"≈\") for the Sessions table",
+          "summary": null
+        },
+        {
           "name": "eurPerToken, eurToTokens, tokensToEur: conversion for the two fields",
           "summary": null
         }
       ],
-      "exports": "DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, eurPerToken, eurToTokens, tokensToEur"
+      "exports": "DEFAULT_EUR_LIMIT, FALLBACK_EUR_PER_USD, EFFORT_LEVELS, parseEffort, parseEurLimit, sessionEur, usedEur, shownEur, eurPerToken, eurToTokens, tokensToEur"
     },
     {
       "path": "src/lib/minimized-tasks.ts",
@@ -5725,7 +5729,7 @@
     },
     {
       "path": "src/lib/sessions.ts",
-      "lines": 159,
+      "lines": 162,
       "title": "KI sessions of a task (t102, t107)",
       "summary": "One record per Claude session that worked on the task: when it last worked, how big its history is, the four token kinds, model, effort, source, the € amount (fixed when written, t102 Q.12 A) and a note such as \"pausiert: Nutzungslimit…",
       "functions": [

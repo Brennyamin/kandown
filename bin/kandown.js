@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.68";
+    KANDOWN_VERSION = "0.59.72";
   }
 });
 
@@ -6264,7 +6264,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "add_subtask",
-            description: "Add a checklist item to the task's ## Subtasks section (shown as Subtasks or DOD in the browser).",
+            description: `Add a checklist item to the task's ## Subtasks section (shown as Subtasks or DOD in the browser). Start the text with "HUMAN: " when only a human can do or test it, and say exactly what to check; an item without a human mark is yours to do.`,
             inputSchema: {
               type: "object",
               properties: {
@@ -6278,7 +6278,7 @@ function handleJsonRpc(kandownDir, req) {
           },
           {
             name: "check_subtask",
-            description: "Check or uncheck one checklist item. get_task lists the items with their index.",
+            description: 'Check or uncheck one checklist item. get_task lists the items with their index. Never check an item marked for a human in any spelling ("HUMAN:", "human:", "[Human]", "(human)"): only the user does. Check any other item yourself once you have verified it.',
             inputSchema: {
               type: "object",
               properties: {
@@ -8176,7 +8176,8 @@ function tokensUsd(t, model) {
   return costAt(usage, priceOrHighest(model));
 }
 function sessionEur(record, eurPerUsd) {
-  return record.eur ?? (record.usd ?? tokensUsd(record, record.model)) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
+  const written = record.knownUsd === void 0 ? record.eur : void 0;
+  return written ?? (record.usd ?? tokensUsd(record, record.model)) * (eurPerUsd ?? FALLBACK_EUR_PER_USD);
 }
 function usedEur(sessions2, eurPerUsd) {
   return sessions2.reduce((sum, s) => sum + sessionEur(s, eurPerUsd), 0);
@@ -15193,6 +15194,7 @@ function toRecord(raw) {
   const source = str(o.source);
   if (source) record.source = source;
   if (typeof o.usd === "number" && Number.isFinite(o.usd)) record.usd = o.usd;
+  if (typeof o.knownUsd === "number" && Number.isFinite(o.knownUsd)) record.knownUsd = o.knownUsd;
   if (typeof o.eur === "number" && Number.isFinite(o.eur)) record.eur = o.eur;
   const note = str(o.note);
   if (note) record.note = note;
@@ -15286,9 +15288,7 @@ function summarizeSessionLog(texts) {
       if (found) answers.set(found.key, found.answer);
     }
   }
-  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, limitUsd: 0, unpricedModels: [] };
-  let usd = 0;
-  let priced = true;
+  const summary = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, usd: 0, limitUsd: 0, unpricedModels: [] };
   let lastModelTime = "";
   let lastEffortTime = "";
   for (const a of answers.values()) {
@@ -15311,14 +15311,12 @@ function summarizeSessionLog(texts) {
     summary.limitUsd += costAt(a, priceOrHighest(a.model));
     const cost = messageCostUsd(a, a.model);
     if (cost === null) {
-      priced = false;
       const name = a.model ?? "(unknown)";
       if (!summary.unpricedModels.includes(name)) summary.unpricedModels.push(name);
     } else {
-      usd += cost;
+      summary.usd += cost;
     }
   }
-  if (priced) summary.usd = usd;
   return summary;
 }
 function findSessionLogFiles(projectsDir, sessionId) {
@@ -15350,7 +15348,8 @@ function readSessionRecord(projectsDir, sessionId, options = {}) {
   if (summary.model) record.model = summary.model;
   if (summary.effort) record.effort = summary.effort;
   if (summary.limitUsd > 0) record.usd = Math.round(summary.limitUsd * 1e4) / 1e4;
-  if (summary.usd !== void 0 && options.eurPerUsd && options.eurPerUsd > 0) {
+  if (summary.unpricedModels.length > 0) record.knownUsd = Math.round(summary.usd * 1e4) / 1e4;
+  if (options.eurPerUsd && options.eurPerUsd > 0) {
     record.eur = Math.round(summary.usd * options.eurPerUsd * 100) / 100;
   }
   if (options.note) record.note = options.note;
@@ -15789,10 +15788,17 @@ function ruleLines(working, projectRoot = "") {
     "- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
     "- Taucht eine Frage erst mitten im Bauen auf: den unstrittigen Teil fertig bauen und testen, dann fragen.",
     "- Ist eine Antwort ausreichend, die Frage mit check_question abhaken; sonst mit add_question_note weiter kl\xE4ren und offen lassen. Beantwortete Fragen bleiben stehen.",
-    "- DODs beginnen mit \u201E[KI]\u201C oder \u201E[Human]\u201C. [KI] hakst du ab, nur mit Beleg (Test, VM, Foto). [Human] und DODs ohne Vorsilbe hakt nur der Nutzer ab; schreib dort, was genau zu pr\xFCfen ist.",
     "- Bemerkte Abh\xE4ngigkeiten zu anderen Tickets sofort mit add_dependencies eintragen.",
     ...working ? [`- Git nur auf dem Ticket-Zweig, nie auf dem Hauptzweig. Vor \u201EReview\u201C mit dem KI-Konto committen, pushen und den PR erstellen${account}. Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Zusammengef\xFChrt wird in einem eigenen Lauf, sobald alle DODs und Fragen abgehakt sind.`] : [],
     "- Vor dem Weiterschieben das Ergebnis mit add_report ins Ticket: was ge\xE4ndert, wie getestet, was ungepr\xFCft ist. Im Chat nur eine Zeile, z. B. \u201Et99: 4 R\xFCckfragen, nach Todo geschoben\u201C."
+  ];
+}
+function dodOwnerLines() {
+  return [
+    "Zust\xE4ndigkeit der DODs (gilt vor \xE4lteren Regeln, auch vor \u201EDODs ohne Vorsilbe gelten als [Human]\u201C in CLAUDE.md):",
+    "- Steht am DOD oder in der Beschreibung \u201EHuman\u201C als Kennzeichnung, egal wie geschrieben (\u201EHUMAN:\u201C, \u201Ehuman:\u201C, \u201E[Human]\u201C, \u201E(human)\u201C), macht, pr\xFCft oder best\xE4tigt es der Nutzer. Solche DODs hakst du nie ab.",
+    "- Ohne diese Kennzeichnung entscheidest du selbst und machst es m\xF6glichst selbst: umsetzen, pr\xFCfen und mit Beleg (Test, VM, Foto) abhaken.",
+    "- Muss etwas getestet werden, das du nicht testen kannst, sondern nur ein Mensch: Lege daf\xFCr mit add_subtask einen DOD \u201EHUMAN: \u2026\u201C an und schreib hinein, was genau zu pr\xFCfen ist. Hake nichts ab, was du nicht gepr\xFCft hast."
   ];
 }
 function buildPrompt2(input) {
@@ -15817,6 +15823,7 @@ function buildPrompt2(input) {
     lines.push(...mergeLines(input.folders, input.projectRoot));
     return lines.join("\n");
   }
+  lines.push(...dodOwnerLines());
   lines.push(...ruleLines(working.length > 0, input.projectRoot));
   return lines.join("\n");
 }

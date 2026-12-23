@@ -271,6 +271,10 @@ describe('MCP editing tools', () => {
     }
     const names = JSON.parse(written[0]).result.tools.map((t: any) => t.name);
     expect(names).toEqual(expect.arrayContaining(['update_task', 'add_subtask', 'check_subtask', 'add_dependencies', 'add_report', 'add_attachment']));
+    // 📖 t133: the DOD tools say whose item it is.
+    const about = (name: string) => JSON.parse(written[0]).result.tools.find((t: any) => t.name === name).description;
+    expect(about('add_subtask')).toContain('"HUMAN: "');
+    expect(about('check_subtask')).toContain('Never check an item marked for a human');
   });
 });
 

@@ -47,10 +47,12 @@ import { ColumnPicker } from './ColumnPicker';
 import { elementsValue, taskElements } from '../lib/elements';
 import { AttachmentsSection } from './AttachmentsSection';
 import { KiRunSettings } from './KiRunSettings';
+import { SessionsSection } from './SessionsSection';
 import { useTaskAttachments } from './useTaskAttachments';
 import { boardCategories, boardElements } from '../lib/category-filter';
 import { useStore } from '../lib/store';
 import { buildTaskUrl } from '../lib/task-url';
+import { parseSessions } from '../lib/sessions';
 import type { Subtask } from '../lib/types';
 import { terminalStatus } from '../lib/dependencies';
 import { escapeClosesFromEditor } from '../lib/editor-escape';
@@ -511,6 +513,18 @@ export function Drawer() {
                 />
 
                 <div className="h-px bg-border -mx-5" />
+
+                {/* 📖 t102 Q.16: same table as on the desktop, scrolls sideways. */}
+                {parseSessions(drawerData.frontmatter.sessions).length > 0 && (
+                  <>
+                    <SessionsSection
+                      value={drawerData.frontmatter.sessions}
+                      limit={drawerData.frontmatter.eur_limit}
+                      eurPerUsd={config.agent.eurPerUsd}
+                    />
+                    <div className="h-px bg-border -mx-5" />
+                  </>
+                )}
 
                 {/* Report (full width, below subtasks) */}
                 <div data-task-section="report" className="scroll-mt-3">
