@@ -24,7 +24,7 @@ var KANDOWN_VERSION;
 var init_version = __esm({
   "src/lib/version.ts"() {
     "use strict";
-    KANDOWN_VERSION = "0.59.82";
+    KANDOWN_VERSION = "0.59.83";
   }
 });
 
@@ -8724,12 +8724,17 @@ function findClaudeBin(onPath, home = homedir11(), askVersion = () => "") {
   const versions = new Map(unique.map((bin) => [bin, versionOf(askVersion(bin))]));
   return unique.reduce((best, bin) => compareVersions(versions.get(bin), versions.get(best)) > 0 ? bin : best);
 }
-function mergeLines(folders, projectRoot = "") {
+function mergeLines(folders, projectRoot = "", sameRun = false) {
   const mains = folders.map((f) => `${f.key}: ${f.mainBranch}`).join("; ");
+  const start = sameRun ? [
+    "Ist die Arbeit fertig, committet und getestet, lies das Ticket mit get_task neu und pr\xFCfe die Bedingungen f\xFCr \u201EDone\u201C: mindestens ein DOD, alle DODs abgehakt ([KI] mit Beleg, [Human] nur vom Nutzer, nie von dir) und alle Fragen abgehakt.",
+    "Fehlt eine Bedingung (z. B. ein [Human]-DOD offen, eine Frage offen, kein DOD): nicht zusammenf\xFChren, pushen, PR erstellen, Ticket nach \u201EReview\u201C.",
+    `Sind alle erf\xFCllt: nicht nach \u201EReview\u201C schieben, sondern in diesem Lauf direkt zusammenf\xFChren, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}):`
+  ] : [`Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`];
   return [
-    `Das Ticket liegt in \u201EReview\u201C, alle DODs und Fragen sind abgehakt. F\xFChre es jetzt fertig zusammen, ohne R\xFCckfrage und ohne Approve (Hauptzweige: ${mains}). Baue nichts Neues.`,
+    ...start,
     "1. Je Repo: Hauptzweig von GitHub holen (git fetch; das richtige Repo ist der Upstream des Hauptzweigs). Probe-Zusammenschluss im Ticket-Zweig (Hauptzweig hineinf\xFChren, Konflikte l\xF6sen, committen), dann alle Tests. Hat ein Repo keine \xC4nderungen f\xFCr das Ticket, \xFCberspringe es.",
-    "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist.",
+    "2. Nur wenn alles gr\xFCn ist: Ticket-Zweig pushen (nie erzwingen), fehlt der PR, ihn erstellen, dann den PR \xFCber die GitHub-Schnittstelle zusammenf\xFChren. Bei mehreren Repos erst zusammenf\xFChren, wenn die Probe in allen gr\xFCn ist. Direkt vor dem Zusammenf\xFChren den Hauptzweig noch einmal holen: Ist er seit der Probe weitergegangen (ein anderer Lauf hat zusammengef\xFChrt), Schritt 1 wiederholen.",
     // 📖 t137: ticket branches carry no build output and no version number; the main branch gets both here.
     "Nur f\xFCr Repos mit scripts/generated-files.mjs (Kandown-Fork): Ticket-Zweige enthalten keine erzeugten Dateien und keine neue Versionsnummer. Bringt der Ticket-Zweig noch welche mit oder gibt es dort Konflikte: \u201Enode scripts/generated-files.mjs take <Hauptzweig auf GitHub>\u201C im Ticket-Zweig. Nach dem Zusammenf\xFChren des PR, als Teil von Schritt 3, im Ticket-Ordner: git fetch, \u201Egit checkout --detach <Hauptzweig auf GitHub>\u201C, \u201Enode scripts/generated-files.mjs release\u201C (z\xE4hlt die Version hoch, baut und merkt die erzeugten Dateien vor), alle Tests, committen (z. B. \u201E0.59.81: t137\u201C) und mit \u201Egit push <Remote> HEAD:<Hauptzweig>\u201C direkt auf den Hauptzweig pushen, nie erzwingen (einzige Ausnahme von \u201Enie auf dem Hauptzweig\u201C). Lehnt GitHub ab, weil der Hauptzweig weiter ist: den eigenen Commit verwerfen und ab git fetch wiederholen. Zum Schluss \u201Egit checkout <Ticket-Zweig>\u201C.",
     "3. Hauptzweig erneut holen (git fetch) und genau diesen Stand testen. Den lokalen Hauptzweig im Projektordner ziehst du mit \u201Egit merge --ff-only\u201C nach, wo die Sandbox es erlaubt (Ausnahme von der Ordner-Regel); sonst macht es das Skript nach deinem Lauf. Im Kandown-Fork danach dort auch \u201Evite build\u201C.",
@@ -8738,11 +8743,12 @@ function mergeLines(folders, projectRoot = "") {
     `Alle Commits, Pushes und Aufrufe mit dem KI-Konto (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C). Den Token nie ausgeben und nie in Befehlszeilen, Adressen oder Berichte schreiben. Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge.`
   ];
 }
-function ruleLines(working, projectRoot = "") {
+function ruleLines(working, projectRoot = "", sameRun = false) {
   const account = projectRoot ? ` (Zugang: ${projectRoot}/CLAUDE.md, Abschnitt \u201EGitHub aus der Sandbox\u201C)` : "";
   return [
     "Regeln f\xFCr die Arbeit am Ticket:",
-    "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
+    // 📖 t132: a run that may merge itself is not told to stop at Review; mergeLines says what happens when everything is checked.
+    sameRun ? "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C." : "- Ticket-Dateien \xE4nderst du nur \xFCber die MCP-Werkzeuge. Am Ende schiebst du das Ticket selbst weiter: R\xFCckfragen \u2192 \u201ETodo\u201C, fertig \u2192 \u201EReview\u201C.",
     "- Nur bauen, was gew\xFCnscht ist. Ist etwas mehrdeutig oder h\xE4ltst du Zus\xE4tzliches f\xFCr sinnvoll: vorher im Ticket fragen, nicht im Chat und nicht im Klickdialog.",
     "- Vor dem Fragen die ganze Umsetzung durchdenken und alle Fragen, die unabh\xE4ngig voneinander beantwortbar sind, auf einmal stellen. Fragen, die von einer Antwort abh\xE4ngen, kommen in der n\xE4chsten Runde.",
     "- Jede Frage mit add_question, auf Deutsch: Optionen A, B, C, ein konkretes Beispiel aus dem Ticket, Fachbegriffe erkl\xE4rt. Bilder zuerst mit add_attachment anh\xE4ngen und dann in der Frage nennen.",
@@ -8786,7 +8792,8 @@ function buildPrompt2(input) {
     return lines.join("\n");
   }
   lines.push(...dodOwnerLines());
-  lines.push(...ruleLines(working.length > 0, input.projectRoot));
+  lines.push(...ruleLines(working.length > 0, input.projectRoot, input.mergeWhenComplete === true));
+  if (input.mergeWhenComplete) lines.push(...mergeLines(input.folders, input.projectRoot, true));
   return lines.join("\n");
 }
 function parseLimitReset(text, now) {
@@ -17103,6 +17110,7 @@ var KiRunner = class {
     const eurPerUsd = config.agent?.eurPerUsd;
     const merge = this.board.roleOf(column) === "review";
     const active = merge || this.board.roleOf(column) === "active";
+    const mergeWhenComplete = !merge && active && config.board.columns.some((c2) => this.board.roleOf(c2) === "review" && config.board.columnMeta?.[c2]?.aiWorks === true);
     const sessions2 = parseSessions(task.sessions);
     const latest = sessions2[sessions2.length - 1];
     const resume = !!latest;
@@ -17127,6 +17135,7 @@ var KiRunner = class {
       folders,
       extra: this.vm?.promptLines(folders),
       merge,
+      mergeWhenComplete,
       projectRoot: this.projectRoot
     });
     const mcpConfig = writeMcpConfig({
@@ -17186,14 +17195,15 @@ var KiRunner = class {
         const statusAfter = this.board.readTask(task.id)?.status ?? task.status;
         const outcome = endState({ ...end, vm: vmEnd }, task.status, statusAfter, (c2) => this.board.roleOf(c2), this.deps.now());
         if (merge && outcome.kind === "questions") outcome.note = NOTES.notMerged;
-        if (merge && outcome.kind === "limit") outcome.kind = "limitReview";
+        const finished = this.board.roleOf(statusAfter) === "terminal";
+        if ((merge || finished) && outcome.kind === "limit") outcome.kind = "limitReview";
         if (end.sessionId !== sessionId) await this.board.renameSession(task.id, sessionId, end.sessionId);
         await this.board.applyState(task.id, outcome, this.board.sessionRecord(task.id, { id: end.sessionId, run: since }, outcome.note), active);
         await this.reportProgress(task.id);
         if (end.lastAssistantText && (outcome.kind === "noMove" || outcome.kind === "aborted" || outcome.kind === "error")) {
           await this.board.appendReport(task.id, `${outcome.note}. Letzte Meldung der KI: ${end.lastAssistantText}`);
         }
-        if (merge && STATES[outcome.kind].colour === "green") {
+        if ((merge || finished) && STATES[outcome.kind].colour === "green") {
           const problems = this.folders.updateMain(task);
           for (const problem of problems) this.deps.log(`${task.id}: ${problem}`);
           if (problems.length) await this.board.appendReport(task.id, problems.join("\n"));
