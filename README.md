@@ -461,11 +461,18 @@ silently when one is found.
 
 ### Security
 
-The local daemon binds to `127.0.0.1` only and mints a random per-project API token
+By default the local daemon binds to `127.0.0.1` only. It mints a random per-project API token
 at startup, stored in the gitignored `.kandown/daemon.json` and injected into the
 page it serves. Every route except the read-only `GET /api/daemon` identity check
 requires it, so an unrelated browser tab cannot reach your tasks by scanning
 localhost ports. Task ids are validated before they touch the filesystem.
+
+Settings → iPad opens the board to other devices in the network or VPN. It is off until
+a password is set; then the daemon listens on all network addresses, answers a new device
+only with a sign-in page, and keeps it signed in with a cookie. The password hash lies in
+`~/.kandown/remote/`, never in the project. Requests from this computer need no password,
+and only they can change it. The connection is plain http: use it in your own network or
+through a VPN.
 
 ---
 

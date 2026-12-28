@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import {
   attachmentName,
+  isDrawable,
   decodeLinks,
   decodeList,
   dragHasFiles,
@@ -33,7 +34,7 @@ import {
 } from '../lib/attachments';
 import { questionLabel, withQuestionAttachment } from '../lib/questions';
 import type { ProjectLink } from '../lib/project-link';
-import { attachLatestDownload, listTicketProjects, openAttachmentFile, openTicketProject, uploadAttachment } from '../lib/filesystem';
+import { attachLatestDownload, attachLatestFromIpad, attachmentUrl, isRemoteDevice, listTicketProjects, openAttachmentFile, openTicketProject, uploadAttachment } from '../lib/filesystem';
 
 const sameLink = (a: LinkEntry, b: LinkEntry) => a.url === b.url;
 
@@ -159,7 +160,24 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
       markAttachmentRemoved(path);
       change((current, currentLinks) => ({ files: withoutEntry(current, path), links: currentLinks }));
     },
+    remote: isRemoteDevice(),
     onOpenAttachment: (path: string) => {
+      // 📖 t155: on the iPad the file opens there. A picture or PDF is downloaded, so
+      // the iPad's own viewer with Markup can save the drawing into it.
+      if (isRemoteDevice()) {
+        const name = attachmentName(path);
+        const link = document.createElement('a');
+        link.href = attachmentUrl(name);
+        link.rel = 'noopener';
+        if (isDrawable(name)) {
+          link.href += `${link.href.includes('?') ? '&' : '?'}download=1`;
+          link.download = name;
+        } else {
+          link.target = '_blank';
+        }
+        link.click();
+        return;
+      }
       openAttachmentFile(path)
         .then(({ revealed }) => {
           if (revealed) toast('This file could start a program: shown in Finder instead of opened.', 'info', 6000);
@@ -185,6 +203,25 @@ export function useTaskAttachments(readOnly: boolean, triggerAutoSave: () => voi
         })
         .catch(error => toast(`Could not attach from Downloads: ${(error as Error).message}`, 'error', 8000))
         .finally(() => setUploading(list => list.filter(name => name !== 'Downloads …')));
+    },
+    onAddLatestFromIpad: () => {
+      const label = 'iPad …';
+      setUploading(list => [...list, label]);
+      attachLatestFromIpad()
+        .then(result => {
+          if ('reason' in result) {
+            toast(result.reason === 'no-folder'
+              ? t('attachments.ipadNoFolder', 'iCloud Drive has no "Downloads" folder on this computer.')
+              : result.reason === 'unchanged'
+                ? t('attachments.ipadUnchanged', 'The newest picture has no drawing yet. Tap "Done" in the drawing, wait a moment and try again.')
+                : t('attachments.ipadNothingNew', 'No new file from the iPad in iCloud Drive → Downloads yet. Wait a moment and try again.'), 'error', 9000);
+            return;
+          }
+          change((current, currentLinks) => ({ files: withEntry(current, result.path), links: currentLinks }));
+          toast(t('attachments.ipadAttached', 'Attached: {{name}}', { name: attachmentName(result.path) }), 'success', 4000);
+        })
+        .catch(error => toast(`Could not attach from the iPad: ${(error as Error).message}`, 'error', 8000))
+        .finally(() => setUploading(list => list.filter(name => name !== label)));
     },
     onAddLink: (link: LinkEntry) => change((current, currentLinks) => ({ files: current, links: withEntry(currentLinks, link, sameLink) })),
     onRemoveLink: (link: LinkEntry) => change((current, currentLinks) => ({ files: current, links: withoutEntry(currentLinks, link, sameLink) })),

@@ -127,7 +127,12 @@
     "dropHere": "Drop to attach",
     "linkName": "Name (optional)",
     "empty": "No attachments yet.",
-    "remove": "Remove"
+    "remove": "Remove",
+    "addLatestFromIpad": "Latest from iPad",
+    "ipadNoFolder": "iCloud Drive has no \"Downloads\" folder on this computer.",
+    "ipadUnchanged": "The newest picture has no drawing yet. Tap \"Done\" in the drawing, wait a moment and try again.",
+    "ipadNothingNew": "No new file from the iPad in iCloud Drive → Downloads yet. Wait a moment and try again.",
+    "ipadAttached": "Attached: {{name}}"
   },
   "colors": {
     "families": "Color families",
@@ -544,7 +549,10 @@
     "columnAccents": "Column color accents",
     "columnAccentsDesc": "Show a small color dot next to each column title",
     "useAgents": "Use agents",
-    "useAgentsDesc": "Show the agent page, the conversation list and autopilot. Turn off for a plain board, list and archives with no agent."
+    "useAgentsDesc": "Show the agent page, the conversation list and autopilot. Turn off for a plain board, list and archives with no agent.",
+    "ipad": "iPad",
+    "kickerIpad": "Other devices",
+    "ipadDesc": "Open this board on an iPad or another device in your network or VPN."
   },
   "conflict": {
     "detected": "Conflict Detected",
@@ -839,5 +847,24 @@
   "sessions": {
     "running": "Running: show what is happening",
     "noLines": "Nothing to show yet"
+  },
+  "remote": {
+    "off": "Off: this board opens only on this computer.",
+    "on": "On: open this address on the iPad and enter the password once.",
+    "noAddress": "No network connection found.",
+    "password": "Password",
+    "newPassword": "New password",
+    "enable": "Switch on",
+    "change": "Change password",
+    "disable": "Switch off",
+    "rule": "At least 8 characters. Whoever knows it can do everything on this board, including starting the AI. A new password signs all devices out.",
+    "plain": "The connection is not encrypted (http). Use it only in your own network or over your VPN.",
+    "drawTitle": "Draw on a picture",
+    "draw1": "Tap the attachment and download it.",
+    "draw2": "Open it from the Safari downloads, tap the pen, draw, tap \"Done\".",
+    "draw3": "Back on the board: \"+ Latest from iPad\". The original stays, the drawing is added.",
+    "drawHint": "iPad and this Mac need the same iCloud Drive, and Safari on the iPad must save downloads to iCloud Drive (iPad Settings → Apps → Safari → Downloads).",
+    "remoteOnly": "You can change this only on the computer itself.",
+    "saved": "Saved"
   }
 }

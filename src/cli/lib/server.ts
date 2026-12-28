@@ -5,13 +5,14 @@
  * Web application.
  */
 
-import { createServer, IncomingMessage, ServerResponse } from 'node:http';
+import { createServer, IncomingMessage, ServerResponse, type Server } from 'node:http';
+import type { Socket } from 'node:net';
 import { existsSync, readFileSync, copyFileSync, unlinkSync, mkdirSync, readdirSync, statSync, createReadStream } from 'node:fs';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { attachmentFile, cleanupAttachments, contentTypeFor, isRunnableFile, latestDownload, openAttachment, storeAttachment } from './attachments-server';
+import { attachmentFile, cleanupAttachments, contentTypeFor, isRunnableFile, latestDownload, openAttachment, storeAttachment, storeLatestFromIpad } from './attachments-server';
 import { liveRun } from './ki/live-run';
 import { loadKiSettings } from './ki/settings';
 import { openTicketProject, ticketProjects } from './ki/workspace';
@@ -71,6 +72,20 @@ import { listHarnessModels } from './agent/model-catalog';
 import { applyWorkflowUpdate, fetchWorkflowRegistry, installStoreWorkflow, previewWorkflowUpdate, type WorkflowRegistryEntry } from './workflows-store';
 import { buildSkillSessionPrompt, findSessionSkill, listWorkflowSkills } from './skills';
 import { extractToken, selfOrigin, verifyToken } from './daemon-auth';
+import {
+  MIN_PASSWORD_LENGTH,
+  disableRemoteAccess,
+  hasRemoteSession,
+  isLoopback,
+  isLoopbackAddress,
+  loginPage,
+  networkAddresses,
+  readRemoteAccess,
+  sessionCookie,
+  setRemotePassword,
+  tryRemoteLogin,
+  type RemoteAccess,
+} from './remote-access';
 
 const START_PORT_RANGE = 2050;
 const END_PORT_RANGE = 2099;
@@ -457,6 +472,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
   }
 
   if (!authenticateHttp(req, url, res)) return;
+
+  if (path === '/api/remote-access') return handleRemoteAccess(req, res, kandownDir);
 
   if (path === '/api/version' && method === 'GET') {
     return writeJson(res, 200, {
@@ -1485,6 +1502,17 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
       return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
+  // 📖 t155: the drawing made on the iPad, from iCloud Downloads of this Mac.
+  if (path === '/api/attachments/from-ipad' && method === 'POST') {
+    try {
+      const result = await storeLatestFromIpad(getTasksDir(kandownDir), {
+        dir: process.env.KANDOWN_ICLOUD_DOWNLOADS_DIR || undefined,
+      });
+      return writeJson(res, result.ok ? 200 : 404, result);
+    } catch (error) {
+      return writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
   if (path === '/api/attachments/open' && method === 'POST') {
     let input: { path?: unknown };
     try {
@@ -1510,7 +1538,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
     res.writeHead(200, {
       'Content-Type': contentTypeFor(name),
       'Content-Length': statSync(file).size,
-      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
+      // 📖 t155: as a download the iPad opens it in its own viewer, with Markup.
+      'Content-Disposition': `${url.searchParams.get('download') === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`,
       // 📖 No scripts from attachments (HTML/SVG) with the board's rights.
       'Content-Security-Policy': 'sandbox',
       'X-Content-Type-Options': 'nosniff',
@@ -1702,7 +1731,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, ka
  * `</head>` from HTML parser libraries. Use the last closing head tag so the
  * CLI does not inject server-mode globals into bundled JavaScript text.
  */
-function injectServerRoot(html: string, kandownDir: string): string {
+function injectServerRoot(html: string, kandownDir: string, remote: boolean): string {
   const marker = '</head>';
   const markerIndex = html.toLowerCase().lastIndexOf(marker);
   const safeRoot = JSON.stringify(kandownDir).replace(/</g, '\\u003c');
@@ -1711,19 +1740,20 @@ function injectServerRoot(html: string, kandownDir: string): string {
   // `undefined` and skips the header, mirroring the pre-M5 behaviour without
   // ever letting a real token leak through a development build.
   const tokenLiteral = activeToken === null ? 'null' : JSON.stringify(activeToken).replace(/</g, '\\u003c');
-  const script = `<script>window.__KANDOWN_ROOT__ = ${safeRoot};\nwindow.__KANDOWN_TOKEN__ = ${tokenLiteral};</script>\n`;
+  const script = `<script>window.__KANDOWN_ROOT__ = ${safeRoot};\nwindow.__KANDOWN_TOKEN__ = ${tokenLiteral};${remote ? '\nwindow.__KANDOWN_REMOTE__ = true;' : ''}</script>\n`;
 
   if (markerIndex === -1) return script + html;
   return html.slice(0, markerIndex) + script + html.slice(markerIndex);
 }
 
-function serveApp(res: ServerResponse, kandownDir: string): void {
+function serveApp(res: ServerResponse, kandownDir: string, remote: boolean): void {
   syncProjectKandownHtml(kandownDir);
   const htmlPath = join(kandownDir, 'kandown.html');
   if (existsSync(htmlPath)) {
     const html = readFileSync(htmlPath, 'utf8');
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(injectServerRoot(html, kandownDir));
+    // 📖 The page holds the token of a signed-in device: no copy in its cache.
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...(remote ? { 'Cache-Control': 'no-store' } : {}) });
+    res.end(injectServerRoot(html, kandownDir, remote));
   } else {
     writeText(res, 404, 'kandown.html not found');
   }
@@ -1732,20 +1762,108 @@ function serveApp(res: ServerResponse, kandownDir: string): void {
 export function createServeServer(kandownDir: string) {
   syncProjectKandownHtml(kandownDir);
 
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://localhost');
+    const remote = !isLoopback(req);
+    if (remote) {
+      const access = readRemoteAccess(kandownDir);
+      if (!access || !hasRemoteSession(req, kandownDir, access)) {
+        void refuseOrSignIn(req, res, url, kandownDir, access).catch(() => { res.destroy(); });
+        return;
+      }
+    }
     if (req.method === 'OPTIONS') return handleCors(res);
     if (url.pathname === '/' || url.pathname === '/kandown.html' || !url.pathname.startsWith('/api/')) {
-      return serveApp(res, kandownDir);
+      return serveApp(res, kandownDir, remote);
     }
     if (url.pathname.startsWith('/api/')) {
       return handleApi(req, res, url, kandownDir);
     }
     writeText(res, 404, 'Not found');
   });
+  server.on('connection', (socket: Socket) => {
+    if (isLoopbackAddress(socket.remoteAddress)) return;
+    remoteSockets.add(socket);
+    socket.once('close', () => remoteSockets.delete(socket));
+  });
+  return server;
 }
 
-export function listen(server: any, port: number): Promise<void> {
+/** 📖 Open connections of other devices (live updates stay open for hours). */
+const remoteSockets = new Set<Socket>();
+
+/** 📖 Another device without a valid cookie: the sign-in page, and nothing else (t155). */
+async function refuseOrSignIn(req: IncomingMessage, res: ServerResponse, url: URL, kandownDir: string, access: RemoteAccess | null): Promise<void> {
+  if (!access) { res.destroy(); return; }
+  if (url.pathname.startsWith('/api/')) return writeJson(res, 401, { error: 'Not signed in' });
+  const page = (status: number, problem?: 'wrong' | 'paused') => {
+    res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(loginPage(/^de\b/i.test(req.headers['accept-language'] ?? ''), problem));
+  };
+  if (url.pathname !== '/login' || req.method !== 'POST') return page(200);
+
+  let body = '';
+  for await (const chunk of req) {
+    body += String(chunk);
+    if (body.length > 4096) { res.destroy(); return; }
+  }
+  const result = await tryRemoteLogin(req.socket.remoteAddress ?? '', new URLSearchParams(body).get('password') ?? '', access);
+  if (result !== 'ok') return page(result === 'paused' ? 429 : 401, result);
+  res.writeHead(303, { Location: '/', 'Set-Cookie': sessionCookie(kandownDir, access), 'Cache-Control': 'no-store' });
+  res.end();
+}
+
+/** 📖 Settings → iPad. Changing it is only possible on this computer. */
+async function handleRemoteAccess(req: IncomingMessage, res: ServerResponse, kandownDir: string): Promise<void> {
+  const port = localPort(res);
+  const state = () => ({
+    enabled: readRemoteAccess(kandownDir) !== null,
+    addresses: networkAddresses().map(address => `http://${address}:${port}`),
+  });
+  if (req.method === 'GET') return writeJson(res, 200, state());
+  if (!isLoopback(req)) return writeJson(res, 403, { error: 'Only possible on the computer itself' });
+  if (req.method === 'PUT') {
+    let password: unknown;
+    try {
+      password = (JSON.parse(await readRequestBody(req)) as { password?: unknown }).password;
+    } catch {
+      return writeJson(res, 400, { error: 'Invalid JSON' });
+    }
+    if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+      return writeJson(res, 400, { error: `At least ${MIN_PASSWORD_LENGTH} characters` });
+    }
+    setRemotePassword(kandownDir, password, port);
+  } else if (req.method === 'DELETE') {
+    disableRemoteAccess(kandownDir);
+  } else {
+    return writeJson(res, 405, { error: 'Method not allowed' });
+  }
+  // 📖 New password or switched off: devices signed in until now are out at once.
+  for (const socket of remoteSockets) socket.destroy();
+  // 📖 After the answer: rebinding must not cut the connection that asked for it.
+  res.once('finish', () => { void rebind(serverOf(req), port, kandownDir); });
+  writeJson(res, 200, state());
+}
+
+const serverOf = (req: IncomingMessage): Server => (req.socket as unknown as { server: Server }).server;
+
+const bindAddress = (kandownDir: string) => (readRemoteAccess(kandownDir) ? '0.0.0.0' : '127.0.0.1');
+
+/** 📖 Switches between "this computer" and "network" without a restart: open pages and live updates go on. */
+async function rebind(server: Server, port: number, kandownDir: string): Promise<void> {
+  const current = server.address();
+  const host = bindAddress(kandownDir);
+  if (!current || typeof current === 'string' || current.address === host) return;
+  server.close();
+  try {
+    await listen(server, port, host);
+  } catch {
+    // 📖 The port is taken in the network: keep at least the board on this computer.
+    await listen(server, port).catch(() => undefined);
+  }
+}
+
+export function listen(server: any, port: number, host = '127.0.0.1'): Promise<void> {
   return new Promise((resolveListen, rejectListen) => {
     const onError = (e: any) => {
       server.off('listening', onListening);
@@ -1757,7 +1875,7 @@ export function listen(server: any, port: number): Promise<void> {
     };
     server.once('error', onError);
     server.once('listening', onListening);
-    server.listen(port, '127.0.0.1');
+    server.listen(port, host);
   });
 }
 
@@ -1767,7 +1885,7 @@ export async function listenOnAvailablePort(kandownDir: string, preferredPort?: 
     if (UNSAFE_PORTS.has(p)) continue;
     const server = createServeServer(kandownDir);
     try {
-      await listen(server, p);
+      await listen(server, p, bindAddress(kandownDir));
       return { server, port: p };
     } catch (e: any) {
       if (e.code !== 'EADDRINUSE' && e.code !== 'EACCES') throw e;

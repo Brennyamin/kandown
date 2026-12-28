@@ -27,7 +27,8 @@
  *  → linkFromDrop                  — the link of a dropped browser link
  *  → withEntry / withoutEntry      — add (no duplicates) / remove an entry
  *  → linkAddress                   — typed address as a link (adds https:// like a browser)
- * @exports LinkEntry, ATTACHMENTS_DIR, decodeList, encodeList, decodeLinks, encodeLinks, attachmentPath, attachmentName, sanitizeAttachmentName, numberedName, isAttachmentPath, dragHasFiles, dragHasLink, linkFromDrop, withEntry, withoutEntry, linkAddress
+ *  → isDrawable                  — t155: pictures and PDFs, which the iPad can draw on
+ * @exports LinkEntry, ATTACHMENTS_DIR, decodeList, encodeList, decodeLinks, encodeLinks, attachmentPath, attachmentName, sanitizeAttachmentName, numberedName, isAttachmentPath, dragHasFiles, dragHasLink, linkFromDrop, withEntry, withoutEntry, linkAddress, isDrawable
  */
 
 export interface LinkEntry {
@@ -129,4 +130,8 @@ export function linkAddress(typed: string): string | null {
   if (/^https?:\/\/\S+$/i.test(value)) return value;
   if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[^:/]+\.[^:/]+:\d/.test(value)) return null;
   return value.includes('.') ? `https://${value}` : null;
+}
+
+export function isDrawable(name: string): boolean {
+  return /\.(png|jpe?g|heic|gif|webp|tiff?|pdf)$/i.test(name);
 }

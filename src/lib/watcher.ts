@@ -37,6 +37,7 @@
 
 import { isTaskFilename, resolveTaskFilename, taskIdFromFilename } from './task-filename';
 import { isServerMode } from './filesystem';
+import { sha256Hex } from './sha256';
 import { refreshDaemonToken, TOKEN_REFRESHED_EVENT } from './token-refresh';
 
 export type ConflictType = 'none' | 'body-only' | 'metadata-only' | 'full';
@@ -453,11 +454,7 @@ export class FileWatcher {
   }
 
   private async hash(content: string): Promise<string> {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(content);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    return sha256Hex(content);
   }
 
   private emit<K extends keyof WatcherEvents>(event: K, ...args: Parameters<WatcherEvents[K]>): void {

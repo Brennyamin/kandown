@@ -30,6 +30,7 @@
 import { isCompatible, parseManifest } from './manifest';
 import { readField } from './namespace';
 import { isServerMode, serverReadExtensionFile } from '../filesystem';
+import { sha256Hex } from '../sha256';
 import { KANDOWN_VERSION } from '../version';
 import type {
   ExtensionBadge,
@@ -156,9 +157,7 @@ function saveLocalHealth(stateKey: string, record: HealthRecord | undefined): vo
 }
 
 async function sourceStateKey(projectKey: string, ...sources: string[]): Promise<string> {
-  const input = new TextEncoder().encode([projectKey, ...sources].join('\0'));
-  const digest = await crypto.subtle.digest('SHA-256', input);
-  const fingerprint = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const fingerprint = await sha256Hex([projectKey, ...sources].join('\0'));
   return `${projectKey}:${fingerprint}`;
 }
 

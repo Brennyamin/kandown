@@ -87,6 +87,8 @@ declare global {
     /** 📖 Per-daemon API auth token injected by the CLI server alongside the
      * root. Sent as `X-Kandown-Token` on every API call — see apiFetch. */
     __KANDOWN_TOKEN__?: string;
+    /** 📖 t155: set by the CLI server when the page is opened on another device (iPad). */
+    __KANDOWN_REMOTE__?: boolean;
     /** 📖 Set by the website demo build only. Marks a session with no disk
      * behind it: the API is served from memory and nothing is persisted.
      * @see src/lib/demoBackend.ts */
@@ -950,6 +952,32 @@ export async function attachLatestDownload(): Promise<{ path: string; source: st
   const result = await res.json().catch(() => ({})) as { ok?: boolean; path?: unknown; source?: unknown; error?: unknown };
   if (!result.ok || typeof result.path !== 'string') throw new Error(String(result.error ?? `Error ${res.status}`));
   return { path: result.path, source: String(result.source ?? '') };
+}
+
+/** 📖 t155: the board is open on another device than the one the daemon runs on. */
+export function isRemoteDevice(): boolean {
+  return typeof window !== 'undefined' && window.__KANDOWN_REMOTE__ === true;
+}
+
+/** 📖 t155 "+ Latest from iPad": the daemon attaches the drawing saved last to iCloud Downloads. */
+export async function attachLatestFromIpad(): Promise<{ path: string; source: string } | { reason: string }> {
+  const res = await rawApiFetch('/api/attachments/from-ipad', { method: 'POST' });
+  const result = await res.json().catch(() => ({})) as { ok?: boolean; path?: unknown; source?: unknown; reason?: unknown; error?: unknown };
+  if (result.ok && typeof result.path === 'string') return { path: result.path, source: String(result.source ?? '') };
+  if (typeof result.reason === 'string') return { reason: result.reason };
+  throw new Error(String(result.error ?? `Error ${res.status}`));
+}
+
+export interface RemoteAccessState { enabled: boolean; addresses: string[] }
+
+/** 📖 t155 Settings → iPad: read, set the password (string) or switch off (null). */
+export async function remoteAccess(password?: string | null): Promise<RemoteAccessState> {
+  const res = await rawApiFetch('/api/remote-access', password === undefined ? undefined : password === null
+    ? { method: 'DELETE' }
+    : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
+  const result = await res.json().catch(() => ({})) as Partial<RemoteAccessState> & { error?: unknown };
+  if (!res.ok || !Array.isArray(result.addresses)) throw new Error(String(result.error ?? `Error ${res.status}`));
+  return { enabled: result.enabled === true, addresses: result.addresses };
 }
 
 /** 📖 Address to open an attachment in a new tab (GET accepts the token as `?token=`). */

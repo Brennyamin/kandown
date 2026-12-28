@@ -88,7 +88,12 @@
     "dropHere": "Loslassen zum Anhängen",
     "linkName": "Name (optional)",
     "empty": "Noch keine Anhänge.",
-    "remove": "Entfernen"
+    "remove": "Entfernen",
+    "addLatestFromIpad": "Neueste vom iPad",
+    "ipadNoFolder": "In iCloud Drive gibt es auf diesem Computer keinen Ordner „Downloads“.",
+    "ipadUnchanged": "Das neueste Bild hat noch keine Zeichnung. In der Zeichnung auf „Fertig“ tippen, kurz warten und noch einmal versuchen.",
+    "ipadNothingNew": "In iCloud Drive → Downloads ist noch keine neue Datei vom iPad. Kurz warten und noch einmal versuchen.",
+    "ipadAttached": "Angehängt: {{name}}"
   },
   "colors": {
     "families": "Farbfamilien",
@@ -466,7 +471,10 @@
     "columnAccents": "Farbakzente für Spalten",
     "columnAccentsDesc": "Zeigt einen kleinen farbigen Punkt neben jedem Spaltentitel",
     "useAgents": "Agenten verwenden",
-    "useAgentsDesc": "Agent-Seite, Unterhaltungsliste und Autopilot anzeigen. Ausschalten für ein schlichtes Board, Liste und Archiv ohne Agent."
+    "useAgentsDesc": "Agent-Seite, Unterhaltungsliste und Autopilot anzeigen. Ausschalten für ein schlichtes Board, Liste und Archiv ohne Agent.",
+    "ipad": "iPad",
+    "kickerIpad": "Andere Geräte",
+    "ipadDesc": "Dieses Board auf einem iPad oder einem anderen Gerät in deinem Netzwerk oder VPN öffnen."
   },
   "sectionLabels": {
     "title": "Titel",
@@ -669,5 +677,24 @@
   "sessions": {
     "running": "Läuft: zeigen, was gerade passiert",
     "noLines": "Noch nichts zu sehen"
+  },
+  "remote": {
+    "off": "Aus: Dieses Board öffnet sich nur auf diesem Computer.",
+    "on": "An: Diese Adresse auf dem iPad öffnen und einmal das Passwort eingeben.",
+    "noAddress": "Keine Netzwerkverbindung gefunden.",
+    "password": "Passwort",
+    "newPassword": "Neues Passwort",
+    "enable": "Einschalten",
+    "change": "Passwort ändern",
+    "disable": "Ausschalten",
+    "rule": "Mindestens 8 Zeichen. Wer es kennt, kann auf diesem Board alles, auch die KI starten. Ein neues Passwort meldet alle Geräte ab.",
+    "plain": "Die Verbindung ist nicht verschlüsselt (http). Nur im eigenen Netzwerk oder über dein VPN benutzen.",
+    "drawTitle": "Auf einem Bild zeichnen",
+    "draw1": "Den Anhang antippen und laden.",
+    "draw2": "In den Downloads von Safari öffnen, den Stift antippen, zeichnen, „Fertig“ tippen.",
+    "draw3": "Zurück im Board: „+ Neueste vom iPad“. Das Original bleibt, die Zeichnung kommt dazu.",
+    "drawHint": "iPad und dieser Mac brauchen dasselbe iCloud Drive, und Safari auf dem iPad muss Downloads in iCloud Drive sichern (iPad-Einstellungen → Apps → Safari → Downloads).",
+    "remoteOnly": "Ändern kannst du das nur am Computer selbst.",
+    "saved": "Gespeichert"
   }
 }

@@ -14,6 +14,7 @@ import { listenOnAvailablePort, setActiveToken } from '../lib/server';
 import { atomicWriteFileSync } from '../lib/atomic-write';
 import { getCurrentVersion } from '../lib/updater';
 import { generateToken } from '../lib/daemon-auth';
+import { readRemoteAccess, rememberRemotePort } from '../lib/remote-access';
 import { c, log, info, success, err, parseArgs, ensureKandownDir, stripFirstPositional } from '../lib/cli-shared';
 import { assignMissingRanks } from '../lib/board-reader';
 
@@ -36,7 +37,9 @@ export async function cmdDaemon(rest: string[]): Promise<void> {
     try { assignMissingRanks(kandownDir); } catch { /* never block the daemon start */ }
     const token = generateToken();
     setActiveToken(token);
-    const { port } = await listenOnAvailablePort(kandownDir, Number.isInteger(preferredPort) ? preferredPort : null);
+    // 📖 t155: the iPad keeps the address, so a restart takes the same port again if it is free.
+    const { port } = await listenOnAvailablePort(kandownDir, Number.isInteger(preferredPort) ? preferredPort : readRemoteAccess(kandownDir)?.port);
+    rememberRemotePort(kandownDir, port);
     const url = `http://localhost:${port}`;
     const metadataPath = join(kandownDir, 'daemon.json');
     atomicWriteFileSync(metadataPath, JSON.stringify({
