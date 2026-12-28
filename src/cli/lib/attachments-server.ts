@@ -18,7 +18,9 @@
  *  → contentTypeFor      — MIME type by file extension
  *  → openAttachment      — open the file with its usual program (like a double click in Finder)
  *  → latestDownload      — the file added last to ~/Downloads
- * @exports storeAttachment, attachmentFile, referencedAttachments, cleanupAttachments, contentTypeFor, openAttachment, isRunnableFile, latestDownload
+ *  → iCloudDownloads     — the folder Safari on the iPad saves to, as this Mac sees it
+ *  → storeLatestFromIpad — t155: attach the file changed last there, as `<name>-skizze`
+ * @exports storeAttachment, attachmentFile, referencedAttachments, cleanupAttachments, contentTypeFor, openAttachment, isRunnableFile, latestDownload, iCloudDownloads, IpadFile, storeLatestFromIpad
  */
 
 import { spawn } from 'node:child_process';
@@ -176,4 +178,75 @@ export function latestDownload(dir = join(homedir(), 'Downloads')): string | nul
     if (!best || at > best.at) best = { file, at };
   }
   return best?.file ?? null;
+}
+
+/** 📖 Safari on the iPad saves downloads to iCloud Drive; the Mac syncs that folder here. */
+export function iCloudDownloads(home = homedir()): string {
+  return join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs', 'Downloads');
+}
+
+export type IpadFile =
+  | { ok: true; path: string; source: string }
+  | { ok: false; reason: 'no-folder' | 'nothing-new' | 'unchanged' };
+
+/** 📖 Older files are not what was just drawn: better no attachment than a wrong one. */
+const RECENT_MS = 60 * 60_000;
+
+const stemOf = (name: string) => name.replace(/\.[^.]*$/, '');
+
+/** 📖 "bild 2.png" (second download on the iPad) and "bild-skizze.png" both belong to "bild". */
+function sketchName(name: string, stored: string[]): string {
+  const extension = name.slice(stemOf(name).length);
+  const stems = new Set(stored.map(stemOf));
+  const stem = stemOf(name);
+  const original = [stem, stem.replace(/(?: \d+|-\d+| \(\d+\))$/, '')].find(entry => stems.has(entry));
+  return original === undefined ? name : `${original.replace(/-skizze(?:-\d+)?$/, '')}-skizze${extension}`;
+}
+
+/**
+ * 📖 "+ Latest from iPad" (t155): a picture opened on the iPad lies in iCloud
+ * Downloads, and Markup saves the drawing into the same file. It arrives here a
+ * few seconds later, so this waits for it. A file that equals a stored
+ * attachment is the picture before the drawing. The original attachment stays;
+ * the drawing is stored as `bild-skizze.png`, then `bild-skizze-2.png`.
+ */
+export async function storeLatestFromIpad(
+  tasksDir: string,
+  { dir = iCloudDownloads(), waitMs = 20_000, stepMs = 1000 }: { dir?: string; waitMs?: number; stepMs?: number } = {},
+): Promise<IpadFile> {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    const result = await latestFromIpad(tasksDir, dir);
+    if (result.ok || result.reason === 'no-folder' || Date.now() + stepMs > deadline) return result;
+    await new Promise(done => setTimeout(done, stepMs));
+  }
+}
+
+async function latestFromIpad(tasksDir: string, dir: string): Promise<IpadFile> {
+  if (!existsSync(dir)) return { ok: false, reason: 'no-folder' };
+  let best: { name: string; at: number; size: number } | null = null;
+  for (const name of readdirSync(dir)) {
+    if (name.startsWith('.') || /\.(download|crdownload|part|partial)$/i.test(name)) continue;
+    let info;
+    try { info = statSync(join(dir, name)); } catch { continue; }
+    if (!info.isFile()) continue;
+    // 📖 Unlike the Mac's Downloads the change time counts: drawing changes an existing file.
+    const at = Math.max(info.mtimeMs, info.birthtimeMs);
+    if (!best || at > best.at) best = { name, at, size: info.size };
+  }
+  if (!best || Date.now() - best.at > RECENT_MS) return { ok: false, reason: 'nothing-new' };
+
+  const source = join(dir, best.name);
+  const folder = join(tasksDir, ATTACHMENTS_DIR);
+  const stored = existsSync(folder) ? readdirSync(folder).filter(name => !name.startsWith('.')) : [];
+  let digest: string | null = null;
+  for (const name of stored) {
+    const file = join(folder, name);
+    const info = statSync(file);
+    if (!info.isFile() || info.size !== best.size) continue;
+    digest ??= await hashFile(source);
+    if (await hashFile(file) === digest) return { ok: false, reason: 'unchanged' };
+  }
+  const path = await storeAttachment(tasksDir, sketchName(best.name, stored), createReadStream(source));
+  return { ok: true, path, source: best.name };
 }

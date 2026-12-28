@@ -22,6 +22,7 @@
 
 import {
   IconBell,
+  IconDeviceIpad,
   IconInfoCircle,
   IconLayoutBoard,
   IconPalette,
@@ -36,7 +37,7 @@ import { SUPPORTED_LANGUAGES, LANGUAGE_LABELS } from '../../lib/i18n';
 import type { KandownConfig } from '../../lib/types';
 
 export type SettingType = 'toggle' | 'select' | 'number' | 'text' | 'theme' | 'language' | 'permission' | 'button';
-export type SettingsSectionId = 'appearance' | 'colors' | 'agent' | 'board' | 'fields' | 'notifications' | 'extensions' | 'about';
+export type SettingsSectionId = 'appearance' | 'colors' | 'agent' | 'board' | 'fields' | 'notifications' | 'ipad' | 'extensions' | 'about';
 
 export interface SettingOption {
   value: string;
@@ -139,6 +140,14 @@ export const SECTIONS = (t: ReturnType<typeof useTranslation>['t']): SettingsSec
     kicker: t('settings.kickerSignals'),
     description: t('settings.notificationsDesc'),
     icon: IconBell,
+  },
+  {
+    // 📖 t155: RemoteAccessPanel, the password for other devices.
+    id: 'ipad',
+    label: t('settings.ipad', { defaultValue: 'iPad' }),
+    kicker: t('settings.kickerIpad', { defaultValue: 'Other devices' }),
+    description: t('settings.ipadDesc', { defaultValue: 'Open this board on an iPad or another device in your network or VPN.' }),
+    icon: IconDeviceIpad,
   },
   {
     id: 'about',

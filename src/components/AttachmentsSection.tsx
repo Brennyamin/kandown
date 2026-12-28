@@ -37,7 +37,10 @@ interface AttachmentsSectionProps {
   onOpenAttachment: (path: string) => void;
   onOpenProject: (key: string) => void;
   onAddFiles: (files: File[]) => void;
+  /** t155: opened on another device; "Latest" then means the iPad's downloads. */
+  remote: boolean;
   onAddLatestDownload: () => void;
+  onAddLatestFromIpad: () => void;
   onAddLink: (link: LinkEntry) => void;
   onRemoveLink: (link: LinkEntry) => void;
 }
@@ -51,7 +54,7 @@ function hostOf(url: string): string {
 }
 
 export const AttachmentsSection = forwardRef<HTMLDivElement, AttachmentsSectionProps>(function AttachmentsSection(
-  { attachments, links, projects, uploading, dropActive, readOnly, onRemoveAttachment, onOpenAttachment, onOpenProject, onAddFiles, onAddLatestDownload, onAddLink, onRemoveLink },
+  { attachments, links, projects, uploading, dropActive, readOnly, onRemoveAttachment, onOpenAttachment, onOpenProject, onAddFiles, remote, onAddLatestDownload, onAddLatestFromIpad, onAddLink, onRemoveLink },
   ref,
 ) {
   const { t } = useTranslation();
@@ -100,11 +103,14 @@ export const AttachmentsSection = forwardRef<HTMLDivElement, AttachmentsSectionP
             </button>
             <button
               type="button"
-              data-add-latest-download
-              onClick={onAddLatestDownload}
+              data-add-latest-download={remote ? undefined : true}
+              data-add-latest-ipad={remote || undefined}
+              onClick={remote ? onAddLatestFromIpad : onAddLatestDownload}
               className="text-[12px] text-fg-muted hover:text-fg"
             >
-              + {t('attachments.addLatestDownload', 'Latest from Downloads')}
+              + {remote
+                ? t('attachments.addLatestFromIpad', 'Latest from iPad')
+                : t('attachments.addLatestDownload', 'Latest from Downloads')}
             </button>
             <button
               type="button"
